@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.junit5.execution;
 
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -19,8 +18,9 @@ import org.junit.platform.engine.TestDescriptor;
 @AutoService(InstrumenterModule.class)
 public class JUnit5SpockParameterizedExecutionInstrumentation
     extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JUnit5SpockParameterizedExecutionInstrumentation() {
     super("ci-visibility", "junit-5", "junit-5-spock", "test-retry");
   }
@@ -39,18 +39,18 @@ public class JUnit5SpockParameterizedExecutionInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor(),
-        JUnit5SpockParameterizedExecutionInstrumentation.class.getName()
-            + "$SpockParameterizedExecutionAdvice");
+            JUnit5SpockParameterizedExecutionInstrumentation.class.getName()
+        + "$SpockParameterizedExecutionAdvice"
+    );
   }
 
   public static class SpockParameterizedExecutionAdvice {
-
     @SuppressWarnings("bytebuddy-exception-suppression")
     @Advice.OnMethodExit
     public static void afterConstructor(
-        @Advice.FieldValue(value = "executionListener", readOnly = false)
-            EngineExecutionListener executionListener,
-        @Advice.FieldValue("pending") Map<TestDescriptor, CompletableFuture<?>> pending) {
+        @Advice.FieldValue(value = "executionListener", readOnly = false) EngineExecutionListener executionListener,
+        @Advice.FieldValue("pending") Map<TestDescriptor, CompletableFuture<?>> pending
+    ) {
       executionListener = new SpockParameterizedExecutionListener(executionListener, pending);
     }
   }

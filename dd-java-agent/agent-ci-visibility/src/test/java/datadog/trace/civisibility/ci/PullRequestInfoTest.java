@@ -2,7 +2,6 @@ package datadog.trace.civisibility.ci;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.api.git.CommitInfo;
 import datadog.trace.api.git.PersonInfo;
 import java.util.stream.Stream;
@@ -38,11 +37,16 @@ public class PullRequestInfoTest {
   }
 
   @TableTest({
-    "scenario          | baseBranch | baseBranchSha | baseBranchHeadSha | headCommit   | pullRequestNumber | empty",
-    "all null          |            |               |                   | EMPTY_COMMIT |                   | true ",
-    "empty strings     | ''         | ''            |                   | EMPTY_COMMIT | ''                | true ",
-    "commit and number |            | ''            |                   | COMMIT_A     | '42'              | false",
-    "all set           | branch     | baseSha       | shaA              | COMMIT_A     | '42'              | false"
+      "scenario          | baseBranch | baseBranchSha | baseBranchHeadSha | headCommit   "
+      + "| pullRequestNumber | empty",
+      "all null          |            |               |                   | EMPTY_COMMIT "
+      + "|                   | true ",
+      "empty strings     | ''         | ''            |                   | EMPTY_COMMIT "
+      + "| ''                | true ",
+      "commit and number |            | ''            |                   | COMMIT_A     "
+      + "| '42'              | false",
+      "all set           | branch     | baseSha       | shaA              | COMMIT_A     "
+      + "| '42'              | false"
   })
   void testIsEmpty(
       String baseBranch,
@@ -50,20 +54,30 @@ public class PullRequestInfoTest {
       String baseBranchHeadSha,
       CommitInfo headCommit,
       String pullRequestNumber,
-      boolean empty) {
-    PullRequestInfo info =
-        new PullRequestInfo(
-            baseBranch, baseBranchSha, baseBranchHeadSha, headCommit, pullRequestNumber);
+      boolean empty
+  ) {
+    PullRequestInfo info = new PullRequestInfo(
+        baseBranch,
+        baseBranchSha,
+        baseBranchHeadSha,
+        headCommit,
+        pullRequestNumber
+    );
 
     assertEquals(empty, info.isEmpty());
   }
 
   @TableTest({
-    "scenario         | baseBranch | baseBranchSha | baseBranchHeadSha | headCommit   | pullRequestNumber | complete",
-    "all null         |            |               |                   | EMPTY_COMMIT |                   | false   ",
-    "empty strings    | ''         | ''            |                   | EMPTY_COMMIT | ''                | false   ",
-    "missing base sha | branch     | ''            |                   | COMMIT_A     | '42'              | false   ",
-    "all set          | branch     | baseSha       | shaA              | COMMIT_A     | '42'              | true    "
+      "scenario         | baseBranch | baseBranchSha | baseBranchHeadSha | headCommit   "
+      + "| pullRequestNumber | complete",
+      "all null         |            |               |                   | EMPTY_COMMIT "
+      + "|                   | false   ",
+      "empty strings    | ''         | ''            |                   | EMPTY_COMMIT "
+      + "| ''                | false   ",
+      "missing base sha | branch     | ''            |                   | COMMIT_A     "
+      + "| '42'              | false   ",
+      "all set          | branch     | baseSha       | shaA              | COMMIT_A     "
+      + "| '42'              | true    "
   })
   void testIsComplete(
       String baseBranch,
@@ -71,10 +85,15 @@ public class PullRequestInfoTest {
       String baseBranchHeadSha,
       CommitInfo headCommit,
       String pullRequestNumber,
-      boolean complete) {
-    PullRequestInfo info =
-        new PullRequestInfo(
-            baseBranch, baseBranchSha, baseBranchHeadSha, headCommit, pullRequestNumber);
+      boolean complete
+  ) {
+    PullRequestInfo info = new PullRequestInfo(
+        baseBranch,
+        baseBranchSha,
+        baseBranchHeadSha,
+        headCommit,
+        pullRequestNumber
+    );
 
     assertEquals(complete, info.isComplete());
   }
@@ -82,7 +101,11 @@ public class PullRequestInfoTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("testInfoCoalesceArguments")
   void testInfoCoalesce(
-      String description, PullRequestInfo infoA, PullRequestInfo infoB, PullRequestInfo result) {
+      String description,
+      PullRequestInfo infoA,
+      PullRequestInfo infoB,
+      PullRequestInfo result
+  ) {
     assertEquals(result, PullRequestInfo.coalesce(infoA, infoB));
   }
 
@@ -92,21 +115,26 @@ public class PullRequestInfoTest {
             "first info complete",
             new PullRequestInfo("branchA", "baseShaA", SHA_A, COMMIT_A, "42"),
             new PullRequestInfo("branchB", "baseShaB", SHA_B, COMMIT_B, "28"),
-            new PullRequestInfo("branchA", "baseShaA", SHA_A, COMMIT_A, "42")),
+            new PullRequestInfo("branchA", "baseShaA", SHA_A, COMMIT_A, "42")
+        ),
         arguments(
             "first info empty",
             new PullRequestInfo(null, null, null, EMPTY_COMMIT, null),
             new PullRequestInfo("branchB", "baseShaB", SHA_B, COMMIT_B, "28"),
-            new PullRequestInfo("branchB", "baseShaB", SHA_B, COMMIT_B, "28")),
+            new PullRequestInfo("branchB", "baseShaB", SHA_B, COMMIT_B, "28")
+        ),
         arguments(
             "fields merged from both",
             new PullRequestInfo("branchA", null, SHA_A, EMPTY_COMMIT, "42"),
             new PullRequestInfo("branchB", "baseShaB", null, COMMIT_B, null),
-            new PullRequestInfo("branchA", "baseShaB", SHA_A, COMMIT_B, "42")),
+            new PullRequestInfo("branchA", "baseShaB", SHA_A, COMMIT_B, "42")
+        ),
         arguments(
             "second info empty",
             new PullRequestInfo("branchA", null, null, EMPTY_COMMIT, "42"),
             new PullRequestInfo(null, null, null, EMPTY_COMMIT, null),
-            new PullRequestInfo("branchA", null, null, EMPTY_COMMIT, "42")));
+            new PullRequestInfo("branchA", null, null, EMPTY_COMMIT, "42")
+        )
+    );
   }
 }

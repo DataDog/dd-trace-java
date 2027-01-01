@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jdbc;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.io.ByteArrayInputStream;
@@ -18,7 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** What {@link QueryParameters} puts on the span for the values bound to a statement. */
+/**
+ * What {@link QueryParameters} puts on the span for the values bound to a statement.
+ */
 class QueryParametersSpanTest extends AbstractInstrumentationTest {
   private static final String VALUE = "db.query.parameter.";
   private static final String TYPE = "_dd.dbm.query.parameter_type.";
@@ -60,7 +61,7 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
   @Test
   void cutsLongValuesWithoutSplittingACharacter() {
     // the cut falls between the two halves of the emoji, which is left out whole
-    String value = repeat('a', 1023) + "\uD83D\uDE00" + repeat('b', 100);
+    String value = repeat('a', 1023) + "😀" + repeat('b', 100);
     QueryParameters queryParameters = new QueryParameters();
     queryParameters.bind(1, "setString", value);
 
@@ -97,7 +98,9 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
     assertEquals(length > 512 ? true : null, tags.get(TRUNCATED));
   }
 
-  /** A value that can't be turned into a string. */
+  /**
+   * A value that can't be turned into a string.
+   */
   static final class FailingValue {
     @Override
     public String toString() {
@@ -250,7 +253,9 @@ class QueryParametersSpanTest extends AbstractInstrumentationTest {
     assertEquals(new TreeMap<>(), applied(queryParameters));
   }
 
-  /** The parameter tags {@link QueryParameters#applyTo} puts on a span, sorted by name. */
+  /**
+   * The parameter tags {@link QueryParameters#applyTo} puts on a span, sorted by name.
+   */
   private static Map<String, Object> applied(QueryParameters queryParameters) {
     AgentSpan span = startSpan("test", "query");
     queryParameters.applyTo(span);

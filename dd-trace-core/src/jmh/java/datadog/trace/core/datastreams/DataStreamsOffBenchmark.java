@@ -59,26 +59,23 @@ import org.openjdk.jmh.annotations.Warmup;
 @State(Scope.Benchmark)
 public class DataStreamsOffBenchmark {
   static final ThreadLocal<String> CLUSTER_ID = new ThreadLocal<>();
-
   final String topic = "orders";
   final String clusterId = "lkc-6ojk2q";
   final String group = "order-processor";
-
   final DataStreamsTags commitTags =
       DataStreamsTags.createWithPartition("kafka_commit", topic, "3", clusterId, group);
-
   DefaultDataStreamsMonitoring dataStreams;
 
   @Setup(Level.Trial)
   public void setup() {
-    dataStreams =
-        new DefaultDataStreamsMonitoring(
-            new NoopSink(),
-            new SupportingFeatures(),
-            SystemTimeSource.INSTANCE,
-            () -> DataStreamsOff.INSTANCE,
-            (buckets, serviceNameOverride) -> {},
-            TimeUnit.SECONDS.toNanos(10));
+    dataStreams = new DefaultDataStreamsMonitoring(
+        new NoopSink(),
+        new SupportingFeatures(),
+        SystemTimeSource.INSTANCE,
+        () -> DataStreamsOff.INSTANCE,
+          (buckets, serviceNameOverride) -> {},
+        TimeUnit.SECONDS.toNanos(10)
+    );
     dataStreams.start();
   }
 
@@ -87,11 +84,18 @@ public class DataStreamsOffBenchmark {
     dataStreams.close();
   }
 
-  /** The tags a Kafka offset commit builds per partition before tracking its backlog. */
+  /**
+   * The tags a Kafka offset commit builds per partition before tracking its backlog.
+   */
   @Benchmark
   public DataStreamsTags commitTags() {
     return DataStreamsTags.createWithPartition(
-        "kafka_commit", topic, String.valueOf(3), clusterId, group);
+        "kafka_commit",
+        topic,
+        String.valueOf(3),
+        clusterId,
+        group
+    );
   }
 
   @Benchmark
@@ -115,7 +119,9 @@ public class DataStreamsOffBenchmark {
     CLUSTER_ID.set(null);
   }
 
-  /** Agent supports Data Streams, so only the config turns it off. */
+  /**
+   * Agent supports Data Streams, so only the config turns it off.
+   */
   static final class SupportingFeatures extends DDAgentFeaturesDiscovery {
     SupportingFeatures() {
       super(null, Monitoring.DISABLED, null, null, false, false);

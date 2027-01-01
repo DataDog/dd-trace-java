@@ -2,12 +2,10 @@ package datadog.trace.bootstrap.instrumentation.decorator;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import java.util.function.Function;
 import org.tabletest.junit.TableTest;
 
 class OrmClientDecoratorTest extends DatabaseClientDecoratorTest {
-
   @TableTest({
     "scenario        | entity   | entityName | isSet",
     "null entity     |          | name       | false",
@@ -16,10 +14,8 @@ class OrmClientDecoratorTest extends DatabaseClientDecoratorTest {
   })
   void testOnOperation(String entity, String entityName, boolean isSet) {
     OrmClientDecorator decorator = newDecorator(ignored -> entityName);
-
     // when
     decorator.onOperation(span, entity);
-
     // then
     if (isSet) {
       verify(span).setResourceName(entityName);

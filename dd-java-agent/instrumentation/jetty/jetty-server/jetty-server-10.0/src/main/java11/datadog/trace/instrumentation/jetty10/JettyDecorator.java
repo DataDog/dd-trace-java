@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jetty10;
 
 import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
-
 import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;

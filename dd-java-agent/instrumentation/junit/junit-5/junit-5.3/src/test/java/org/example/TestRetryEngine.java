@@ -22,7 +22,8 @@ import org.junit.platform.engine.support.hierarchical.Node;
  * telemetry for engines without a working {@code RetryDescriptorFactory}.
  */
 public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionContext>
-    implements AutoCloseable {
+    implements AutoCloseable
+{
   private final String engineId;
   private final String version;
   private final int failCount;
@@ -45,7 +46,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
       int failCount,
       boolean registeredFactory,
       int leafCount,
-      boolean includeFailingSnapshotLeaf) {
+      boolean includeFailingSnapshotLeaf
+  ) {
     this.engineId = engineId;
     this.version = version;
     this.failCount = failCount;
@@ -54,7 +56,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     this.includeFailingSnapshotLeaf = includeFailingSnapshotLeaf;
   }
 
-  /** Registers a factory whose {@code canCopy} returns true but {@code copy} returns null. */
+  /**
+   * Registers a factory whose {@code canCopy} returns true but {@code copy} returns null.
+   */
   public static TestRetryEngine withFailingFactory(String version, int failCount) {
     return withFailingFactory(version, failCount, 1);
   }
@@ -67,21 +71,19 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
     String engineId = "custom-failing-factory-" + UUID.randomUUID();
     TestRetryEngine engine =
         new TestRetryEngine(engineId, version, failCount, true, leafCount, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return true;
-          }
+    RetryDescriptorFactories.register(engineId, new RetryDescriptorFactory() {
+      @Override
+      public boolean canCopy(TestDescriptor original) {
+        engine.canCopyCalls.incrementAndGet();
+        return true;
+      }
 
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            return null;
-          }
-        });
+      @Override
+      public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+        engine.copyCalls.incrementAndGet();
+        return null;
+      }
+    });
     return engine;
   }
 
@@ -99,28 +101,29 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    * sibling test leaves.
    */
   public static TestRetryEngine withFailingRetryFactory(
-      String version, int failCount, int leafCount) {
+      String version,
+      int failCount,
+      int leafCount
+  ) {
     String engineId = "custom-failing-retry-" + UUID.randomUUID();
     TestRetryEngine engine =
         new TestRetryEngine(engineId, version, failCount, true, leafCount, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof Leaf;
-          }
+    RetryDescriptorFactories.register(engineId, new RetryDescriptorFactory() {
+      @Override
+      public boolean canCopy(TestDescriptor original) {
+        engine.canCopyCalls.incrementAndGet();
+        return original instanceof Leaf;
+      }
 
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            if (newId.equals(original.getUniqueId())) {
-              return engine.new Leaf(newId, ((Leaf) original).methodName);
-            }
-            return null;
-          }
-        });
+      @Override
+      public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+        engine.copyCalls.incrementAndGet();
+        if (newId.equals(original.getUniqueId())) {
+          return engine.new Leaf(newId, ((Leaf) original).methodName);
+        }
+        return null;
+      }
+    });
     return engine;
   }
 
@@ -131,25 +134,23 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   public static TestRetryEngine withFailingLaterRetryFactory(String version, int failCount) {
     String engineId = "custom-failing-later-retry-" + UUID.randomUUID();
     TestRetryEngine engine = new TestRetryEngine(engineId, version, failCount, true, 1, false);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof Leaf;
-          }
+    RetryDescriptorFactories.register(engineId, new RetryDescriptorFactory() {
+      @Override
+      public boolean canCopy(TestDescriptor original) {
+        engine.canCopyCalls.incrementAndGet();
+        return original instanceof Leaf;
+      }
 
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            if (newId.equals(original.getUniqueId())
-                || "1".equals(newId.getLastSegment().getValue())) {
-              return engine.new Leaf(newId, ((Leaf) original).methodName);
-            }
-            return null;
-          }
-        });
+      @Override
+      public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+        engine.copyCalls.incrementAndGet();
+        if (newId.equals(original.getUniqueId())
+            || "1".equals(newId.getLastSegment().getValue())) {
+          return engine.new Leaf(newId, ((Leaf) original).methodName);
+        }
+        return null;
+      }
+    });
     return engine;
   }
 
@@ -158,28 +159,28 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
    * supported leaves to verify that a first snapshot failure does not consume EFD allowances.
    */
   public static TestRetryEngine withFailingSnapshotThenSupportedLeaves(
-      String version, int supportedLeafCount) {
+      String version,
+      int supportedLeafCount
+  ) {
     String engineId = "custom-mixed-snapshot-" + UUID.randomUUID();
     TestRetryEngine engine =
         new TestRetryEngine(engineId, version, 0, true, supportedLeafCount, true);
-    RetryDescriptorFactories.register(
-        engineId,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            engine.canCopyCalls.incrementAndGet();
-            return original instanceof FailingSnapshotLeaf || original instanceof Leaf;
-          }
+    RetryDescriptorFactories.register(engineId, new RetryDescriptorFactory() {
+      @Override
+      public boolean canCopy(TestDescriptor original) {
+        engine.canCopyCalls.incrementAndGet();
+        return original instanceof FailingSnapshotLeaf || original instanceof Leaf;
+      }
 
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            engine.copyCalls.incrementAndGet();
-            if (original instanceof Leaf) {
-              return engine.new Leaf(newId, ((Leaf) original).methodName);
-            }
-            return null;
-          }
-        });
+      @Override
+      public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+        engine.copyCalls.incrementAndGet();
+        if (original instanceof Leaf) {
+          return engine.new Leaf(newId, ((Leaf) original).methodName);
+        }
+        return null;
+      }
+    });
     return engine;
   }
 
@@ -203,18 +204,21 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   @Override
   public TestDescriptor discover(EngineDiscoveryRequest request, UniqueId id) {
     TestDescriptor root = new EngineDescriptor(id, engineId);
-    TestDescriptor suite =
-        new AbstractTestDescriptor(
-            id.append("class", getClass().getName()), "suite", ClassSource.from(getClass())) {
-          @Override
-          public Type getType() {
-            return Type.CONTAINER;
-          }
-        };
+    TestDescriptor suite = new AbstractTestDescriptor(
+        id.append("class", getClass().getName()),
+        "suite",
+        ClassSource.from(getClass())
+    ) {
+      @Override
+      public Type getType() {
+        return Type.CONTAINER;
+      }
+    };
     root.addChild(suite);
     if (includeFailingSnapshotLeaf) {
       suite.addChild(
-          new FailingSnapshotLeaf(suite.getUniqueId().append("method", "failingSnapshotTest")));
+          new FailingSnapshotLeaf(suite.getUniqueId().append("method", "failingSnapshotTest"))
+      );
     }
     if (leafCount == 1 && !includeFailingSnapshotLeaf) {
       suite.addChild(new Leaf(suite.getUniqueId().append("method", "test"), "test"));
@@ -229,7 +233,8 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
   @Override
   protected EngineExecutionContext createExecutionContext(ExecutionRequest request) {
-    return new EngineExecutionContext() {};
+    return new EngineExecutionContext() {
+    };
   }
 
   public void test() {
@@ -272,7 +277,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
     @Override
     public EngineExecutionContext execute(
-        EngineExecutionContext context, DynamicTestExecutor executor) {
+        EngineExecutionContext context,
+        DynamicTestExecutor executor
+    ) {
       supportedLeafExecutions++;
       test();
       return context;
@@ -280,12 +287,14 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
   }
 
   private final class FailingSnapshotLeaf extends AbstractTestDescriptor
-      implements Node<EngineExecutionContext> {
+      implements Node<EngineExecutionContext>
+  {
     FailingSnapshotLeaf(UniqueId id) {
       super(
           id,
           "failingSnapshotTest",
-          MethodSource.from(TestRetryEngine.class.getName(), "failingSnapshotTest"));
+          MethodSource.from(TestRetryEngine.class.getName(), "failingSnapshotTest")
+      );
     }
 
     @Override
@@ -300,7 +309,9 @@ public class TestRetryEngine extends HierarchicalTestEngine<EngineExecutionConte
 
     @Override
     public EngineExecutionContext execute(
-        EngineExecutionContext context, DynamicTestExecutor executor) {
+        EngineExecutionContext context,
+        DynamicTestExecutor executor
+    ) {
       failingSnapshotTest();
       return context;
     }

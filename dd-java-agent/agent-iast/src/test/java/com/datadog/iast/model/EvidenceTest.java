@@ -4,7 +4,6 @@ import static datadog.trace.api.iast.VulnerabilityMarks.NOT_MARKED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.iast.model.json.VulnerabilityEncoding;
 import datadog.trace.api.iast.SourceTypes;
 import datadog.trace.test.util.DDJavaSpecification;
@@ -15,13 +14,11 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 class EvidenceTest extends DDJavaSpecification {
-
   @Test
   void testMaxSizeInTheContext() {
     // given:
     int maxSize = 8;
     Evidence.Context context = new Evidence.Context(maxSize);
-
     // when:
     int failed = 0;
     for (int index = 0; index <= 7; index++) {
@@ -29,19 +26,14 @@ class EvidenceTest extends DDJavaSpecification {
         failed++;
       }
     }
-
     // then:
     assertEquals(0, failed);
-
     // when:
     boolean newPut = context.put("8", null);
-
     // then:
     assertFalse(newPut);
-
     // when:
     boolean override = context.put("7", "another");
-
     // then:
     assertTrue(override);
   }
@@ -51,18 +43,14 @@ class EvidenceTest extends DDJavaSpecification {
     // given:
     String name = "Hello world!";
     Reference<?> ref = new WeakReference<>(name);
-
     // when:
     Source source = new Source(SourceTypes.REQUEST_PARAMETER_NAME, ref, "a random value");
     VulnerabilityBatch batch = vulnBatchForSource(source);
-
     // then:
     assertEquals(name, source.getName());
     assertEquals(name, firstSourceName(VulnerabilityEncoding.toJson(batch)));
-
     // when:
     ref.clear();
-
     // then:
     assertEquals(Source.GARBAGE_COLLECTED_REF, source.getName());
     assertEquals(name, firstSourceName(VulnerabilityEncoding.toJson(batch)));

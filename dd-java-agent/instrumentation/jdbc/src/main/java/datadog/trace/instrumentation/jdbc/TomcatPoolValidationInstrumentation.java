@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -33,8 +32,9 @@ import org.apache.tomcat.jdbc.pool.PooledConnection;
  */
 @AutoService(InstrumenterModule.class)
 public final class TomcatPoolValidationInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public TomcatPoolValidationInstrumentation() {
     super("jdbc");
   }
@@ -54,17 +54,19 @@ public final class TomcatPoolValidationInstrumentation extends InstrumenterModul
     // validate(int) forwards here, so matching only this overload mutes each check once
     transformer.applyAdvice(
         named("validate")
-            .and(takesArguments(2))
-            .and(takesArgument(0, int.class))
-            .and(takesArgument(1, String.class)),
-        TomcatPoolValidationInstrumentation.class.getName() + "$ValidateAdvice");
+          .and(takesArguments(2))
+          .and(takesArgument(0, int.class))
+          .and(takesArgument(1, String.class)),
+        TomcatPoolValidationInstrumentation.class.getName() + "$ValidateAdvice"
+    );
   }
 
   public static final class ValidateAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         @Advice.This final PooledConnection connection,
-        @Advice.Argument(0) final int validateAction) {
+        @Advice.Argument(0) final int validateAction
+    ) {
       PoolConfiguration pool = connection.getPoolProperties();
       if (pool.getValidator() != null
           || (validateAction == PooledConnection.VALIDATE_INIT && pool.getInitSQL() != null)

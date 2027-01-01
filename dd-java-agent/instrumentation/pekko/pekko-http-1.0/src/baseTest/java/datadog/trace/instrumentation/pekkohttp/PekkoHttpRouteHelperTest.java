@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.pekkohttp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import org.apache.pekko.http.scaladsl.model.Uri;

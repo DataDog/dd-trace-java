@@ -8,7 +8,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 public abstract class HttpServletExtractAdapter<T> implements AgentPropagation.ContextVisitor<T> {
-
   public static final class Request extends HttpServletExtractAdapter<HttpServletRequest> {
     public static final Request GETTER = new Request();
 
@@ -36,7 +35,6 @@ public abstract class HttpServletExtractAdapter<T> implements AgentPropagation.C
    */
   public static final class Response extends HttpServletExtractAdapter<HttpServletResponse> {
     public static final Response GETTER = new Response();
-
     static final HeaderAccessLatch HEADER_LATCH = new HeaderAccessLatch();
 
     @Override
@@ -62,13 +60,15 @@ public abstract class HttpServletExtractAdapter<T> implements AgentPropagation.C
       }
     }
 
-    /** Skips response classes that do not implement the Servlet 3.0 header accessors. */
+    /**
+     * Skips response classes that do not implement the Servlet 3.0 header accessors.
+     */
     static final class HeaderAccessLatch
-        extends ClassLatch<HttpServletResponse, Collection<String>, RuntimeException> {
+        extends ClassLatch<HttpServletResponse, Collection<String>, RuntimeException>
+    {
       @Override
       protected Collection<String> apply(HttpServletResponse response) {
-        return handleAbstractMethod(
-            response, "getHeaderNames", HttpServletResponse::getHeaderNames);
+        return handleAbstractMethod(response, "getHeaderNames", HttpServletResponse::getHeaderNames);
       }
 
       void latchIfLacksGetHeader(HttpServletResponse response, AbstractMethodError error) {

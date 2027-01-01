@@ -9,7 +9,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.Config;
@@ -30,7 +29,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Each subclass runs in its own JVM with the agent installed for its configuration. */
+/**
+ * Each subclass runs in its own JVM with the agent installed for its configuration.
+ */
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "true")
 @WithConfig(key = APP_LOGS_COLLECTION_ENABLED, value = "false")
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "true")
@@ -39,17 +40,16 @@ import org.junit.jupiter.api.Test;
 abstract class AbstractLogbackLogsIntakeForkedTest extends AbstractInstrumentationTest {
   static final String LOGGER_NAME = "test.logback.intake";
   static final List<Map<String, Object>> MESSAGES = new CopyOnWriteArrayList<>();
-
   static LogbackApplication app;
 
   @BeforeAll
   static void setupApplication() throws Exception {
-    app =
-        (LogbackApplication)
-            new LogbackTestClassLoader(AbstractLogbackLogsIntakeForkedTest.class.getClassLoader())
-                .loadClass("LogbackTestApplication")
-                .getDeclaredConstructor()
-                .newInstance();
+    app = (LogbackApplication) new LogbackTestClassLoader(AbstractLogbackLogsIntakeForkedTest.class
+      .getClassLoader()
+    )
+      .loadClass("LogbackTestApplication")
+      .getDeclaredConstructor()
+      .newInstance();
     LogsIntake.registerWriter(new CapturingLogsWriter());
   }
 
@@ -172,7 +172,10 @@ abstract class AbstractLogbackLogsIntakeForkedTest extends AbstractInstrumentati
   }
 
   static List<String> messages() {
-    return MESSAGES.stream().map(m -> (String) m.get("message")).collect(Collectors.toList());
+    return MESSAGES
+      .stream()
+      .map(m -> (String) m.get("message"))
+      .collect(Collectors.toList());
   }
 
   static Map<?, ?> contextMap(int index) {
@@ -226,23 +229,30 @@ class LogbackLogsIntakeForkedTest extends AbstractLogbackLogsIntakeForkedTest {
 }
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "false")
-class LogbackNoSubmissionForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackNoSubmissionForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_ENABLED, value = "false")
 @WithConfig(key = APP_LOGS_COLLECTION_ENABLED, value = "true")
-class LogbackAppLogsForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackAppLogsForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = APP_LOGS_COLLECTION_ENABLED, value = "true")
-class LogbackBothFlagsForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackBothFlagsForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = AGENTLESS_LOG_SUBMISSION_LEVEL, value = "FATAL")
-class LogbackFatalLevelForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackFatalLevelForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = LOGS_INJECTION_ENABLED, value = "false")
-class LogbackNoInjectionForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackNoInjectionForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = "integration.logback.enabled", value = "false")
-class LogbackDisabledForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackDisabledForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}
 
 @WithConfig(key = TRACE_ENABLED, value = "false")
-class LogbackTraceDisabledForkedTest extends AbstractLogbackLogsIntakeForkedTest {}
+class LogbackTraceDisabledForkedTest extends AbstractLogbackLogsIntakeForkedTest {
+}

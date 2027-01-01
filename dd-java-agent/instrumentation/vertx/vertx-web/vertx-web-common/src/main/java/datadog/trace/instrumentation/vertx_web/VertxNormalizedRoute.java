@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.vertx_web;
 
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_ROUTE_TAG;
 import static datadog.trace.api.appsec.route.NormalizedRouteHelper.decodePath;
-
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.appsec.route.PresenceResolver;
 import datadog.trace.api.appsec.route.RoutePart;
@@ -23,27 +22,29 @@ import org.slf4j.LoggerFactory;
  * otherwise, with the mount joined as {@code RouteState.pathMatches} does.
  */
 public final class VertxNormalizedRoute {
-
   private static final Logger log = LoggerFactory.getLogger(VertxNormalizedRoute.class);
-
-  /** System property that selects the {@link Grammar#EXTENDED} name grammar on Vert.x 4.0.3+. */
+  /**
+   * System property that selects the {@link Grammar#EXTENDED} name grammar on Vert.x 4.0.3+.
+   */
   private static final String EXTENDED_PATTERN_PROPERTY =
       "io.vertx.web.route.param.extended-pattern";
-
-  /** Path param Vert.x binds to the catch-all match; never used for presence. */
+  /**
+   * Path param Vert.x binds to the catch-all match; never used for presence.
+   */
   private static final String REST_PARAM = "*";
-
-  /** {@link #remainderStart} result: the request path does not match the static base. */
+  /**
+   * {@link #remainderStart} result: the request path does not match the static base.
+   */
   private static final int UNKNOWN_REMAINDER = -1;
-
   /**
    * {@link #remainderStart} result: the full base ends inside a request segment while the {@code *}
    * is a whole segment. Vert.x matched something the template cannot describe (a mount {@code /sub}
    * without trailing {@code /} matches {@code /subway/x} for the sub-route {@code /*}).
    */
   private static final int NOT_A_SEGMENT_BOUNDARY = -2;
-
-  /** Catch-all resolvers by {@link RoutePresence#ordinal()}, so rendering allocates none. */
+  /**
+   * Catch-all resolvers by {@link RoutePresence#ordinal()}, so rendering allocates none.
+   */
   private static final PresenceResolver[] CATCH_ALL_RESOLVERS;
 
   static {
@@ -54,7 +55,8 @@ public final class VertxNormalizedRoute {
     }
   }
 
-  private VertxNormalizedRoute() {}
+  private VertxNormalizedRoute() {
+  }
 
   /**
    * Replaces the normalized route tag of {@code span}: any previous value is removed first, then
@@ -77,7 +79,8 @@ public final class VertxNormalizedRoute {
       Grammar grammar,
       String mountPoint,
       String normalizedPath,
-      Map<String, String> pathParams) {
+      Map<String, String> pathParams
+  ) {
     if (span == null) {
       return;
     }
@@ -107,14 +110,17 @@ public final class VertxNormalizedRoute {
     return !isRootMount(mountPoint);
   }
 
-  /** Same computation as {@link #tag}; returns the rendered route, or null when there is no tag. */
+  /**
+   * Same computation as {@link #tag}; returns the rendered route, or null when there is no tag.
+   */
   @VisibleForTesting
   static String render(
       String declaredPath,
       Grammar grammar,
       String mountPoint,
       String normalizedPath,
-      Map<String, String> pathParams) {
+      Map<String, String> pathParams
+  ) {
     RouteTemplate template = template(declaredPath, grammar, mountPoint, pathParams);
     if (template == null) {
       return null;
@@ -148,7 +154,11 @@ public final class VertxNormalizedRoute {
    * no tag either: the prefix is rendered decoded, which would turn it into a separator.
    */
   private static RouteTemplate template(
-      String declaredPath, Grammar grammar, String mountPoint, Map<String, String> pathParams) {
+      String declaredPath,
+      Grammar grammar,
+      String mountPoint,
+      Map<String, String> pathParams
+  ) {
     RouteTemplate template = VertxRouteParser.cached(declaredPath, grammar);
     if (!template.isExpressible() || hasEncodedSlash(mountPoint)) {
       return null;
@@ -168,12 +178,15 @@ public final class VertxNormalizedRoute {
     return template;
   }
 
-  /** Whether the mount point holds {@code %2F} (any case), which Vert.x matches as a literal. */
+  /**
+   * Whether the mount point holds {@code %2F} (any case), which Vert.x matches as a literal.
+   */
   private static boolean hasEncodedSlash(String mountPoint) {
     if (mountPoint == null) {
       return false;
     }
-    for (int i = mountPoint.indexOf('%');
+    for (
+        int i = mountPoint.indexOf('%');
         i >= 0 && i + 2 < mountPoint.length();
         i = mountPoint.indexOf('%', i + 1)) {
       char c = mountPoint.charAt(i + 2);
@@ -184,7 +197,9 @@ public final class VertxNormalizedRoute {
     return false;
   }
 
-  /** Whether there is no mount, or the mount is {@code /} (empty once its trailing '/' is gone). */
+  /**
+   * Whether there is no mount, or the mount is {@code /} (empty once its trailing '/' is gone).
+   */
   private static boolean isRootMount(String mountPoint) {
     return mountPoint == null
         || mountPoint.isEmpty()
@@ -200,7 +215,8 @@ public final class VertxNormalizedRoute {
       String declaredPath,
       Grammar grammar,
       String mountPoint,
-      String normalizedPath) {
+      String normalizedPath
+  ) {
     // the trailing '*' is the only optional part of a Vert.x template; the root route also has
     // no static route (empty body) but no catch-all either
     if (template.staticRoute() != null || !declaredPath.endsWith("*")) {
@@ -211,7 +227,8 @@ public final class VertxNormalizedRoute {
       return null;
     }
     return catchAllResolver(
-        start == UNKNOWN_REMAINDER ? RoutePresence.UNKNOWN : presenceFrom(normalizedPath, start));
+        start == UNKNOWN_REMAINDER ? RoutePresence.UNKNOWN : presenceFrom(normalizedPath, start)
+    );
   }
 
   /**
@@ -231,7 +248,9 @@ public final class VertxNormalizedRoute {
     return RoutePresence.ABSENT_TRAILING_SLASH;
   }
 
-  /** Shared resolver that answers {@code presence} for the unnamed catch-all. */
+  /**
+   * Shared resolver that answers {@code presence} for the unnamed catch-all.
+   */
   @VisibleForTesting
   static PresenceResolver catchAllResolver(RoutePresence presence) {
     return CATCH_ALL_RESOLVERS[presence.ordinal()];
@@ -246,7 +265,11 @@ public final class VertxNormalizedRoute {
    * alone for the route path {@code /}, else {@code mount + path}.
    */
   private static int remainderStart(
-      String declaredPath, Grammar grammar, String mountPoint, String normalizedPath) {
+      String declaredPath,
+      Grammar grammar,
+      String mountPoint,
+      String normalizedPath
+  ) {
     if (normalizedPath == null) {
       return UNKNOWN_REMAINDER;
     }
@@ -270,8 +293,14 @@ public final class VertxNormalizedRoute {
       }
       start = mountLength + baseEnd;
     } else {
-      start =
-          skipSegments(declaredPath, baseEnd, wholeSegment, grammar, normalizedPath, mountLength);
+      start = skipSegments(
+          declaredPath,
+          baseEnd,
+          wholeSegment,
+          grammar,
+          normalizedPath,
+          mountLength
+      );
       if (start < 0) {
         return UNKNOWN_REMAINDER;
       }
@@ -295,7 +324,8 @@ public final class VertxNormalizedRoute {
       boolean wholeSegment,
       Grammar grammar,
       String path,
-      int position) {
+      int position
+  ) {
     int pathLength = path.length();
     int segmentStart = 0;
     while (segmentStart < baseEnd) {
@@ -313,7 +343,14 @@ public final class VertxNormalizedRoute {
       }
       if (segmentEnd == baseEnd && !wholeSegment) {
         return partialSegmentEnd(
-            declaredPath, segmentStart + 1, baseEnd, grammar, path, position + 1, pathSegmentEnd);
+            declaredPath,
+            segmentStart + 1,
+            baseEnd,
+            grammar,
+            path,
+            position + 1,
+            pathSegmentEnd
+        );
       }
       position = pathSegmentEnd;
       segmentStart = segmentEnd;
@@ -335,9 +372,11 @@ public final class VertxNormalizedRoute {
       Grammar grammar,
       String path,
       int pathFrom,
-      int pathTo) {
+      int pathTo
+  ) {
     int lastParamEnd = -1;
-    for (int i = declaredPath.indexOf(':', from);
+    for (
+        int i = declaredPath.indexOf(':', from);
         i >= 0 && i < to;
         i = declaredPath.indexOf(':', i + 1)) {
       int nameEnd = VertxRouteParser.nameEnd(declaredPath, i, to, grammar);
@@ -363,7 +402,9 @@ public final class VertxNormalizedRoute {
     return -1;
   }
 
-  /** Presence of the unnamed catch-all; every other optional part is unknown. */
+  /**
+   * Presence of the unnamed catch-all; every other optional part is unknown.
+   */
   private static final class CatchAllResolver implements PresenceResolver {
     private final RoutePresence presence;
 
@@ -382,7 +423,9 @@ public final class VertxNormalizedRoute {
     }
   }
 
-  /** Reads {@link #EXTENDED_PATTERN_PROPERTY} on first use only, like Vert.x' own static init. */
+  /**
+   * Reads {@link #EXTENDED_PATTERN_PROPERTY} on first use only, like Vert.x' own static init.
+   */
   private static final class Vertx4GrammarHolder {
     static final Grammar GRAMMAR = vertx4Grammar(Boolean.getBoolean(EXTENDED_PATTERN_PROPERTY));
   }

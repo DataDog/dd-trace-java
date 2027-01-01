@@ -2,7 +2,6 @@ package datadog.trace.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
-
 import datadog.environment.JavaVirtualMachine;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +22,6 @@ import org.openjdk.jol.info.FieldLayout;
  * flags.
  */
 class HashtableLayoutTest {
-
   @BeforeAll
   static void assumeNotJ9Jvm() {
     // JOL's layout introspection relies on HotSpot internals.
@@ -40,9 +38,8 @@ class HashtableLayoutTest {
         first = field;
       }
     }
-    assertEquals(
-        "buckets",
-        first == null ? null : first.name(),
-        () -> tableClass.getSimpleName() + " layout:\n" + layout.toPrintable());
+    assertEquals("buckets", first == null ? null : first.name(), () -> tableClass.getSimpleName()
+        + " layout:\n"
+        + layout.toPrintable());
   }
 }

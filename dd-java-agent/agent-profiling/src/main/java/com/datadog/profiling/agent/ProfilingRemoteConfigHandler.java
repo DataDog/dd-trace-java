@@ -28,7 +28,6 @@ import static datadog.trace.api.config.ProfilingConfig.PROFILING_UPLOAD_PERIOD_D
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableMap;
-
 import com.datadog.profiling.controller.ProfilingSystem;
 import com.datadog.profiling.controller.UnsupportedEnvironmentException;
 import com.datadog.profiling.ddprof.DatadogProfiler;
@@ -133,59 +132,55 @@ import org.slf4j.LoggerFactory;
  */
 final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
   private static final Logger log = LoggerFactory.getLogger(ProfilingRemoteConfigHandler.class);
-
-  /** Set once, never reset to null. */
+  /**
+   * Set once, never reset to null.
+   */
   private volatile ProfilingSystem profilingSystem;
-
   private final ConfigProvider localConfig;
   private final BiPredicate<ConfigProvider, Map<ProfilingMode, Boolean>> anyProfilingEnabled;
   private final boolean startImmediately;
-
-  /** The latest configs not applied yet, e.g. received before the profiler was available. */
+  /**
+   * The latest configs not applied yet, e.g. received before the profiler was available.
+   */
   private final AtomicReference<RemoteConfigurationStack> latestStack = new AtomicReference<>();
-
   /**
    * Held by the thread applying configs, so that they are applied one at a time without holding a
    * lock across the profiler's start and stop.
    */
   private final AtomicBoolean applying = new AtomicBoolean();
-
   /**
    * The last configs received, kept after they are applied, unlike {@link #latestStack}, to retry
    * applying them, see {@link #retryLastReceivedConfigs()}.
    */
   private volatile RemoteConfigurationStack lastReceivedStack;
-
   /**
    * Put in {@link #latestStack} to apply the {@link #lastReceivedStack} again, read only once it is
    * applied, see {@link #retryLastReceivedConfigs()}.
    */
   private static final RemoteConfigurationStack RETRY = new RemoteConfigurationStack();
-
   /**
    * Whether remote config overrides were reported to telemetry, so that it is told the local values
    * back. Only accessed while applying, by one thread at a time.
    */
   private boolean reportedToTelemetry;
-
   // only used by the thread holding the applying flag
-
   /**
    * The merged configuration currently applied, null when there is no profiling config, and {@link
    * RemoteConfiguration#EMPTY} when there are some, but none sets a feature.
    */
   private RemoteConfiguration appliedConfiguration;
-
   /**
    * Whether the profiler is in the state that {@link #appliedConfiguration} says; false after a
    * failure. Initially idle, as without profiling config.
    */
   private boolean stateKnown = true;
-
-  /** Whether a recording was seen running, which means that the JVM is past premain. */
+  /**
+   * Whether a recording was seen running, which means that the JVM is past premain.
+   */
   private boolean recordingSeen;
-
-  /** Set from any thread, so that closing doesn't wait for a configuration being applied. */
+  /**
+   * Set from any thread, so that closing doesn't wait for a configuration being applied.
+   */
   private volatile boolean closed;
 
   /**
@@ -208,7 +203,8 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
       ProfilingSystem profilingSystem,
       ConfigProvider localConfig,
       BiPredicate<ConfigProvider, Map<ProfilingMode, Boolean>> anyProfilingEnabled,
-      boolean startImmediately) {
+      boolean startImmediately
+  ) {
     this.profilingSystem = profilingSystem;
     this.localConfig = localConfig;
     this.anyProfilingEnabled = anyProfilingEnabled;
@@ -237,7 +233,8 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     if (profilingSystem == null) {
       log.debug(
           "Profiler not yet initialized, keeping APM_PROFILING remote config {} until it is",
-          stack.configIds());
+          stack.configIds()
+      );
       return;
     }
     applyLatestConfigs();
@@ -269,7 +266,9 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     }
   }
 
-  /** Applies the given configs to the profiling system. Must be called with the flag held. */
+  /**
+   * Applies the given configs to the profiling system. Must be called with the flag held.
+   */
   private void applyConfigs(RemoteConfigurationStack stack) {
     // the value of each feature comes from the highest priority configuration that sets it. The
     // stack only holds profiling configs: the payloads that are not, or are dropped, aren't in it
@@ -296,11 +295,12 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     } else if (remote.disablesEverything()) {
       // not merged with the local configuration: what it enables doesn't keep the profiler running
       log.debug(
-          "APM_PROFILING remote config disables all the remote configurable features: {}", remote);
+          "APM_PROFILING remote config disables all the remote configurable features: {}",
+          remote
+      );
       enabled = false;
     } else {
-      log.debug(
-          "Applying APM_PROFILING remote config: {}, as mode overrides {}", remote, overrides);
+      log.debug("Applying APM_PROFILING remote config: {}, as mode overrides {}", remote, overrides);
       warnIfWallClockCantSample(remote);
       // the modes that the remote config doesn't set keep their local value
       enabled = anyProfilingEnabled.test(localConfig, overrides);
@@ -328,7 +328,8 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
         profilingSystem.reconfigure(localConfig, overrides);
         final Integer uploadInterval = remote.getUploadIntervalSeconds();
         profilingSystem.setUploadPeriod(
-            uploadInterval == null ? null : Duration.ofSeconds(uploadInterval));
+            uploadInterval == null ? null : Duration.ofSeconds(uploadInterval)
+        );
         final boolean immediately =
             recordingSeen || (startImmediately && profilingSystem.isPastStartupDelay());
         profilingSystem.start(immediately);
@@ -345,7 +346,8 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
         log.debug(
             "Profiling lifecycle: {} -> {} (remote configuration)",
             running ? "stopped" : "idle",
-            immediately ? "running" : "starting after the startup delay");
+            immediately ? "running" : "starting after the startup delay"
+        );
       }
       appliedConfiguration = remote;
       stateKnown = true;
@@ -382,7 +384,9 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     applyLatestConfigs();
   }
 
-  /** The local settings that each mode overrides, as reported to config telemetry. */
+  /**
+   * The local settings that each mode overrides, as reported to config telemetry.
+   */
   private static final Map<ProfilingMode, String> OVERRIDDEN_SETTINGS = overriddenSettings();
 
   private static Map<ProfilingMode, String> overriddenSettings() {
@@ -413,12 +417,18 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    *     unless opted in
    */
   static Map<ProfilingMode, Boolean> modeOverrides(
-      RemoteConfiguration remote, ConfigProvider localConfig) {
+      RemoteConfiguration remote,
+      ConfigProvider localConfig
+  ) {
     Map<ProfilingMode, Boolean> overrides = new EnumMap<>(ProfilingMode.class);
     boolean samplerSafe = isAllocationSamplerSafe();
     override(overrides, CPU, remote.get(CPU_TIME), true);
     override(
-        overrides, WALL, remote.get(WALL_TIME), isWallClockProfilerEnabledByDefault(localConfig));
+        overrides,
+        WALL,
+        remote.get(WALL_TIME),
+        isWallClockProfilerEnabledByDefault(localConfig)
+    );
     override(overrides, ALLOCATION, remote.get(ALLOCATIONS), samplerSafe);
     override(overrides, MEMLEAK, remote.get(HEAP_OBJECTS), samplerSafe);
     override(overrides, LIVEHEAP_SIZE, remote.get(HEAP_SIZE), samplerSafe);
@@ -429,14 +439,16 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
       Map<ProfilingMode, Boolean> overrides,
       ProfilingMode mode,
       Boolean value,
-      boolean enablementSafe) {
+      boolean enablementSafe
+  ) {
     if (value == null) {
       return;
     }
     if (value && !enablementSafe) {
       log.debug(
           "Ignoring the remote enablement of {}, which is only enabled here by a local opt-in",
-          mode);
+          mode
+      );
       return;
     }
     overrides.put(mode, value);
@@ -451,7 +463,9 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
    * overridden any.
    */
   private void reportToTelemetry(
-      Map<ProfilingMode, Boolean> overrides, Integer uploadIntervalSeconds) {
+      Map<ProfilingMode, Boolean> overrides,
+      Integer uploadIntervalSeconds
+  ) {
     if (overrides.isEmpty() && uploadIntervalSeconds == null && !reportedToTelemetry) {
       return;
     }
@@ -467,19 +481,22 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
   static Map<String, Object> telemetryValues(
       Map<ProfilingMode, Boolean> overrides,
       Integer uploadIntervalSeconds,
-      ConfigProvider localConfig) {
+      ConfigProvider localConfig
+  ) {
     Map<String, Object> values = new HashMap<>();
     for (Map.Entry<ProfilingMode, String> setting : OVERRIDDEN_SETTINGS.entrySet()) {
       Boolean override = overrides.get(setting.getKey());
       values.put(
           setting.getValue(),
-          override != null ? override : localValue(setting.getKey(), localConfig));
+          override != null ? override : localValue(setting.getKey(), localConfig)
+      );
     }
     values.put(
         PROFILING_UPLOAD_PERIOD,
         uploadIntervalSeconds != null
-            ? uploadIntervalSeconds
-            : localConfig.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT));
+        ? uploadIntervalSeconds
+        : localConfig.getInteger(PROFILING_UPLOAD_PERIOD, PROFILING_UPLOAD_PERIOD_DEFAULT)
+    );
     return values;
   }
 
@@ -512,8 +529,9 @@ final class ProfilingRemoteConfigHandler implements ProfilingConfigHandler {
     if (wallClockCantSample(remote, localConfig)) {
       log.warn(
           "Remote config enables wall clock profiling, which was disabled at startup: no thread is"
-              + " registered for it, so the wall clock profile will be empty until the application"
-              + " is restarted with it enabled");
+          + " registered for it, so the wall clock profile will be empty until the application"
+          + " is restarted with it enabled"
+      );
     }
   }
 

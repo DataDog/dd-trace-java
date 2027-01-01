@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.condition.OS.LINUX;
 import static org.junit.jupiter.api.condition.OS.MAC;
 import static org.junit.jupiter.api.condition.OS.WINDOWS;
-
 import datadog.environment.OperatingSystem.Type;
 import java.nio.charset.Charset;
 import org.junit.jupiter.api.AfterEach;
@@ -67,7 +66,10 @@ class OperatingSystemTest {
     "invalid native     | invalid charset    | ISO-8859-1          | ISO-8859-1       "
   })
   void usesFilesystemEncodingAsFallback(
-      String nativeEncoding, String filesystemEncoding, String expectedEncoding) {
+      String nativeEncoding,
+      String filesystemEncoding,
+      String expectedEncoding
+  ) {
     setEncoding("native.encoding", nativeEncoding);
     setEncoding("sun.jnu.encoding", filesystemEncoding);
 

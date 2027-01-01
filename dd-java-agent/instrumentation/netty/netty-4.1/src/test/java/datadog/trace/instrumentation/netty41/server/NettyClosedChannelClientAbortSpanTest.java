@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
 import io.netty.channel.Channel;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.TestInstance;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSupport {
-
   private final BlockingQueue<DelayedWrite> delayedWrites = new LinkedBlockingQueue<>();
 
   @Override
@@ -42,21 +40,19 @@ public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSu
     channel.pipeline().addLast(delayedWriteHandler);
     channel.pipeline().addLast(new HttpServerCodec());
     channel
-        .pipeline()
-        .addLast(
-            new SimpleChannelInboundHandler<HttpRequest>() {
-              @Override
-              protected void channelRead0(ChannelHandlerContext ctx, HttpRequest request) {
-                DefaultHttpResponse response = new DefaultHttpResponse(HTTP_1_1, OK);
-                response.headers().set(TRANSFER_ENCODING, CHUNKED);
-                ctx.write(response);
-                ctx.writeAndFlush(new DefaultHttpContent(ctx.alloc().buffer(1).writeByte('a')));
-
-                // Hold the encoded terminal write after the tracing handler attaches its listener.
-                delayedWriteHandler.delayWrites = true;
-                ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT);
-              }
-            });
+      .pipeline()
+      .addLast(new SimpleChannelInboundHandler<HttpRequest>() {
+        @Override
+        protected void channelRead0(ChannelHandlerContext ctx, HttpRequest request) {
+          DefaultHttpResponse response = new DefaultHttpResponse(HTTP_1_1, OK);
+          response.headers().set(TRANSFER_ENCODING, CHUNKED);
+          ctx.write(response);
+          ctx.writeAndFlush(new DefaultHttpContent(ctx.alloc().buffer(1).writeByte('a')));
+          // Hold the encoded terminal write after the tracing handler attaches its listener.
+          delayedWriteHandler.delayWrites = true;
+          ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT);
+        }
+      });
   }
 
   @Test
@@ -65,8 +61,8 @@ public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSu
     try {
       try (Socket socket = connect()) {
         socket
-            .getOutputStream()
-            .write("GET /closed-channel HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(US_ASCII));
+          .getOutputStream()
+          .write("GET /closed-channel HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(US_ASCII));
         socket.getOutputStream().flush();
         assertTrue(readHeaders(socket.getInputStream()).startsWith("HTTP/1.1 200 "));
 
@@ -78,7 +74,8 @@ public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSu
 
       assertTrue(
           delayedWrite.context.channel().closeFuture().await(5, SECONDS),
-          "server did not observe the client disconnect");
+          "server did not observe the client disconnect"
+      );
       delayedWrite.resume();
       assertTrue(delayedWrite.promise.await(5, SECONDS), "terminal response write did not finish");
       // Recent Netty versions produce StacklessClosedChannelException; older ones use its base
@@ -91,10 +88,8 @@ public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSu
       DDSpan span = writer.firstTrace().get(0);
       assertEquals("netty.request", span.getOperationName().toString());
       assertEquals(200, span.getTag(Tags.HTTP_STATUS));
-      assertEquals(
-          0,
-          span.getError(),
-          () -> "client abort must not count as a trace error: " + failure.getClass().getName());
+      assertEquals(0, span.getError(), () -> "client abort must not count as a trace error: "
+          + failure.getClass().getName());
     } finally {
       if (delayedWrite != null && !delayedWrite.promise.isDone()) {
         delayedWrite.resume();
@@ -128,7 +123,10 @@ public class NettyClosedChannelClientAbortSpanTest extends NettyHttpServerTestSu
 
     private void resume() throws Exception {
       // Let Netty fail the actual write to the closed channel and release the encoded buffer.
-      context.executor().submit(() -> context.writeAndFlush(message, promise)).sync();
+      context
+        .executor()
+        .submit(() -> context.writeAndFlush(message, promise))
+        .sync();
     }
   }
 }

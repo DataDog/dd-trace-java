@@ -55,7 +55,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.AppSecModule.AppSecModuleActivationException;
 import com.datadog.appsec.AppSecSystem;
 import com.datadog.appsec.config.AppSecConfigService;
@@ -134,16 +133,13 @@ import org.mockito.ArgumentMatcher;
 import org.tabletest.junit.TableTest;
 
 class WAFModuleTest extends DDJavaSpecification {
-
   private static final TracerAPI ORIGINAL_TRACER = AgentTracer.get();
   private static final WafMetricCollector ORIGINAL_METRIC_COLLECTOR = WafMetricCollector.get();
-  private static final JsonAdapter<Map<String, Object>> ADAPTER =
-      new Moshi.Builder()
-          .build()
-          .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
+  private static final JsonAdapter<Map<String, Object>> ADAPTER = new Moshi.Builder()
+    .build()
+    .adapter(Types.newParameterizedType(Map.class, String.class, Object.class));
   private static final DataBundle ATTACK_BUNDLE = userAgentBundle("Arachni/v0");
   private static final String UUID_PATTERN = "[0-9a-f-]{36}";
-
   private final TracerAPI tracer = mock(TracerAPI.class);
   private final AgentSpan activeSpan = mock(AgentSpan.class);
   private final AgentSpan localRootSpan = mock(AgentSpan.class);
@@ -174,8 +170,7 @@ class WAFModuleTest extends DDJavaSpecification {
     AppSecSystem.setActive(true);
 
     ConfigurationPoller configurationPoller = mock(ConfigurationPoller.class);
-    service =
-        new AppSecConfigServiceImpl(Config.get(), configurationPoller, serviceReconfiguration);
+    service = new AppSecConfigServiceImpl(Config.get(), configurationPoller, serviceReconfiguration);
     service.init();
     service.maybeSubscribeConfigPolling();
     ArgumentCaptor<ProductListener> listenerCaptor = ArgumentCaptor.forClass(ProductListener.class);
@@ -185,7 +180,6 @@ class WAFModuleTest extends DDJavaSpecification {
 
     cfg = service.createAppSecModuleConfigurer();
     cfg.commit();
-
     // only count the interactions of the test itself, not the ones of the setup
     clearInvocations(tracer, wafMetricCollector);
   }
@@ -205,7 +199,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void overrideOnMatchThroughReconfiguration() throws Exception {
     ChangeableFlow flow = mock(ChangeableFlow.class);
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("override_actions_config.json");
 
@@ -220,7 +213,6 @@ class WAFModuleTest extends DDJavaSpecification {
     DataBundle newBundle = MapDataBundle.of(REQUEST_INFERRED_CLIENT_IP, "1.2.3.4");
     dataListener.onDataAvailable(flow, ctx, newBundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
@@ -239,14 +231,12 @@ class WAFModuleTest extends DDJavaSpecification {
         mock(AppSecModuleConfigurer.Reconfiguration.class);
     doReturn(false).when(ctx).isWafContextClosed();
     stubWafContextCreation();
-
     // when
     initialRuleAdd("rules_with_data_config.json");
     DataBundle bundle = MapDataBundle.of(USER_ID, "user-to-block-1");
     wafModule.applyConfig(serviceReconfiguration);
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafInit();
     verify(wafMetricCollector).wafUpdates(any(), eq(true));
@@ -257,14 +247,12 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
     nextBlock(flow, newReconf);
-
     // when: merges new waf data with the one in the rules config
     String newData = readResource("waf_module/blocked_users_data.json");
     send("c", newData);
     wafModule.applyConfig(newReconf);
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(wafMetricCollector).wafUpdates(any(), eq(true));
     verify(newReconf).reloadSubscriptions();
@@ -275,12 +263,10 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
     nextBlock(flow, newReconf);
-
     // when
     bundle = MapDataBundle.of(USER_ID, "user-to-block-2");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(flow).setAction(argThat(blockingAction(403, BlockingContentType.AUTO)));
     verifyWafRunAndContextClose();
@@ -289,18 +275,15 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
     nextBlock(flow, newReconf);
-
     // when: changes the rules config
     String newCfg = readResource("waf_module/block_users_rules_config.json");
     send("initial_waf", null);
     send("waf", newCfg);
     wafModule.applyConfig(newReconf);
-
     // and
     bundle = MapDataBundle.of(USER_ID, "user-to-block-2");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(wafMetricCollector).wafUpdates(any(), eq(true));
     verify(newReconf).reloadSubscriptions();
@@ -311,12 +294,10 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow).isBlocking();
     verifyNoMoreMockInteractions(flow, newReconf);
     nextBlock(flow, newReconf);
-
     // when
     bundle = MapDataBundle.of(USER_ID, "user-to-block-1");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyNoMoreMockInteractions(flow, newReconf);
@@ -327,24 +308,20 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     doReturn(false).when(ctx).isWafContextClosed();
     stubWafContextCreation();
-
     // when
     initialRuleAdd();
     String exclusions = readResource("waf_module/exclusions_config.json");
 
     send("b", exclusions);
     wafModule.applyConfig(reconf);
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
     verifyNoMoreMockInteractions();
     nextBlock();
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verify(tracer, times(2)).activeSpan();
@@ -352,17 +329,15 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).setWafBlocked();
     verifyNoMoreMockInteractions();
     nextBlock();
-
     // when
-    DataBundle newBundle =
-        MapDataBundle.of(
-            HEADERS_NO_COOKIES,
-            headers("user-agent", "Arachni/v0"),
-            REQUEST_INFERRED_CLIENT_IP,
-            "192.168.0.1");
+    DataBundle newBundle = MapDataBundle.of(
+        HEADERS_NO_COOKIES,
+        headers("user-agent", "Arachni/v0"),
+        REQUEST_INFERRED_CLIENT_IP,
+        "192.168.0.1"
+    );
     dataListener.onDataAvailable(flow, ctx, newBundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyNoMoreMockInteractions();
@@ -372,7 +347,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void addCustomRuleThroughReconfiguration() throws Exception {
     ChangeableFlow flow = new ChangeableFlow();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd();
 
@@ -380,17 +354,14 @@ class WAFModuleTest extends DDJavaSpecification {
 
     send("b", customRules);
     wafModule.applyConfig(reconf);
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
     verifyNoMoreMockInteractions();
     nextBlock();
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -409,10 +380,8 @@ class WAFModuleTest extends DDJavaSpecification {
   void replaceActionsThroughRuntimeConfiguration() throws Exception {
     ChangeableFlow flow = mock(ChangeableFlow.class);
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("test_multi_config_no_action.json");
-
     // original action
     String action1 = readResource("waf_module/block_418_html_action.json");
 
@@ -422,17 +391,14 @@ class WAFModuleTest extends DDJavaSpecification {
     send("original config", null);
     send("new config", action2);
     wafModule.applyConfig(reconf);
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     // original rule is replaced; no attack
     verify(flow).setAction(argThat(blockingAction(401, BlockingContentType.AUTO)));
@@ -452,7 +418,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void redirectActionsAreCorrectlyProcessed(int variant, int statusCode) throws Exception {
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("redirect_actions.json");
     wafModule.applyConfig(reconf);
@@ -460,7 +425,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
@@ -492,27 +456,24 @@ class WAFModuleTest extends DDJavaSpecification {
     initialRuleAdd();
 
     wafModule.applyConfig(reconf);
-
     // when
     TraceSegmentPostProcessor pp = service.getTraceSegmentPostProcessors().get(0);
     pp.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verify(segment).setTagTop(eq("_dd.appsec.waf.version"), any(String.class));
     verify(segment).setTagTop("_dd.appsec.event_rules.loaded", 117);
     verify(segment).setTagTop("_dd.appsec.event_rules.error_count", 1);
     Pattern ruleErrors = Pattern.compile("\\{\"[^\"]+\":\\[\"bad rule\"]}");
     verify(segment)
-        .setTagTop(
-            eq("_dd.appsec.event_rules.errors"),
-            argThat(value -> ruleErrors.matcher(String.valueOf(value)).find()));
+      .setTagTop(
+          eq("_dd.appsec.event_rules.errors"),
+          argThat(value -> ruleErrors.matcher(String.valueOf(value)).find())
+      );
     verify(segment).setTagTop("asm.keep", true);
     verifyNoMoreInteractions(segment);
     clearInvocations(segment);
-
     // when
     pp.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verifyNoInteractions(segment);
   }
@@ -524,11 +485,9 @@ class WAFModuleTest extends DDJavaSpecification {
     wafModule.applyConfig(reconf);
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
@@ -545,17 +504,16 @@ class WAFModuleTest extends DDJavaSpecification {
     // setup
     // injected after the service setup, so that only the WAF module is affected
     injectSysConfig(APPSEC_WAF_METRICS, "false");
-    wafModule = new WAFModule(); // replace the one created too soon
+    // replace the one created too soon
+    wafModule = new WAFModule();
     initialRuleAdd();
     ChangeableFlow flow = new ChangeableFlow();
     wafModule.applyConfig(reconf);
     doReturn(null).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(false, false);
     verify(ctx).getOrCreateWafContext(any(), eq(false), eq(false));
@@ -574,13 +532,11 @@ class WAFModuleTest extends DDJavaSpecification {
     Flow<Void> flow = new ChangeableFlow();
     initialRuleAdd();
     doReturn(new FixedWafMetrics(1000, 2000)).when(ctx).getWafMetrics();
-
     // when
     TraceSegmentPostProcessor pp = service.getTraceSegmentPostProcessors().get(1);
     dataListener.onDataAvailable((ChangeableFlow) flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
     pp.processTraceSegment(segment, ctx, emptyList());
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -601,10 +557,8 @@ class WAFModuleTest extends DDJavaSpecification {
     wafModule.applyConfig(reconf);
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -622,11 +576,9 @@ class WAFModuleTest extends DDJavaSpecification {
     initialRuleAdd();
     wafModule.applyConfig(reconf);
     DataBundle attackBundle = userAgentBundle("Arachni/generate-stacktrace");
-
     // when
     dataListener.onDataAvailable(mock(ChangeableFlow.class), ctx, attackBundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(eq(true), anyBoolean());
     verify(ctx).getOrCreateWafContext(any(), eq(true), anyBoolean());
@@ -671,14 +623,13 @@ class WAFModuleTest extends DDJavaSpecification {
   @Test
   void redactionWithDefaultSettings() throws Exception {
     initialRuleAdd();
-
     // when
-    DataBundle bundle =
-        MapDataBundle.of(
-            HEADERS_NO_COOKIES, headers("user-agent", singletonMap("password", "Arachni/v0")));
+    DataBundle bundle = MapDataBundle.of(
+        HEADERS_NO_COOKIES,
+        headers("user-agent", singletonMap("password", "Arachni/v0"))
+    );
     dataListener.onDataAvailable(mock(ChangeableFlow.class), ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(eq(true), anyBoolean());
     verify(ctx).getOrCreateWafContext(any(), eq(true), anyBoolean());
@@ -695,14 +646,13 @@ class WAFModuleTest extends DDJavaSpecification {
   @WithConfig(key = APPSEC_OBFUSCATION_PARAMETER_KEY_REGEXP, value = "")
   void disablingOfKeyRegex() throws Exception {
     initialRuleAdd();
-
     // when
-    DataBundle bundle =
-        MapDataBundle.of(
-            HEADERS_NO_COOKIES, headers("user-agent", singletonMap("password", "Arachni/v0")));
+    DataBundle bundle = MapDataBundle.of(
+        HEADERS_NO_COOKIES,
+        headers("user-agent", singletonMap("password", "Arachni/v0"))
+    );
     dataListener.onDataAvailable(mock(ChangeableFlow.class), ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     AppSecEvent event = verifyReportedEvent();
 
@@ -717,11 +667,9 @@ class WAFModuleTest extends DDJavaSpecification {
   @WithConfig(key = APPSEC_OBFUSCATION_PARAMETER_VALUE_REGEXP, value = "Arachni")
   void redactionOfValues() throws Exception {
     initialRuleAdd();
-
     // when
     dataListener.onDataAvailable(mock(ChangeableFlow.class), ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(eq(true), anyBoolean());
     verify(ctx).getOrCreateWafContext(any(), eq(true), anyBoolean());
@@ -739,10 +687,8 @@ class WAFModuleTest extends DDJavaSpecification {
     initialRuleAdd();
     ChangeableFlow flow = new ChangeableFlow();
     DataBundle db = userAgentBundle("Harmless");
-
     // when
     dataListener.onDataAvailable(flow, ctx, db, gwCtx);
-
     // then
     verify(ctx).getWafContextIfReady(eq(true), anyBoolean());
     verify(ctx).getOrCreateWafContext(any(), eq(true), anyBoolean());
@@ -753,24 +699,22 @@ class WAFModuleTest extends DDJavaSpecification {
   void nonStringTypesWork() throws Exception {
     initialRuleAdd();
     ChangeableFlow flow = new ChangeableFlow();
-    List<Object> values =
-        Arrays.<Object>asList(
-            true,
-            (byte) 1,
-            (short) 2,
-            3,
-            4L,
-            5.0f,
-            6.0d,
-            '7',
-            new BigDecimal("8.0"),
-            new BigInteger("9"));
+    List<Object> values = Arrays.<Object>asList(
+        true,
+        (byte) 1,
+        (short) 2,
+        3,
+        4L,
+        5.0f,
+        6.0d,
+        '7',
+        new BigDecimal("8.0"),
+        new BigInteger("9")
+    );
     DataBundle db =
         MapDataBundle.of(REQUEST_BODY_OBJECT, singletonList(singletonMap("key", values)));
-
     // when
     dataListener.onDataAvailable(flow, ctx, db, gwCtx);
-
     // then
     verify(ctx).getWafContextIfReady(eq(true), anyBoolean());
     verify(ctx).getOrCreateWafContext(any(), eq(true), anyBoolean());
@@ -783,10 +727,8 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     DataBundle db =
         MapDataBundle.ofDelegate(singletonMap(HEADERS_NO_COOKIES, new OnlyGetNullList()));
-
     // when
     dataListener.onDataAvailable(flow, ctx, db, gwCtx);
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -811,10 +753,8 @@ class WAFModuleTest extends DDJavaSpecification {
       List<TraceSegmentPostProcessor> postProcessors = service.getTraceSegmentPostProcessors();
       TraceSegmentPostProcessor pp = postProcessors.get(postProcessors.size() - 1);
       nextBlock();
-
       // when
       dataListener.onDataAvailable(flow, ctx, db, gwCtx);
-
       // then
       assertFalse(flow.isBlocking());
       verify(ctx).isWafContextClosed();
@@ -823,10 +763,8 @@ class WAFModuleTest extends DDJavaSpecification {
       verify(ctx, times(2)).getWafMetrics();
       verify(ctx).increaseWafTimeouts();
       verifyNoMoreMockInteractions(segment);
-
       // when
       pp.processTraceSegment(segment, ctx, emptyList());
-
       // then
       verify(segment).setTagTop("_dd.appsec.waf.timeouts", 1);
     } finally {
@@ -852,10 +790,8 @@ class WAFModuleTest extends DDJavaSpecification {
 
       gwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
       nextBlock();
-
       // when
       dataListener.onDataAvailable(flow, ctx, db, gwCtx);
-
       // then
       assertFalse(flow.isBlocking());
       verify(ctx).getWafContextIfReady(true, true);
@@ -867,10 +803,8 @@ class WAFModuleTest extends DDJavaSpecification {
       verify(wafMetricCollector).raspTimeout(gwCtx.raspRuleType);
       verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
       verifyNoMoreMockInteractions(segment);
-
       // when
       pp.processTraceSegment(segment, ctx, emptyList());
-
       // then
       verify(segment).setTagTop("_dd.appsec.rasp.timeout", 1);
     } finally {
@@ -884,21 +818,18 @@ class WAFModuleTest extends DDJavaSpecification {
   @Test
   void configurationCanBeGivenLater() throws Exception {
     // when / then
-    assertThrows(
-        RuntimeException.class,
-        () ->
-            initialRuleAddWithMap(
-                Collections.<String, Object>singletonMap(
-                    "waf", new BadConfig()))); // empty configs are allowed now
+    // empty configs are allowed now
+    assertThrows(RuntimeException.class, () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap(
+        "waf",
+        new BadConfig()
+    )));
     verifyNoMoreMockInteractions();
     nextBlock();
-
     // when
     // default config
     initialRuleAdd();
     dataListener.onDataAvailable(mock(ChangeableFlow.class), ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -920,14 +851,12 @@ class WAFModuleTest extends DDJavaSpecification {
     String ipData = readResource("waf_module/ip_with_expiration_data.json");
     doReturn(false).when(ctx).isWafContextClosed();
     nextBlock();
-
     // when
     send("my_config", ipData);
     wafModule.applyConfig(reconf);
     DataBundle bundle = MapDataBundle.of(REQUEST_INFERRED_CLIENT_IP, "1.2.3.4");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
@@ -947,7 +876,6 @@ class WAFModuleTest extends DDJavaSpecification {
     stubWafContextCreation();
     stubWafContextClosing();
     nextBlock();
-
     // when: reconfigure with data and toggling
     send("my_config", ipData);
     send("my_config", toggleById("ip_match_rule", false));
@@ -956,34 +884,29 @@ class WAFModuleTest extends DDJavaSpecification {
     DataBundle bundle = MapDataBundle.of(REQUEST_INFERRED_CLIENT_IP, "1.2.3.4");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then: no match; rule is disabled
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: removing data and override config
     service.getWafBuilder().removeConfig("my_config");
     wafModule.applyConfig(reconf);
 
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then: no match; data was cleared (though rule is no longer disabled)
     verifyWafRunAndContextClose();
     verifyConfigUpdated();
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: data is read
     send("my_config", ipData);
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then: now we have match
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
@@ -994,13 +917,11 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: toggling the rule off
     send("my_config", toggleById("ip_match_rule", false));
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then: nothing again; we disabled the rule
     verifyConfigUpdated();
     verifyWafRunAndContextClose();
@@ -1016,13 +937,11 @@ class WAFModuleTest extends DDJavaSpecification {
     stubWafContextCreation();
     stubWafContextClosing();
     nextBlock();
-
     // when: rule disabled in config b
     send("b", toggleById("ua0-600-12x", false));
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(wafMetricCollector).wafUpdates(isNull(), eq(true));
     verify(reconf).reloadSubscriptions();
@@ -1031,13 +950,11 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: rule enabled in config a has no effect
     send("a", toggleById("ua0-600-12x", true));
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyConfigUpdated();
     // no attack
@@ -1045,14 +962,12 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: rule enabled in config c overrides b
     send("b", null);
     send("c", toggleById("ua0-600-12x", true));
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyConfigUpdated();
     // attack found
@@ -1064,7 +979,6 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyAnyTimeouts();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when: removing c and a removes c and a, allows earlier toggle to take effect
     send("b", toggleById("ua0-600-12x", false));
     send("c", null);
@@ -1072,7 +986,6 @@ class WAFModuleTest extends DDJavaSpecification {
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyConfigUpdated();
     // no attack
@@ -1085,7 +998,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void initialConfigurationHasUnknownAddresses() throws Exception {
     // when
     initialRuleAdd("waf_module/unknown_address_config.json");
-
     // then
     verifyWafInit();
     // Address uses identity equality, so compare the keys
@@ -1101,10 +1013,10 @@ class WAFModuleTest extends DDJavaSpecification {
   @Test
   void badInitialConfigurationIsGivenResultsInNoSubscriptions() {
     // when
-    assertThrows(
-        AppSecModuleActivationException.class,
-        () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap("waf", emptyMap())));
-
+    assertThrows(AppSecModuleActivationException.class, () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap(
+        "waf",
+        emptyMap()
+    )));
     // then
     assertTrue(wafModule.getDataSubscriptions().isEmpty());
     verify(wafMetricCollector).wafInit(eq(Waf.LIB_VERSION), any(), eq(false));
@@ -1114,10 +1026,10 @@ class WAFModuleTest extends DDJavaSpecification {
   @Test
   void ruleDataNotAConfig() {
     // when
-    assertThrows(
-        AppSecModuleActivationException.class,
-        () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap("waf", emptyMap())));
-
+    assertThrows(AppSecModuleActivationException.class, () -> initialRuleAddWithMap(Collections.<String, Object>singletonMap(
+        "waf",
+        emptyMap()
+    )));
     // then
     assertTrue(wafModule.getInfo().endsWith("no rules loaded"));
     assertTrue(wafModule.getDataSubscriptions().isEmpty());
@@ -1130,10 +1042,8 @@ class WAFModuleTest extends DDJavaSpecification {
   void badResultWithDataEmptyList() {
     WAFModule waf = new WAFModule();
     Waf.ResultWithData rwd = new Waf.ResultWithData(null, "[]", null, null, false, 0, false);
-
     // when
     Collection<AppSecEvent> ret = waf.buildEvents(rwd, null);
-
     // then
     assertTrue(ret.isEmpty());
   }
@@ -1142,10 +1052,8 @@ class WAFModuleTest extends DDJavaSpecification {
   void badResultWithDataEmptyObject() {
     WAFModule waf = new WAFModule();
     Waf.ResultWithData rwd = new Waf.ResultWithData(null, "[{}]", null, null, false, 0, false);
-
     // when
     Collection<AppSecEvent> ret = waf.buildEvents(rwd, null);
-
     // then
     assertTrue(ret.isEmpty());
   }
@@ -1159,11 +1067,9 @@ class WAFModuleTest extends DDJavaSpecification {
     // do not record the events in the spied context, they are captured and checked below
     doAnswer(invocation -> null).when(ctx).reportEvents(anyCollection());
     nextBlock();
-
     // when
     DataBundle transientBundle = MapDataBundle.of(REQUEST_BODY_OBJECT, "/cybercop");
     dataListener.onDataAvailable(flow, ctx, transientBundle, gwCtx);
-
     // then
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -1177,11 +1083,9 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).isWafContextClosed();
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when
     dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
     ctx.closeWafContext();
-
     // then
     // the context created by the first call is reused without going through creation
     verify(ctx).getWafContextIfReady(true, false);
@@ -1208,7 +1112,6 @@ class WAFModuleTest extends DDJavaSpecification {
     initialRuleAdd();
     ChangeableFlow flow = new ChangeableFlow();
     AppSecRequestContext ctx = new AppSecRequestContext();
-
     // when / then
     // java.lang.IllegalStateException: This WafContext is no longer online
     // Should not be thrown
@@ -1216,11 +1119,10 @@ class WAFModuleTest extends DDJavaSpecification {
       for (int t = 0; t < 20; t++) {
         CountDownLatch latch = new CountDownLatch(1);
         dataListener.onDataAvailable(flow, ctx, ATTACK_BUNDLE, gwCtx);
-        Thread thread =
-            new Thread(() -> {
-              latch.countDown();
-              ctx.closeWafContext();
-            });
+        Thread thread = new Thread(() -> {
+          latch.countDown();
+          ctx.closeWafContext();
+        });
         thread.start();
         latch.await();
         Thread.sleep(t);
@@ -1235,10 +1137,8 @@ class WAFModuleTest extends DDJavaSpecification {
   void honorsAppsecTraceRateLimit() {
     // setup
     Monitoring monitoring = mock(Monitoring.class);
-
     // when
     WAFModule waf = new WAFModule(monitoring);
-
     // then
     assertEquals(5, RateLimiterTestBridge.getLimitPerSec(waf.rateLimiter));
   }
@@ -1251,19 +1151,17 @@ class WAFModuleTest extends DDJavaSpecification {
     initialRuleAdd("rules_suspicious_attacker_blocking.json");
     wafModule.applyConfig(reconf);
 
-    DataBundle bundle =
-        MapDataBundle.of(
-            REQUEST_INFERRED_CLIENT_IP,
-            suspiciousIp,
-            HEADERS_NO_COOKIES,
-            headers("user-agent", singletonList("Arachni/v1.5.1")));
+    DataBundle bundle = MapDataBundle.of(
+        REQUEST_INFERRED_CLIENT_IP,
+        suspiciousIp,
+        HEADERS_NO_COOKIES,
+        headers("user-agent", singletonList("Arachni/v1.5.1"))
+    );
     stubWafContextCreation();
     nextBlock();
-
     // when
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
@@ -1272,21 +1170,18 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(flow, never()).setAction(any());
     verifyNoMoreMockInteractions(flow);
     nextBlock(flow);
-
     // when
-    String ipData =
-        "{\"exclusion_data\": [{"
-            + "\"id\": \"suspicious_ips_data_id\","
-            + " \"type\": \"ip_with_expiration\","
-            + " \"data\": [{\"value\": \""
-            + suspiciousIp
-            + "\"}]}]}";
+    String ipData = "{\"exclusion_data\": [{"
+        + "\"id\": \"suspicious_ips_data_id\","
+        + " \"type\": \"ip_with_expiration\","
+        + " \"data\": [{\"value\": \""
+        + suspiciousIp
+        + "\"}]}]}";
     doReturn(false).when(ctx).isWafContextClosed();
     send("suspicious_ips", ipData);
     wafModule.applyConfig(reconf);
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyConfigUpdated();
     verify(flow).setAction(argThat(blockingAction(402, BlockingContentType.AUTO)));
@@ -1312,11 +1207,9 @@ class WAFModuleTest extends DDJavaSpecification {
     data.put(HEADERS_NO_COOKIES, headers("user-agent", singletonList("Arachni/v1.5.1")));
     DataBundle bundle = MapDataBundle.ofDelegate(data);
     wafModule.applyConfig(reconf);
-
     // when
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(flow).setAction(argThat(Flow.Action::isBlocking));
     verify(ctx).reportDerivatives(argThat(derivativeMatches(fingerprint, "http-get-.*")));
@@ -1336,11 +1229,9 @@ class WAFModuleTest extends DDJavaSpecification {
     data.put(SESSION_ID, sessionId);
     data.put(USER_ID, "admin");
     DataBundle bundle = MapDataBundle.ofDelegate(data);
-
     // when
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verify(ctx).reportDerivatives(argThat(derivativeMatches(fingerprint, "ssn-.*")));
   }
@@ -1352,7 +1243,6 @@ class WAFModuleTest extends DDJavaSpecification {
     wafModule.applyConfig(reconf);
     Collection<Address<?>> addresses =
         wafModule.getDataSubscriptions().iterator().next().getSubscribedAddresses();
-
     // then
     assertEquals(6, addresses.size());
     assertTrue(addresses.contains(REQUEST_INFERRED_CLIENT_IP));
@@ -1367,7 +1257,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void wafNotUsedIfTheContextIsClosed() throws Exception {
     ChangeableFlow flow = mock(ChangeableFlow.class);
     doReturn(true).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("rules_with_data_config.json");
     dataListener = wafModule.getDataSubscriptions().iterator().next();
@@ -1375,7 +1264,6 @@ class WAFModuleTest extends DDJavaSpecification {
     DataBundle bundle = MapDataBundle.of(USER_ID, "legit-user");
     ctx.closeWafContext();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
-
     // then
     verify(ctx).closeWafContext();
     verify(ctx).isWafContextClosed();
@@ -1390,7 +1278,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = mock(ChangeableFlow.class);
     GatewayContext gwCtxMock = new GatewayContext(false, RuleType.SQL_INJECTION);
     doReturn(true).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("rules_with_data_config.json");
     dataListener = wafModule.getDataSubscriptions().iterator().next();
@@ -1398,7 +1285,6 @@ class WAFModuleTest extends DDJavaSpecification {
     DataBundle bundle = MapDataBundle.of(USER_ID, "legit-user");
     ctx.closeWafContext();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtxMock);
-
     // then
     verify(ctx).closeWafContext();
     verify(ctx).isWafContextClosed();
@@ -1421,12 +1307,10 @@ class WAFModuleTest extends DDJavaSpecification {
     // does not know (libddwaf passes custom action types through unchanged).
     GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
     configureRaspOutcomeRules();
-
     // when
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, userAgentBundle(userAgent), raspGwCtx);
     ctx.closeWafContext();
-
     // then
     assertFalse(flow.isBlocking());
     verify(ctx).setRaspMatched(true);
@@ -1443,7 +1327,9 @@ class WAFModuleTest extends DDJavaSpecification {
     "redirect_request without location | redirect_request | [status_code: '302']       "
   })
   void raspRuleMatchWithUnparseableBlockingActionIsReportedAsFailure(
-      String actionType, Map<String, Object> parameters) throws Exception {
+      String actionType,
+      Map<String, Object> parameters
+  ) throws Exception {
     // setup
     // libddwaf normalizes invalid block_request/redirect_request parameters into a default 403
     // block, so an action the tracer cannot parse is only reachable with a stubbed WAF result.
@@ -1453,14 +1339,12 @@ class WAFModuleTest extends DDJavaSpecification {
     doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(true));
     Map<String, Map<String, Object>> actions = singletonMap(actionType, parameters);
     when(wafContextMock.run(any(), any(), any()))
-        .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
+      .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
     initialRuleAdd("rules_with_data_config.json");
     nextBlock();
-
     // when
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, MapDataBundle.of(USER_ID, "user"), raspGwCtx);
-
     // then
     assertFalse(flow.isBlocking());
     verify(ctx).setRaspMatched(true);
@@ -1491,27 +1375,25 @@ class WAFModuleTest extends DDJavaSpecification {
     redirectParams.put("security_response_id", 42);
     actions.put("redirect_request", redirectParams);
     when(wafContextMock.run(any(), any(), any()))
-        .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
+      .thenReturn(new Waf.ResultWithData(Waf.Result.MATCH, null, actions, null, false, 0, false));
     initialRuleAdd("rules_with_data_config.json");
     nextBlock();
-
     // when
     ChangeableFlow flow = new ChangeableFlow();
-    assertThrows(
-        ClassCastException.class,
-        () ->
-            dataListener.onDataAvailable(flow, ctx, MapDataBundle.of(USER_ID, "user"), raspGwCtx));
-
+    assertThrows(ClassCastException.class, () -> dataListener.onDataAvailable(
+        flow,
+        ctx,
+        MapDataBundle.of(USER_ID, "user"),
+        raspGwCtx
+    ));
     // then
     assertTrue(flow.isBlocking());
     Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) flow.getAction();
     verify(ctx).registerPendingRaspBlock(same(rba), eq(RuleType.SQL_INJECTION));
     verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
-
     // when: the sink commits the block
     ctx.reportBlockOutcome(rba, true);
     ctx.close();
-
     // then
     verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.SUCCESS);
     verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
@@ -1523,16 +1405,16 @@ class WAFModuleTest extends DDJavaSpecification {
     "not committed | false     | FAILURE        "
   })
   void raspBlockingRuleMatchIsReportedWithTheCommitOutcome(
-      boolean committed, RaspBlockOutcome expectedOutcome) throws Exception {
+      boolean committed,
+      RaspBlockOutcome expectedOutcome
+  ) throws Exception {
     // setup
     GatewayContext raspGwCtx = new GatewayContext(false, RuleType.SQL_INJECTION);
     configureRaspOutcomeRules();
-
     // when
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), raspGwCtx);
     ctx.closeWafContext();
-
     // then: the outcome is unknown at WAF time, so the block is only registered as pending
     assertTrue(flow.isBlocking());
     Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) flow.getAction();
@@ -1540,11 +1422,9 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).registerPendingRaspBlock(same(rba), eq(RuleType.SQL_INJECTION));
     verify(wafMetricCollector).raspRuleEval(RuleType.SQL_INJECTION);
     verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
-
     // when: the sink reports the commit outcome, then the request ends
     ctx.reportBlockOutcome(rba, committed);
     ctx.close();
-
     // then: exactly one outcome, the one of the commit
     verify(wafMetricCollector).raspRuleMatch(RuleType.SQL_INJECTION, expectedOutcome);
     verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
@@ -1560,14 +1440,12 @@ class WAFModuleTest extends DDJavaSpecification {
     ctx.closeWafContext();
     assertTrue(flow.isBlocking());
     verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
-
     // when: no sink ever reported a commit outcome, and close() can run twice
     ctx.close();
     ctx.close();
-
     // then
     verify(wafMetricCollector, times(1))
-        .raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
+      .raspRuleMatch(RuleType.SQL_INJECTION, RaspBlockOutcome.FAILURE);
     verify(wafMetricCollector, times(1)).raspRuleMatch(any(), any());
   }
 
@@ -1576,20 +1454,20 @@ class WAFModuleTest extends DDJavaSpecification {
     // setup
     GatewayContext nonRaspGwCtx = new GatewayContext(false);
     configureRaspOutcomeRules();
-
     // when
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, userAgentBundle("RaspBlocking/v1"), nonRaspGwCtx);
     ctx.closeWafContext();
     ctx.close();
-
     // then: the request is blocked, but rasp.rule.match is only for RASP matches
     assertTrue(flow.isBlocking());
     verify(ctx, never()).registerPendingRaspBlock(any(), any());
     verify(wafMetricCollector, never()).raspRuleMatch(any(), any());
   }
 
-  /** Loads the RASP rules of the rasp.rule.match outcome tests and starts a new when/then block. */
+  /**
+   * Loads the RASP rules of the rasp.rule.match outcome tests and starts a new when/then block.
+   */
   private void configureRaspOutcomeRules() throws Exception {
     initialRuleAdd("waf_module/rasp_blocking_and_stack_only_config.json");
     wafModule.applyConfig(reconf);
@@ -1610,13 +1488,11 @@ class WAFModuleTest extends DDJavaSpecification {
     doReturn(false).when(ctx).isWafContextClosed();
     doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(true));
     when(wafContextMock.run(any(), any(), any())).thenThrow(createWafException(wafErrorCode));
-
     // when
     initialRuleAdd("rules_with_data_config.json");
 
     DataBundle bundle = MapDataBundle.of(USER_ID, "legit-user");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtxMock);
-
     // then
     verify(ctx, atLeast(1)).isWafContextClosed();
     verify(ctx, atMost(2)).isWafContextClosed();
@@ -1642,13 +1518,11 @@ class WAFModuleTest extends DDJavaSpecification {
     doReturn(false).when(ctx).isWafContextClosed();
     doReturn(wafContextMock).when(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
     when(wafContextMock.run(any(), any(), any())).thenThrow(createWafException(wafErrorCode));
-
     // when
     initialRuleAdd("rules_with_data_config.json");
 
     DataBundle bundle = MapDataBundle.of(USER_ID, "legit-user");
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
-
     // then
     verify(ctx, atLeast(1)).isWafContextClosed();
     verify(ctx, atMost(2)).isWafContextClosed();
@@ -1673,7 +1547,6 @@ class WAFModuleTest extends DDJavaSpecification {
     for (WafMetricCollector.WafErrorCode code : WafMetricCollector.WafErrorCode.values()) {
       internal.put(code.name(), code.getCode());
     }
-
     // expect
     assertEquals(libddwaf, internal);
   }
@@ -1682,10 +1555,8 @@ class WAFModuleTest extends DDJavaSpecification {
   void resultWithDataNullData() {
     WAFModule waf = new WAFModule();
     Waf.ResultWithData rwd = new Waf.ResultWithData(null, null, null, null, false, 0, false);
-
     // when
     Collection<AppSecEvent> ret = assertDoesNotThrow(() -> waf.buildEvents(rwd, null));
-
     // then
     assertTrue(ret.isEmpty());
   }
@@ -1695,7 +1566,6 @@ class WAFModuleTest extends DDJavaSpecification {
     // when
     initialRuleAdd("waf_module/rules_compat_config.json");
     wafModule.applyConfig(reconf);
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
@@ -1704,13 +1574,11 @@ class WAFModuleTest extends DDJavaSpecification {
     stubWafContextCreation();
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when: test rules_compat rule with attributes, no keep and no event
     DataBundle bundle1 = userAgentBundle("RulesCompat/v1");
     ChangeableFlow flow1 = new ChangeableFlow();
     dataListener.onDataAvailable(flow1, ctx, bundle1, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verify(ctx).reportDerivatives(traceAttributes("RulesCompat/v1", 123456789));
@@ -1720,13 +1588,11 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyNoMoreInteractions(ctx);
     assertFalse(flow1.isBlocking());
     nextBlock();
-
     // when: test rules_compat rule with attributes, keep and no event
     DataBundle bundle2 = userAgentBundle("RulesCompat/v2");
     ChangeableFlow flow2 = new ChangeableFlow();
     dataListener.onDataAvailable(flow2, ctx, bundle2, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verify(ctx).reportDerivatives(traceAttributes("RulesCompat/v2", 987654321));
@@ -1737,13 +1603,11 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyNoMoreInteractions(ctx);
     assertFalse(flow2.isBlocking());
     nextBlock();
-
     // when: test rules_compat rule with attributes, keep and event
     DataBundle bundle3 = userAgentBundle("RulesCompat/v3");
     ChangeableFlow flow3 = new ChangeableFlow();
     dataListener.onDataAvailable(flow3, ctx, bundle3, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verify(ctx).reportDerivatives(traceAttributes("RulesCompat/v3", 555666777));
@@ -1751,13 +1615,11 @@ class WAFModuleTest extends DDJavaSpecification {
     verifyNoMoreInteractions(ctx);
     assertFalse(flow3.isBlocking());
     nextBlock();
-
     // when: test rate-limited rules_compat rule with attributes, keep and event
     doReturn(true).when(ctx).isThrottled(null);
     ChangeableFlow flow4 = new ChangeableFlow();
     dataListener.onDataAvailable(flow4, ctx, bundle3, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verify(ctx).reportDerivatives(traceAttributes("RulesCompat/v3", 555666777));
@@ -1773,7 +1635,6 @@ class WAFModuleTest extends DDJavaSpecification {
     // when
     initialRuleAdd("waf_module/trace_tagging_dynamic_value_config.json");
     wafModule.applyConfig(reconf);
-
     // then
     verifyWafInit();
     verifyConfigUpdated();
@@ -1781,13 +1642,11 @@ class WAFModuleTest extends DDJavaSpecification {
     nextBlock();
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when: test trace tagging rule with attributes, no keep and event (dynamic value extraction)
     DataBundle bundle = userAgentBundle("TraceTagging/v4");
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     // Should report derivatives with dynamic value extraction - the user-agent value should be
@@ -1795,7 +1654,8 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).reportDerivatives(traceAttributes("TraceTagging/v4", 1729));
     verify(ctx).reportEvents(anyCollection());
     verifyNoMoreInteractions(ctx);
-    assertFalse(flow.isBlocking()); // Should not block since keep: false
+    // Should not block since keep: false
+    assertFalse(flow.isBlocking());
   }
 
   @Test
@@ -1803,7 +1663,6 @@ class WAFModuleTest extends DDJavaSpecification {
       throws Exception {
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("waf_module/security_response_id_block_config.json");
     wafModule.applyConfig(reconf);
@@ -1811,7 +1670,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
@@ -1838,7 +1696,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow1 = new ChangeableFlow();
     dataListener.onDataAvailable(flow1, ctx, bundle1, gwCtx);
     ctx.closeWafContext();
-
     // and: second blocking request with fresh context
     AppSecRequestContext ctx2 = spy(new AppSecRequestContext());
     ChangeableFlow flow2 = new ChangeableFlow();
@@ -1846,17 +1703,14 @@ class WAFModuleTest extends DDJavaSpecification {
         MapDataBundle.of(HEADERS_NO_COOKIES, headers("x-test-header", "BlockUnique2"));
     dataListener.onDataAvailable(flow2, ctx2, bundle2, gwCtx);
     ctx2.closeWafContext();
-
     // then: both requests are blocked
     assertTrue(flow1.isBlocking());
     assertTrue(flow2.isBlocking());
-
     // and: both have RequestBlockingAction with accessible securityResponseId
     Flow.Action.RequestBlockingAction action1 =
         assertInstanceOf(Flow.Action.RequestBlockingAction.class, flow1.getAction());
     Flow.Action.RequestBlockingAction action2 =
         assertInstanceOf(Flow.Action.RequestBlockingAction.class, flow2.getAction());
-
     // and: if both securityResponseIds are present, they should be different
     String securityResponseId1 = action1.getSecurityResponseId();
     String securityResponseId2 = action2.getSecurityResponseId();
@@ -1877,7 +1731,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     assertTrue(flow.isBlocking());
     Flow.Action.RequestBlockingAction action =
@@ -1892,7 +1745,6 @@ class WAFModuleTest extends DDJavaSpecification {
   void securityResponseIdIsPresentInRedirectActionWithLocationHeader() throws Exception {
     doReturn(metrics).when(ctx).getWafMetrics();
     doReturn(false).when(ctx).isWafContextClosed();
-
     // when
     initialRuleAdd("waf_module/security_response_id_redirect_config.json");
     wafModule.applyConfig(reconf);
@@ -1900,7 +1752,6 @@ class WAFModuleTest extends DDJavaSpecification {
     ChangeableFlow flow = new ChangeableFlow();
     dataListener.onDataAvailable(flow, ctx, bundle, gwCtx);
     ctx.closeWafContext();
-
     // then
     verifyWafRunAndContextClose();
     verifyEventReported();
@@ -1909,14 +1760,12 @@ class WAFModuleTest extends DDJavaSpecification {
     assertTrue(flow.isBlocking());
     Flow.Action.RequestBlockingAction action =
         assertInstanceOf(Flow.Action.RequestBlockingAction.class, flow.getAction());
-
     // and: redirect has Location header and possibly security_response_id
     assertEquals(302, action.getStatusCode());
     assertEquals(BlockingContentType.NONE, action.getBlockingContentType());
     assertTrue(action.getExtraHeaders().containsKey("Location"));
     String location = action.getExtraHeaders().get("Location");
     assertTrue(location.startsWith("https://example.com/blocked"));
-
     // securityResponseId should be accessible (may be null or a valid UUID)
     assertNullOrUuid(action.getSecurityResponseId());
   }
@@ -1960,22 +1809,21 @@ class WAFModuleTest extends DDJavaSpecification {
 
   private void stubWafContextCreation() {
     doAnswer(invocation -> wafContext = new WafContext(invocation.getArgument(0)))
-        .when(ctx)
-        .getOrCreateWafContext(any(WafHandle.class), eq(true), eq(false));
+      .when(ctx)
+      .getOrCreateWafContext(any(WafHandle.class), eq(true), eq(false));
   }
 
   private void stubWafContextClosing() {
-    doAnswer(
-            invocation -> {
-              wafContext.close();
-              wafContext = null;
-              return null;
-            })
-        .when(ctx)
-        .closeWafContext();
+    doAnswer(invocation -> {
+      wafContext.close();
+      wafContext = null;
+      return null;
+    }).when(ctx).closeWafContext();
   }
 
-  /** Verifies a WAF run on the request context, followed by the closing of its WAF context. */
+  /**
+   * Verifies a WAF run on the request context, followed by the closing of its WAF context.
+   */
   private void verifyWafRunAndContextClose() {
     verify(ctx).getWafContextIfReady(true, false);
     verify(ctx).getOrCreateWafContext(any(), eq(true), eq(false));
@@ -1984,14 +1832,18 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(ctx).closeWafContext();
   }
 
-  /** Verifies that an event was reported and that the trace was kept. */
+  /**
+   * Verifies that an event was reported and that the trace was kept.
+   */
   private void verifyEventReported() {
     verify(ctx).reportEvents(anyCollection());
     verify(ctx).isThrottled(null);
     verifyTraceKept();
   }
 
-  /** Verifies that the trace was manually kept and its local root span tagged accordingly. */
+  /**
+   * Verifies that the trace was manually kept and its local root span tagged accordingly.
+   */
   private void verifyTraceKept() {
     verify(ctx).setManuallyKept(true);
     verify(localRootSpan).setTag(Tags.ASM_KEEP, true);
@@ -2012,8 +1864,7 @@ class WAFModuleTest extends DDJavaSpecification {
 
   private AppSecEvent verifyReportedEvent() {
     @SuppressWarnings("unchecked")
-    ArgumentCaptor<Collection<AppSecEvent>> eventsCaptor =
-        ArgumentCaptor.forClass(Collection.class);
+    ArgumentCaptor<Collection<AppSecEvent>> eventsCaptor = ArgumentCaptor.forClass(Collection.class);
     verify(ctx).reportEvents(eventsCaptor.capture());
     return eventsCaptor.getValue().iterator().next();
   }
@@ -2027,13 +1878,17 @@ class WAFModuleTest extends DDJavaSpecification {
     verify(reconf).reloadSubscriptions();
   }
 
-  /** Timeouts may or may not happen depending on the machine speed. */
+  /**
+   * Timeouts may or may not happen depending on the machine speed.
+   */
   private void verifyAnyTimeouts() {
     verify(ctx, atLeast(0)).increaseWafTimeouts();
     verify(ctx, atLeast(0)).increaseRaspTimeouts();
   }
 
-  /** Verifies that no other interaction happened on the mocks of the test. */
+  /**
+   * Verifies that no other interaction happened on the mocks of the test.
+   */
   private void verifyNoMoreMockInteractions(Object... otherMocks) {
     verifyNoMoreInteractions(ctx, wafMetricCollector, reconf);
     // the tracer and span stubs can be called any number of times
@@ -2043,7 +1898,9 @@ class WAFModuleTest extends DDJavaSpecification {
     }
   }
 
-  /** Starts a new when/then block: interactions are only counted within each block. */
+  /**
+   * Starts a new when/then block: interactions are only counted within each block.
+   */
   private void nextBlock(Object... otherMocks) {
     clearInvocations(ctx, tracer, activeSpan, localRootSpan, wafMetricCollector, reconf);
     if (otherMocks.length > 0) {
@@ -2052,20 +1909,24 @@ class WAFModuleTest extends DDJavaSpecification {
   }
 
   private static ArgumentMatcher<Flow.Action> blockingAction(
-      int statusCode, BlockingContentType blockingContentType) {
-    return action ->
-        action instanceof Flow.Action.RequestBlockingAction
-            && ((Flow.Action.RequestBlockingAction) action).getStatusCode() == statusCode
-            && ((Flow.Action.RequestBlockingAction) action).getBlockingContentType()
-                == blockingContentType;
+      int statusCode,
+      BlockingContentType blockingContentType
+  ) {
+    return action -> action instanceof Flow.Action.RequestBlockingAction
+        && ((Flow.Action.RequestBlockingAction) action).getStatusCode() == statusCode
+        && ((Flow.Action.RequestBlockingAction) action).getBlockingContentType() == blockingContentType;
   }
 
   private static ArgumentMatcher<Map<String, Object>> derivativeMatches(
-      String key, String valuePattern) {
+      String key,
+      String valuePattern
+  ) {
     return map -> map.containsKey(key) && String.valueOf(map.get(key)).matches(valuePattern);
   }
 
-  /** The WAF attributes, where numbers are decoded as doubles. */
+  /**
+   * The WAF attributes, where numbers are decoded as doubles.
+   */
   private static Map<String, Object> traceAttributes(String agent, double integerAttribute) {
     Map<String, Object> attributes = new HashMap<>();
     attributes.put("_dd.appsec.trace.agent", agent);
@@ -2081,7 +1942,9 @@ class WAFModuleTest extends DDJavaSpecification {
     return MapDataBundle.of(HEADERS_NO_COOKIES, headers("user-agent", userAgent));
   }
 
-  /** Builds headers whose values do not have to be lists of strings. */
+  /**
+   * Builds headers whose values do not have to be lists of strings.
+   */
   @SuppressWarnings({"unchecked", "rawtypes"})
   private static CaseInsensitiveMap<List<String>> headers(String name, Object value) {
     CaseInsensitiveMap headers = new CaseInsensitiveMap<>();
@@ -2095,7 +1958,9 @@ class WAFModuleTest extends DDJavaSpecification {
     return new String(chars);
   }
 
-  /** Helper to return a concrete Waf exception for each WafErrorCode */
+  /**
+   * Helper to return a concrete Waf exception for each WafErrorCode
+   */
   private static AbstractWafException createWafException(WafErrorCode code) {
     switch (code) {
       case INVALID_ARGUMENT:
@@ -2111,7 +1976,9 @@ class WAFModuleTest extends DDJavaSpecification {
     }
   }
 
-  /** Config key whose string representation is the given key, as used by the WAF builder. */
+  /**
+   * Config key whose string representation is the given key, as used by the WAF builder.
+   */
   private static final class TestConfigKey implements ConfigKey {
     private final String key;
 
@@ -2150,7 +2017,9 @@ class WAFModuleTest extends DDJavaSpecification {
     }
   }
 
-  /** List that only supports {@code get}, returning {@code null}: the WAF fails to encode it. */
+  /**
+   * List that only supports {@code get}, returning {@code null}: the WAF fails to encode it.
+   */
   private static final class OnlyGetNullList extends AbstractList<Object> {
     @Override
     public Object get(int index) {
@@ -2163,7 +2032,9 @@ class WAFModuleTest extends DDJavaSpecification {
     }
   }
 
-  /** Map that fails when iterated. */
+  /**
+   * Map that fails when iterated.
+   */
   private static final class BadConfig extends AbstractMap<String, Object> {
     @Override
     public Set<Entry<String, Object>> entrySet() {

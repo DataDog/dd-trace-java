@@ -8,7 +8,6 @@ import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_AR
 import static datadog.trace.bootstrap.otlp.common.OtlpAttributeVisitor.STRING_ATTRIBUTE;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
-
 import datadog.common.container.ContainerInfo;
 import datadog.trace.api.Config;
 import datadog.trace.api.ProcessTags;
@@ -23,9 +22,12 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
 
-/** Enumerates the resource attributes shared by the proto and JSON "resource.proto" encoders. */
+/**
+ * Enumerates the resource attributes shared by the proto and JSON "resource.proto" encoders.
+ */
 public final class OtlpResourceAttributes {
-  private OtlpResourceAttributes() {}
+  private OtlpResourceAttributes() {
+  }
 
   /**
    * Returns the vendor-neutral resource attributes that every OTLP export carries, before the
@@ -33,43 +35,44 @@ public final class OtlpResourceAttributes {
    */
   public static Map<String, String> resourceAttributes(Config config) {
     Map<String, String> attributes = new LinkedHashMap<>();
-    visitResourceAttributes(
-        config,
-        config.getGlobalTags(),
-        emptyMap(),
-        (key, value) -> attributes.put(key, String.valueOf(value)));
+    visitResourceAttributes(config, config.getGlobalTags(), emptyMap(), (key, value) -> attributes.put(
+        key,
+        String.valueOf(value)
+    ));
     return attributes;
   }
 
-  /** Prefix applied to {@code datadog.runtime_id} and process-tag resource attributes. */
+  /**
+   * Prefix applied to {@code datadog.runtime_id} and process-tag resource attributes.
+   */
   private static final String DATADOG_PREFIX = "datadog.";
-
-  /** Marks that the Agent should not recompute trace metrics from the exported spans. */
+  /**
+   * Marks that the Agent should not recompute trace metrics from the exported spans.
+   */
   private static final String STATS_COMPUTED_KEY = "_dd.stats_computed";
-
   private static final String SDK_SEMANTICS_KEY = "datadog.sdk.semantics";
-
   static final String K8S_POD_UID_KEY = "k8s.pod.uid";
   static final String K8S_CONTAINER_NAME_KEY = "k8s.container.name";
   static final String CONTAINER_ID_KEY = "container.id";
-
-  /** The cgroup inode the Agent maps back to the container when its ID is unknown (cgroup v2). */
+  /**
+   * The cgroup inode the Agent maps back to the container when its ID is unknown (cgroup v2).
+   */
   static final String CGROUP_INODE_KEY = DATADOG_PREFIX + "container.cgroup_inode";
-
-  private static final Set<String> IGNORED_GLOBAL_TAGS =
-      new HashSet<>(
-          asList(
-              "service",
-              "env",
-              "version",
-              "service.name",
-              "deployment.environment.name",
-              "service.version",
-              "telemetry.sdk.name",
-              "telemetry.sdk.version",
-              "telemetry.sdk.language",
-              SDK_SEMANTICS_KEY,
-              SDK_OTLP_EXPORT));
+  private static final Set<String> IGNORED_GLOBAL_TAGS = new HashSet<>(
+      asList(
+          "service",
+          "env",
+          "version",
+          "service.name",
+          "deployment.environment.name",
+          "service.version",
+          "telemetry.sdk.name",
+          "telemetry.sdk.version",
+          "telemetry.sdk.language",
+          SDK_SEMANTICS_KEY,
+          SDK_OTLP_EXPORT
+      )
+  );
 
   /**
    * Returns the OTLP attribute type of a resource attribute {@code value}: a {@link String}, except
@@ -98,7 +101,8 @@ public final class OtlpResourceAttributes {
       Config config,
       Map<String, ?> globalTags,
       Map<String, Object> extraAttributes,
-      BiConsumer<String, Object> visitor) {
+      BiConsumer<String, Object> visitor
+  ) {
     String serviceName = config.getServiceName();
     String env = config.getEnv();
     String version = config.getVersion();
@@ -123,15 +127,19 @@ public final class OtlpResourceAttributes {
     if (globalTags instanceof TagMap) {
       boolean otelSemantics = config.isTraceOtelSemanticsEnabled();
       ((TagMap) globalTags)
-          .forEach(entry ->
-              visitGlobalTag(
-                  otelSemantics ? entry.openTelemetryTag() : entry.tag(),
-                  entry.stringValue(),
-                  extraAttributes,
-                  visitor));
+        .forEach(entry -> visitGlobalTag(
+            otelSemantics ? entry.openTelemetryTag() : entry.tag(),
+            entry.stringValue(),
+            extraAttributes,
+            visitor
+        ));
     } else if (globalTags != null) {
-      globalTags.forEach(
-          (key, value) -> visitGlobalTag(key, String.valueOf(value), extraAttributes, visitor));
+      globalTags.forEach((key, value) -> visitGlobalTag(
+          key,
+          String.valueOf(value),
+          extraAttributes,
+          visitor
+      ));
     }
 
     extraAttributes.forEach(visitor);
@@ -148,7 +156,8 @@ public final class OtlpResourceAttributes {
       String key,
       String value,
       Map<String, Object> extraAttributes,
-      BiConsumer<String, Object> visitor) {
+      BiConsumer<String, Object> visitor
+  ) {
     // ignore global tags replaced by canonical or extra resource attributes
     if (!IGNORED_GLOBAL_TAGS.contains(key.toLowerCase(Locale.ROOT))
         && !extraAttributes.containsKey(key)) {
@@ -168,7 +177,9 @@ public final class OtlpResourceAttributes {
   static Map<String, Object> traceResourceAttributes(Config config) {
     Map<String, Object> attributes = new LinkedHashMap<>();
     attributes.put(
-        "datadog.sdk.semantics", config.isTraceOtelSemanticsEnabled() ? "otel" : "datadog");
+        "datadog.sdk.semantics",
+        config.isTraceOtelSemanticsEnabled() ? "otel" : "datadog"
+    );
     attributes.put(SDK_OTLP_EXPORT, "true");
     if (config.isOtelTracesSpanMetricsEnabled()) {
       attributes.put(STATS_COMPUTED_KEY, "true");
@@ -189,7 +200,8 @@ public final class OtlpResourceAttributes {
         ContainerInfo.getPodUid(),
         ContainerInfo.getContainerName(),
         ContainerInfo.get().getContainerId(),
-        ContainerInfo.getFallbackCgroupInode());
+        ContainerInfo.getFallbackCgroupInode()
+    );
   }
 
   /**
@@ -202,7 +214,8 @@ public final class OtlpResourceAttributes {
       @Nullable String podUid,
       @Nullable String containerName,
       @Nullable String containerId,
-      long cgroupInode) {
+      long cgroupInode
+  ) {
     if (identity == POD) {
       return metricsResourceAttributes(globalTags, podUid, null, null, 0);
     }
@@ -228,7 +241,8 @@ public final class OtlpResourceAttributes {
       @Nullable String podUid,
       @Nullable String containerName,
       @Nullable String containerId,
-      long cgroupInode) {
+      long cgroupInode
+  ) {
     Map<String, Object> attributes = new LinkedHashMap<>();
     putUnlessUserSet(attributes, globalTags, K8S_POD_UID_KEY, podUid);
     putUnlessUserSet(attributes, globalTags, K8S_CONTAINER_NAME_KEY, containerName);
@@ -246,7 +260,8 @@ public final class OtlpResourceAttributes {
       Map<String, Object> attributes,
       Map<String, ?> globalTags,
       String key,
-      @Nullable String value) {
+      @Nullable String value
+  ) {
     if (hasText(value) && !globalTags.containsKey(key)) {
       attributes.put(key, value);
     }

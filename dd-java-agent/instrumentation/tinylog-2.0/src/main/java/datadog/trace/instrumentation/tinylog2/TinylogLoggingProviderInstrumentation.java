@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPrivate;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -26,7 +25,9 @@ import org.tinylog.writers.Writer;
 
 @AutoService(InstrumenterModule.class)
 public class TinylogLoggingProviderInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public TinylogLoggingProviderInstrumentation() {
     super("tinylog");
   }
@@ -45,19 +46,21 @@ public class TinylogLoggingProviderInstrumentation extends InstrumenterModule.Tr
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
+          .and(isPrivate())
+          .and(named("output"))
+          .and(takesArguments(2))
+          .and(takesArgument(0, named("org.tinylog.core.LogEntry"))),
+        TinylogLoggingProviderInstrumentation.class.getName() + "$OutputAdvice"
+    );
+    if (InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()) {
+      transformer.applyAdvice(
+          isMethod()
             .and(isPrivate())
             .and(named("output"))
             .and(takesArguments(2))
             .and(takesArgument(0, named("org.tinylog.core.LogEntry"))),
-        TinylogLoggingProviderInstrumentation.class.getName() + "$OutputAdvice");
-    if (InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()) {
-      transformer.applyAdvice(
-          isMethod()
-              .and(isPrivate())
-              .and(named("output"))
-              .and(takesArguments(2))
-              .and(takesArgument(0, named("org.tinylog.core.LogEntry"))),
-          TinylogLoggingProviderInstrumentation.class.getName() + "$SubmitLogAdvice");
+          TinylogLoggingProviderInstrumentation.class.getName() + "$SubmitLogAdvice"
+      );
     }
   }
 
@@ -67,8 +70,10 @@ public class TinylogLoggingProviderInstrumentation extends InstrumenterModule.Tr
       AgentSpan span = activeSpan();
 
       if (span != null && traceConfig(span).isLogsInjectionEnabled()) {
-        InstrumentationContext.get(LogEntry.class, AgentSpanContext.class)
-            .put(event, span.spanContext());
+        InstrumentationContext.get(LogEntry.class, AgentSpanContext.class).put(
+            event,
+            span.spanContext()
+        );
       }
     }
   }
@@ -78,7 +83,8 @@ public class TinylogLoggingProviderInstrumentation extends InstrumenterModule.Tr
     public static void onEnter(
         @Advice.This TinylogLoggingProvider provider,
         @Advice.Argument(0) LogEntry event,
-        @Advice.Argument(1) Iterable<Writer> writers) {
+        @Advice.Argument(1) Iterable<Writer> writers
+    ) {
       String level = event.getLevel().name();
       if (!AgentlessLogSubmission.isLevelEnabled(level)
           || !writers.iterator().hasNext()
@@ -95,7 +101,8 @@ public class TinylogLoggingProviderInstrumentation extends InstrumenterModule.Tr
             event.getMessage(),
             event.getException(),
             event.getTimestamp().toDate().getTime(),
-            provider.getContextProvider().getMapping());
+            provider.getContextProvider().getMapping()
+        );
       } finally {
         CallDepthThreadLocalMap.reset(AgentlessLogSubmission.class);
       }

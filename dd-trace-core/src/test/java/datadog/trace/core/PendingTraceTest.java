@@ -14,7 +14,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.context.ContextScope;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.DDTraceId;
@@ -34,14 +33,14 @@ import org.mockito.ArgumentCaptor;
 
 @Timeout(60)
 public class PendingTraceTest extends PendingTraceTestBase {
-
   @BeforeAll
   static void checkJvm() {
     Assumptions.assumeFalse(
         JavaVirtualMachine.isOracleJDK8(),
         "Oracle JDK 1.8 did not merge the fix in JDK-8058322, leading to the JVM failing to"
-            + " correctly extract method parameters without args, when the code is compiled on a"
-            + " later JDK (targeting 8). This can manifest when creating mocks.");
+        + " correctly extract method parameters without args, when the code is compiled on a"
+        + " later JDK (targeting 8). This can manifest when creating mocks."
+    );
   }
 
   @Override
@@ -74,13 +73,16 @@ public class PendingTraceTest extends PendingTraceTestBase {
             trace,
             NoopPathwayContext.INSTANCE,
             false,
-            PropagationTags.factory().empty()),
-        null);
+            PropagationTags.factory().empty()
+        ),
+        null
+    );
   }
 
   @Test
   void traceStillReportedWhenUnfinishedContinuationDiscarded()
-      throws InterruptedException, TimeoutException {
+      throws InterruptedException,
+      TimeoutException {
     ContextScope scope = tracer.activateSpan(rootSpan);
     tracer.capture(rootSpan);
     scope.close();
@@ -109,15 +111,15 @@ public class PendingTraceTest extends PendingTraceTestBase {
     when(stubTracer.captureTraceConfig()).thenReturn(traceConfig);
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
 
-    PendingTrace trace =
-        new PendingTrace(
-            stubTracer,
-            DDTraceId.from(0),
-            buffer,
-            mock(TimeSource.class),
-            null,
-            false,
-            healthMetrics);
+    PendingTrace trace = new PendingTrace(
+        stubTracer,
+        DDTraceId.from(0),
+        buffer,
+        mock(TimeSource.class),
+        null,
+        false,
+        healthMetrics
+    );
 
     DDSpan span = createSimpleSpan(trace);
     trace.registerSpan(span);
@@ -140,15 +142,15 @@ public class PendingTraceTest extends PendingTraceTestBase {
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
     when(buffer.longRunningSpansEnabled()).thenReturn(true);
 
-    PendingTrace trace =
-        new PendingTrace(
-            stubTracer,
-            DDTraceId.from(0),
-            buffer,
-            mock(TimeSource.class),
-            null,
-            false,
-            healthMetrics);
+    PendingTrace trace = new PendingTrace(
+        stubTracer,
+        DDTraceId.from(0),
+        buffer,
+        mock(TimeSource.class),
+        null,
+        false,
+        healthMetrics
+    );
 
     DDSpan root = createSimpleSpanWithID(trace, 1);
     trace.registerSpan(root);
@@ -156,7 +158,6 @@ public class PendingTraceTest extends PendingTraceTestBase {
     trace.registerSpan(child);
     child.finish();
     clearInvocations(healthMetrics);
-
     // write the running root, as the long-running tracker does periodically
     trace.setLongRunningTrackedState(LongRunningTracesTracker.WRITE_RUNNING_SPANS);
     trace.write();
@@ -164,8 +165,12 @@ public class PendingTraceTest extends PendingTraceTestBase {
     ArgumentCaptor<SpanList> written = ArgumentCaptor.forClass(SpanList.class);
     verify(stubTracer, atLeastOnce()).write(written.capture());
     assertTrue(
-        written.getAllValues().stream().anyMatch(spans -> spans.contains(root)),
-        "the running root should have been written");
+        written
+          .getAllValues()
+          .stream()
+          .anyMatch(spans -> spans.contains(root)),
+        "the running root should have been written"
+    );
     verify(healthMetrics, never()).onCreateSpan(any());
     verify(healthMetrics, never()).onEndSpan();
     verify(healthMetrics, never()).onFinishSpan();
@@ -186,15 +191,15 @@ public class PendingTraceTest extends PendingTraceTestBase {
     when(stubTracer.captureTraceConfig()).thenReturn(traceConfig);
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
 
-    PendingTrace trace =
-        new PendingTrace(
-            stubTracer,
-            DDTraceId.from(0),
-            mock(PendingTraceBuffer.class),
-            mock(TimeSource.class),
-            null,
-            false,
-            healthMetrics);
+    PendingTrace trace = new PendingTrace(
+        stubTracer,
+        DDTraceId.from(0),
+        mock(PendingTraceBuffer.class),
+        mock(TimeSource.class),
+        null,
+        false,
+        healthMetrics
+    );
 
     DDSpan span = createSimpleSpan(trace);
     trace.registerSpan(span);
@@ -223,15 +228,15 @@ public class PendingTraceTest extends PendingTraceTestBase {
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
     when(buffer.longRunningSpansEnabled()).thenReturn(true);
 
-    PendingTrace trace =
-        new PendingTrace(
-            stubTracer,
-            DDTraceId.from(0),
-            buffer,
-            mock(TimeSource.class),
-            null,
-            false,
-            healthMetrics);
+    PendingTrace trace = new PendingTrace(
+        stubTracer,
+        DDTraceId.from(0),
+        buffer,
+        mock(TimeSource.class),
+        null,
+        false,
+        healthMetrics
+    );
 
     DDSpan span1 = createSimpleSpanWithID(trace, 39);
     span1.setDurationNano(31);
@@ -266,15 +271,15 @@ public class PendingTraceTest extends PendingTraceTestBase {
     when(traceConfig.getServiceMapping()).thenReturn(emptyMap());
     when(buffer.longRunningSpansEnabled()).thenReturn(true);
 
-    PendingTrace trace =
-        new PendingTrace(
-            stubTracer,
-            DDTraceId.from(0),
-            buffer,
-            mock(TimeSource.class),
-            null,
-            false,
-            healthMetrics);
+    PendingTrace trace = new PendingTrace(
+        stubTracer,
+        DDTraceId.from(0),
+        buffer,
+        mock(TimeSource.class),
+        null,
+        false,
+        healthMetrics
+    );
 
     DDSpan span1 = createSimpleSpanWithID(trace, 39);
     span1.setDurationNano(31);
@@ -297,11 +302,11 @@ public class PendingTraceTest extends PendingTraceTestBase {
 
     assertEquals(2, completedSpans);
     assertEquals(4, traceToWrite.size());
-    assertTrue(
-        traceToWrite.containsAll(Arrays.asList(span1, span2, unfinishedSpan, unfinishedSpan2)));
+    assertTrue(traceToWrite.containsAll(Arrays.asList(span1, span2, unfinishedSpan, unfinishedSpan2)
+    ));
     assertEquals(2, trace.getSpans().size());
-    assertTrue(
-        new ArrayList<>(trace.getSpans())
-            .containsAll(Arrays.asList(unfinishedSpan, unfinishedSpan2)));
+    assertTrue(new ArrayList<>(trace.getSpans())
+      .containsAll(Arrays.asList(unfinishedSpan, unfinishedSpan2))
+    );
   }
 }

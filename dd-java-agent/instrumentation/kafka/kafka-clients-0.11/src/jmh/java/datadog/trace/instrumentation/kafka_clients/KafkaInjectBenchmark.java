@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.kafka_clients;
 import static datadog.context.propagation.Propagators.defaultPropagator;
 import static datadog.trace.instrumentation.kafka_clients.TextMapInjectAdapter.SETTER;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.AgentTracer;
 import datadog.trace.common.writer.ListWriter;
@@ -49,7 +48,6 @@ import org.openjdk.jmh.annotations.Warmup;
 public class KafkaInjectBenchmark {
   @Param({"false", "true"})
   boolean spanBaggage;
-
   CoreTracer tracer;
   AgentSpan span;
 

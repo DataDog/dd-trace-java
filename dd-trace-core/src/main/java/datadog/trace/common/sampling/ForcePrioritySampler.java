@@ -2,9 +2,10 @@ package datadog.trace.common.sampling;
 
 import datadog.trace.core.CoreSpan;
 
-/** A sampler which forces the sampling priority */
+/**
+ * A sampler which forces the sampling priority
+ */
 public class ForcePrioritySampler implements Sampler, PrioritySampler {
-
   private final int prioritySampling;
   private final int samplingMechanism;
 
@@ -13,7 +14,9 @@ public class ForcePrioritySampler implements Sampler, PrioritySampler {
     this.samplingMechanism = samplingMechanism;
   }
 
-  /** Returns the sampling priority forced on every trace. */
+  /**
+   * Returns the sampling priority forced on every trace.
+   */
   public int getSamplingPriority() {
     return prioritySampling;
   }

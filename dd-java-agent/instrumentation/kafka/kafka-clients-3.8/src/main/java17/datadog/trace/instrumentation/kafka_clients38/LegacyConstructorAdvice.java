@@ -19,7 +19,8 @@ public class LegacyConstructorAdvice {
       @Advice.This ConsumerDelegate consumer,
       @Advice.Argument(0) ConsumerConfig consumerConfig,
       @Advice.FieldValue("coordinator") ConsumerCoordinator coordinator,
-      @Advice.FieldValue("metadata") Metadata metadata) {
+      @Advice.FieldValue("metadata") Metadata metadata
+  ) {
     String consumerGroup = consumerConfig.getString(ConsumerConfig.GROUP_ID_CONFIG);
     String normalizedConsumerGroup =
         consumerGroup != null && !consumerGroup.isEmpty() ? consumerGroup : null;
@@ -47,18 +48,19 @@ public class LegacyConstructorAdvice {
     if (kafkaConsumerInfo.getConsumerGroup().isPresent()
         || kafkaConsumerInfo.getmetadata().isPresent()
         || kafkaConsumerInfo.getBootstrapServers().isPresent()) {
-      InstrumentationContext.get(ConsumerDelegate.class, KafkaConsumerInfo.class)
-          .put(consumer, kafkaConsumerInfo);
+      InstrumentationContext
+        .get(ConsumerDelegate.class, KafkaConsumerInfo.class)
+        .put(consumer, kafkaConsumerInfo);
       if (coordinator != null) {
-        InstrumentationContext.get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
-            .put(coordinator, kafkaConsumerInfo);
+        InstrumentationContext
+          .get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
+          .put(coordinator, kafkaConsumerInfo);
       }
     }
-
     // Captured even with DSM off; only reported while DSM is enabled
-    MetadataState state =
-        InstrumentationContext.get(Metadata.class, MetadataState.class)
-            .getOrCreate(metadata, MetadataState::new);
+    MetadataState state = InstrumentationContext
+      .get(Metadata.class, MetadataState.class)
+      .getOrCreate(metadata, MetadataState::new);
     KafkaConfigHelper.storePendingConsumerConfig(state, normalizedConsumerGroup, consumerConfig);
   }
 

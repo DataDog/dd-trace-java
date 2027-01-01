@@ -31,7 +31,6 @@ public final class SizingHint extends FlatHashtable.D1.Entry<String> {
   // synchronization. Not safely published by a racing create either (FlatHashtable class doc): a
   // reader may see the default 0, which DenseIdStore treats as "no presize" -- benign.
   private int size;
-
   // When true, size is fixed and record won't grow it. For the shared overflow hint (a
   // HETEROGENEOUS catch-all for over-budget operations): self-tuning it toward the observed max
   // would converge to the max across unlike sharers and over-provision the lean ones.
@@ -60,12 +59,16 @@ public final class SizingHint extends FlatHashtable.D1.Entry<String> {
     this.capped = capped;
   }
 
-  /** The tuned size: how many slots to presize a fresh store with, or 0 for none. */
+  /**
+   * The tuned size: how many slots to presize a fresh store with, or 0 for none.
+   */
   int size() {
     return this.size;
   }
 
-  /** Whether this hint's size is fixed: the shared overflow hint's is. */
+  /**
+   * Whether this hint's size is fixed: the shared overflow hint's is.
+   */
   @VisibleForTesting
   boolean capped() {
     return this.capped;

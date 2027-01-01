@@ -1,7 +1,6 @@
 package datadog.trace.api.datastreams;
 
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
-
 import java.util.concurrent.TimeUnit;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;

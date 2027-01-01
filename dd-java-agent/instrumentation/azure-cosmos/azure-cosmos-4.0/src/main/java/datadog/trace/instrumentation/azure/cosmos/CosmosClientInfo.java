@@ -4,11 +4,12 @@ import com.azure.cosmos.implementation.RxDocumentClientImpl;
 import com.azure.cosmos.implementation.UserAgentContainer;
 import java.net.URI;
 
-/** Client-level details shared by every request sent through one Cosmos store model. */
+/**
+ * Client-level details shared by every request sent through one Cosmos store model.
+ */
 public final class CosmosClientInfo {
   public static final String MODE_GATEWAY = "gateway";
   public static final String MODE_DIRECT = "direct";
-
   final String host;
   final int port;
   final String connectionMode;
@@ -16,7 +17,11 @@ public final class CosmosClientInfo {
   private final UserAgentContainer userAgentContainer;
 
   CosmosClientInfo(
-      String host, int port, String connectionMode, UserAgentContainer userAgentContainer) {
+      String host,
+      int port,
+      String connectionMode,
+      UserAgentContainer userAgentContainer
+  ) {
     this.host = host;
     this.port = port;
     this.connectionMode = connectionMode;
@@ -28,13 +33,17 @@ public final class CosmosClientInfo {
    * still sends its metadata requests through the gateway store model.
    */
   public static CosmosClientInfo create(
-      RxDocumentClientImpl client, String connectionMode, UserAgentContainer userAgentContainer) {
+      RxDocumentClientImpl client,
+      String connectionMode,
+      UserAgentContainer userAgentContainer
+  ) {
     URI endpoint = client.getServiceEndpoint();
     return new CosmosClientInfo(
         endpoint == null ? null : endpoint.getHost(),
         endpoint == null ? -1 : endpoint.getPort(),
         connectionMode,
-        userAgentContainer);
+        userAgentContainer
+    );
   }
 
   String userAgent() {

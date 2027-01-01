@@ -8,7 +8,6 @@ import java.time.Duration;
  * the timeout.
  */
 public class WallTimeoutChecker implements TimeoutChecker {
-
   private final long start;
   private final Duration timeOut;
   private final PauseDetector pauseDetector;

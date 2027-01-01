@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.okhttp3;
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -13,8 +12,9 @@ import okhttp3.Response;
 
 @AutoService(InstrumenterModule.class)
 public class AppSecHttpEngineInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AppSecHttpEngineInstrumentation() {
     super("okhttp", "okhttp-3");
   }
@@ -28,7 +28,8 @@ public class AppSecHttpEngineInstrumentation extends InstrumenterModule.AppSec
   public void methodAdvice(final MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(named("sendRequest")).and(takesArguments(0)),
-        AppSecHttpEngineInstrumentation.class.getName() + "$SendRequestAdvice");
+        AppSecHttpEngineInstrumentation.class.getName() + "$SendRequestAdvice"
+    );
   }
 
   public static class SendRequestAdvice {
@@ -37,7 +38,8 @@ public class AppSecHttpEngineInstrumentation extends InstrumenterModule.AppSec
     @Advice.OnMethodEnter
     public static void onSendRequest(
         @Advice.FieldValue("priorResponse") final Response priorResponse,
-        @Advice.FieldValue("userRequest") final Request userRequest) {
+        @Advice.FieldValue("userRequest") final Request userRequest
+    ) {
       // only redirects
       if (priorResponse == null || priorResponse.code() < 300 || priorResponse.code() >= 400) {
         return;

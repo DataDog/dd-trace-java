@@ -17,7 +17,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.civisibility.execution.TestStatus;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.civisibility.domain.SpanTagsPropagator.TagMergeSpec;
@@ -40,28 +39,34 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
 class SpanTagsPropagatorTest {
-
   @TableTest({
-    "scenario                                  | frameworkTag   | frameworkVersionTag  | expectedNames  | expectedVersions    ",
-    "single framework with version             | [name]         | [version]            | [name]         | [version]           ",
-    "single framework without version          | [name]         |                      | [name]         | [null]              ",
-    "no framework name                         |                | [version]            | []             | []                  ",
-    "multiple frameworks with versions         | [nameA, nameB] | [versionA, versionB] | [nameA, nameB] | [versionA, versionB]",
-    "multiple frameworks without versions      | [nameA, nameB] |                      | [nameA, nameB] | [null, null]        ",
-    "multiple frameworks with partial versions | [nameA, nameB] | [versionA, null]     | [nameA, nameB] | [versionA, null]    "
+      "scenario                                  | frameworkTag   | frameworkVersionTag  "
+      + "| expectedNames  | expectedVersions    ",
+      "single framework with version             | [name]         | [version]            "
+      + "| [name]         | [version]           ",
+      "single framework without version          | [name]         |                      "
+      + "| [name]         | [null]              ",
+      "no framework name                         |                | [version]            "
+      + "| []             | []                  ",
+      "multiple frameworks with versions         | [nameA, nameB] | [versionA, versionB] "
+      + "| [nameA, nameB] | [versionA, versionB]",
+      "multiple frameworks without versions      | [nameA, nameB] |                      "
+      + "| [nameA, nameB] | [null, null]        ",
+      "multiple frameworks with partial versions | [nameA, nameB] | [versionA, null]     "
+      + "| [nameA, nameB] | [versionA, null]    "
   })
   void testGetFrameworks(
       List<String> frameworkTag,
       List<String> frameworkVersionTag,
       List<String> expectedNames,
-      List<String> expectedVersions) {
+      List<String> expectedVersions
+  ) {
     // when
     AgentSpan span = mock(AgentSpan.class);
     when(span.getTag(TEST_FRAMEWORK)).thenReturn(toTag(frameworkTag));
     when(span.getTag(TEST_FRAMEWORK_VERSION)).thenReturn(toTag(frameworkVersionTag));
 
     Collection<TestFramework> frameworks = SpanTagsPropagator.getFrameworks(span);
-
     // then
     assertEquals(toTestFrameworks(expectedNames, expectedVersions), frameworks);
   }
@@ -113,7 +118,10 @@ class SpanTagsPropagatorTest {
     "null to pass (no change) |             | pass         |               "
   })
   void testStatusPropagation(
-      TestStatus childStatus, TestStatus parentStatus, TestStatus expectedStatus) {
+      TestStatus childStatus,
+      TestStatus parentStatus,
+      TestStatus expectedStatus
+  ) {
     // given
     AgentSpan parentSpan = mock(AgentSpan.class);
     when(parentSpan.getTag(TEST_STATUS)).thenReturn(parentStatus);
@@ -122,10 +130,8 @@ class SpanTagsPropagatorTest {
     when(childSpan.getTag(TEST_STATUS)).thenReturn(childStatus);
 
     SpanTagsPropagator propagator = new SpanTagsPropagator(parentSpan);
-
     // when
     propagator.propagateStatus(childSpan);
-
     // then
     if (expectedStatus != null) {
       verify(parentSpan).setTag(TEST_STATUS, expectedStatus);
@@ -135,29 +141,32 @@ class SpanTagsPropagatorTest {
   }
 
   @TableTest({
-    "scenario                    | childFrameworks               | parentFrameworks              | expectedFrameworks                       ",
-    "empty child                 | [:]                           | [JUnit: 5.8.0, TestNG: 7.4.0] | [JUnit: 5.8.0, TestNG: 7.4.0]            ",
-    "empty parent                | [JUnit: 5.8.0, TestNG: 7.4.0] | [:]                           | [JUnit: 5.8.0, TestNG: 7.4.0]            ",
-    "child and parent are merged | [JUnit: 5.8.0, TestNG: 7.4.0] | [Spock: 2.3]                  | [JUnit: 5.8.0, Spock: 2.3, TestNG: 7.4.0]"
+      "scenario                    | childFrameworks               | parentFrameworks    "
+      + "          | expectedFrameworks                       ",
+      "empty child                 | [:]                           | [JUnit: 5.8.0, "
+      + "TestNG: 7.4.0] | [JUnit: 5.8.0, TestNG: 7.4.0]            ",
+      "empty parent                | [JUnit: 5.8.0, TestNG: 7.4.0] | [:]                 "
+      + "          | [JUnit: 5.8.0, TestNG: 7.4.0]            ",
+      "child and parent are merged | [JUnit: 5.8.0, TestNG: 7.4.0] | [Spock: 2.3]        "
+      + "          | [JUnit: 5.8.0, Spock: 2.3, TestNG: 7.4.0]"
   })
   void testFrameworkMerging(
       Map<String, String> childFrameworks,
       Map<String, String> parentFrameworks,
-      Map<String, String> expectedFrameworks) {
+      Map<String, String> expectedFrameworks
+  ) {
     // given
     AgentSpan parentSpan = mock(AgentSpan.class);
     when(parentSpan.getTag(TEST_FRAMEWORK)).thenReturn(new ArrayList<>(parentFrameworks.keySet()));
     when(parentSpan.getTag(TEST_FRAMEWORK_VERSION))
-        .thenReturn(new ArrayList<>(parentFrameworks.values()));
+      .thenReturn(new ArrayList<>(parentFrameworks.values()));
 
     SpanTagsPropagator propagator = new SpanTagsPropagator(parentSpan);
 
     List<String> expectedNames = new ArrayList<>(expectedFrameworks.keySet());
     List<String> expectedVersions = new ArrayList<>(expectedFrameworks.values());
-
     // when
     propagator.mergeTestFrameworks(toTestFrameworks(childFrameworks));
-
     // then
     Map<String, List<String>> expectedTags = new HashMap<>();
     expectedTags.put(TEST_FRAMEWORK, expectedNames);
@@ -181,7 +190,8 @@ class SpanTagsPropagatorTest {
       Object childValue,
       Object parentValue,
       boolean expectedChange,
-      Object expectedValue) {
+      Object expectedValue
+  ) {
     // given
     AgentSpan parentSpan = mock(AgentSpan.class);
     when(parentSpan.getTag("tag")).thenReturn(parentValue);
@@ -190,10 +200,8 @@ class SpanTagsPropagatorTest {
     when(childSpan.getTag("tag")).thenReturn(childValue);
 
     SpanTagsPropagator propagator = new SpanTagsPropagator(parentSpan);
-
     // when
     propagator.propagateTags(childSpan, tagSpec);
-
     // then
     if (expectedChange) {
       verify(parentSpan).setTag("tag", expectedValue);
@@ -210,8 +218,8 @@ class SpanTagsPropagatorTest {
         arguments("null and b with replace spec", replaceSpec, null, "b", false, "b"),
         arguments("null and null with replace spec", replaceSpec, null, null, false, null),
         arguments("true and false with logical or spec", logicalOrSpec, true, false, true, true),
-        arguments(
-            "false and false with logical or spec", logicalOrSpec, false, false, true, false));
+        arguments("false and false with logical or spec", logicalOrSpec, false, false, true, false)
+    );
   }
 
   @Test
@@ -223,7 +231,6 @@ class SpanTagsPropagatorTest {
     CountDownLatch latch = new CountDownLatch(numThreads);
     ExecutorService executor = Executors.newFixedThreadPool(numThreads);
     List<Exception> exceptions = Collections.synchronizedList(new ArrayList<>());
-
     // when
     for (int i = 0; i < numThreads; i++) {
       int index = i;
@@ -268,7 +275,6 @@ class SpanTagsPropagatorTest {
     } finally {
       executor.shutdown();
     }
-
     // then
     assertEquals(emptyList(), exceptions);
     verify(parentSpan, times(3)).setTag(TEST_STATUS, TestStatus.fail);

@@ -41,7 +41,8 @@ import javax.annotation.Nullable;
  * to the generic default capacity); a missed hint is benign, never wrong.
  */
 final class SizingHintTable {
-  private SizingHintTable() {}
+  private SizingHintTable() {
+  }
 
   // Seed for a fresh per-operation hint: 0, i.e. untuned -- presize nothing, so until a finished
   // span records its size the store grows exactly as one without a hint (INIT_CAP, then doubling).
@@ -49,11 +50,9 @@ final class SizingHintTable {
   // Not a small positive floor either: the hint only grows, and a store presized below its span's
   // tag count pays extra doublings on every span until the hint is tuned.
   static final int SEED_SIZE = 0;
-
   // Max distinct operation names per lane that get their own hint before collapsing to the capped
   // overflow hint.
   static final int CARDINALITY_LIMIT = 512;
-
   // The longest operation name that gets a hint: names are kept for the JVM's life, so their length
   // is bounded as well as their number.
   static final int MAX_OPERATION_NAME_LENGTH = 256;
@@ -63,14 +62,14 @@ final class SizingHintTable {
    * for a hint.
    */
   static final class Lanes {
-    private Lanes() {}
+    private Lanes() {
+    }
 
     // Entry (local-root, enriched) lane and non-entry (child) lane, keyed by operation name.
     static final FlatHashtable.D1<String, SizingHint> ENTRY =
         FlatHashtable.D1.createFixed(CARDINALITY_LIMIT, SizingHint[]::new);
     static final FlatHashtable.D1<String, SizingHint> CHILD =
         FlatHashtable.D1.createFixed(CARDINALITY_LIMIT, SizingHint[]::new);
-
     // Shared hint each lane returns once its budget is exhausted: untuned (SEED_SIZE) and capped,
     // so it presizes nothing and a store keeps the shared empty arrays until its first write, as
     // without a hint. Capped because it's a heterogeneous catch-all -- growing it would

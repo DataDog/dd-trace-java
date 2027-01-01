@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import com.datadog.debugger.probe.ExceptionProbe;
 import com.datadog.debugger.probe.LogProbe;
 import com.datadog.debugger.probe.MetricProbe;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Test;
 public class PauseDetectorProbeListenerTest {
   private static final ProbeId PROBE_ID = new ProbeId("beae1807-f3b0-4ea8-a74f-826790c5e6f8", 0);
   private static final ProbeId PROBE_ID2 = new ProbeId("beae1808-f3b0-4ea8-a74f-826790c5e6f8", 0);
-
   private final PauseDetector pauseDetector = mock(PauseDetector.class);
   private final PauseDetectorProbeListener listener = new PauseDetectorProbeListener(pauseDetector);
 
@@ -63,35 +61,39 @@ public class PauseDetectorProbeListenerTest {
   public void hasTimeoutProbes() {
     assertFalse(PauseDetectorProbeListener.hasEvalTimeoutProbes(null));
     assertFalse(PauseDetectorProbeListener.hasEvalTimeoutProbes(configuration(emptyList())));
-    assertTrue(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(singletonList(logProbe(PROBE_ID)))));
-    assertTrue(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(singletonList(spanDecorationProbe()))));
-    assertTrue(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(
-                singletonList(
-                    TriggerProbe.builder()
-                        .probeId(PROBE_ID)
-                        .where("java.lang.String", "concat")
-                        .build()))));
+    assertTrue(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(singletonList(logProbe(PROBE_ID)))
+    ));
+    assertTrue(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(singletonList(spanDecorationProbe()))
+    ));
+    assertTrue(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(
+            singletonList(TriggerProbe
+              .builder()
+              .probeId(PROBE_ID)
+              .where("java.lang.String", "concat")
+              .build()
+            )
+        )
+    ));
     // no condition or template evaluated under a timeout
-    assertFalse(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(
-                singletonList(
-                    MetricProbe.builder()
-                        .probeId(PROBE_ID)
-                        .where("java.lang.String", "concat")
-                        .build()))));
-    assertFalse(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(singletonList(exceptionProbe()))));
-    assertTrue(
-        PauseDetectorProbeListener.hasEvalTimeoutProbes(
-            configuration(asList(exceptionProbe(), logProbe(PROBE_ID2)))));
+    assertFalse(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(
+            singletonList(MetricProbe
+              .builder()
+              .probeId(PROBE_ID)
+              .where("java.lang.String", "concat")
+              .build()
+            )
+        )
+    ));
+    assertFalse(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(singletonList(exceptionProbe()))
+    ));
+    assertTrue(PauseDetectorProbeListener.hasEvalTimeoutProbes(
+        configuration(asList(exceptionProbe(), logProbe(PROBE_ID2)))
+    ));
   }
 
   private void apply(Configuration previous, Configuration current) {
@@ -108,14 +110,21 @@ public class PauseDetectorProbeListenerTest {
   }
 
   private static SpanDecorationProbe spanDecorationProbe() {
-    return SpanDecorationProbe.builder()
-        .probeId(PROBE_ID2)
-        .where("java.lang.String", "concat")
-        .build();
+    return SpanDecorationProbe
+      .builder()
+      .probeId(PROBE_ID2)
+      .where("java.lang.String", "concat")
+      .build();
   }
 
   private static ExceptionProbe exceptionProbe() {
     return new ExceptionProbe(
-        PROBE_ID, Where.of("java.lang.String", "concat", null), null, null, null, 0);
+        PROBE_ID,
+        Where.of("java.lang.String", "concat", null),
+        null,
+        null,
+        null,
+        0
+    );
   }
 }

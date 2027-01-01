@@ -9,7 +9,9 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.test.KafkaClusterTestKit;
 import org.apache.kafka.common.test.TestKitNodes;
 
-/** Uses Kafka's matching testkit without depending on Spring's embedded broker wrapper. */
+/**
+ * Uses Kafka's matching testkit without depending on Spring's embedded broker wrapper.
+ */
 public class KafkaTestBroker {
   private final int brokerCount;
   private final int partitionsPerTopic;
@@ -36,22 +38,22 @@ public class KafkaTestBroker {
 
   public void afterPropertiesSet() {
     try {
-      TestKitNodes nodes =
-          new TestKitNodes.Builder()
-              .setCombined(true)
-              .setNumBrokerNodes(brokerCount)
-              .setNumControllerNodes(brokerCount)
-              .build();
+      TestKitNodes nodes = new TestKitNodes.Builder()
+        .setCombined(true)
+        .setNumBrokerNodes(brokerCount)
+        .setNumControllerNodes(brokerCount)
+        .build();
       KafkaClusterTestKit.Builder builder = new KafkaClusterTestKit.Builder(nodes);
       brokerProperties.forEach(builder::setConfigProp);
       cluster = builder.build();
       cluster.format();
       cluster.startup();
       cluster.waitForReadyBrokers();
-      addTopics(
-          Arrays.stream(topics)
-              .map(topic -> new NewTopic(topic, partitionsPerTopic, (short) brokerCount))
-              .toArray(NewTopic[]::new));
+      addTopics(Arrays
+        .stream(topics)
+        .map(topic -> new NewTopic(topic, partitionsPerTopic, (short) brokerCount))
+        .toArray(NewTopic[]::new)
+      );
     } catch (Exception failure) {
       try {
         destroy();
@@ -63,10 +65,10 @@ public class KafkaTestBroker {
   }
 
   public void addTopics(NewTopic... newTopics) {
-    try (Admin admin =
-        Admin.create(
-            Collections.singletonMap(
-                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, getBrokersAsString()))) {
+    try (Admin admin = Admin.create(Collections.singletonMap(
+        AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
+        getBrokersAsString()
+    ))) {
       admin.createTopics(Arrays.asList(newTopics)).all().get(60, TimeUnit.SECONDS);
     } catch (Exception failure) {
       throw failure("Could not create Kafka test topics", failure);

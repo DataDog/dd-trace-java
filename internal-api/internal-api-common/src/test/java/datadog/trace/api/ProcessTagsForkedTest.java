@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.api.env.CapturedEnvironment;
 import datadog.trace.api.env.CapturedEnvironment.ProcessInfo;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -35,7 +34,6 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class ProcessTagsForkedTest {
-
   private ProcessInfo originalProcessInfo;
   private Function<String, String> originalEnvGetter;
 
@@ -67,24 +65,31 @@ class ProcessTagsForkedTest {
             "jar in base dir",
             Paths.get("my test", "my.jar").toFile(),
             null,
-            "entrypoint.basedir:my_test,entrypoint.name:my,entrypoint.type:jar,entrypoint.workdir:[^,]+"),
+            "entrypoint.basedir:my_test,entrypoint.name:my,entrypoint.type:jar,entrypoint.workdir:[^,]+"
+        ),
         arguments(
             "jar without base dir",
             Paths.get("my.jar").toFile(),
             null,
-            "entrypoint.name:my,entrypoint.type:jar,entrypoint.workdir:[^,]+"),
+            "entrypoint.name:my,entrypoint.type:jar,entrypoint.workdir:[^,]+"
+        ),
         arguments(
             "main class",
             null,
             "com.test.Main",
-            "entrypoint.name:com.test.main,entrypoint.type:class,entrypoint.workdir:[^,]+"),
-        arguments("no jar nor main class", null, null, "entrypoint.workdir:[^,]+"));
+            "entrypoint.name:com.test.main,entrypoint.type:class,entrypoint.workdir:[^,]+"
+        ),
+        arguments("no jar nor main class", null, null, "entrypoint.workdir:[^,]+")
+    );
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("shouldAddProcessTagsForServiceNameSetByUserArguments")
   void shouldAddProcessTagsForServiceNameSetByUser(
-      String description, String userServiceName, String expected) {
+      String description,
+      String userServiceName,
+      String expected
+  ) {
     if (userServiceName != null) {
       injectSysConfig(DDTags.SERVICE, userServiceName);
     }
@@ -99,23 +104,37 @@ class ProcessTagsForkedTest {
         arguments(
             "auto service name",
             null,
-            "svc.auto:" + TraceUtils.normalizeServiceName(Config.get().getServiceName())),
-        arguments("user service name", "custom", "svc.user:true"));
+            "svc.auto:" + TraceUtils.normalizeServiceName(Config.get().getServiceName())
+        ),
+        arguments("user service name", "custom", "svc.user:true")
+    );
   }
 
   @TableTest({
-    "scenario           | jbossHome           | mode              | serverName | expected                                                                                                                                                                                 ",
-    "standalone mode    | /opt/jboss/myserver | '[Standalone]'    | standalone | 'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,entrypoint.workdir:.+,jboss.home:myserver,jboss.mode:standalone,server.name:standalone,server.type:jboss'",
-    "domain mode        | /opt/jboss/myserver | '[server1:12345]' | server1    | 'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,entrypoint.workdir:.+,jboss.home:myserver,jboss.mode:domain,server.name:server1,server.type:jboss'       ",
-    // don't expect jboss tags since home is missing
-    "missing jboss home |                     | '[Standalone]'    | standalone | 'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,entrypoint.workdir:[^,]+'                                                                                "
+      "scenario           | jbossHome           | mode              | serverName | "
+      + "expected                                                                          "
+      + "                                                                                  "
+      + "                     ",
+      "standalone mode    | /opt/jboss/myserver | '[Standalone]'    | standalone | "
+      + "'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,"
+      + "entrypoint.workdir:.+,jboss.home:myserver,jboss.mode:standalone,server.name:"
+      + "standalone,server.type:jboss'",
+      "domain mode        | /opt/jboss/myserver | '[server1:12345]' | server1    | "
+      + "'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,"
+      + "entrypoint.workdir:.+,jboss.home:myserver,jboss.mode:domain,server.name:server1,"
+      + "server.type:jboss'       ",
+      // don't expect jboss tags since home is missing
+      "missing jboss home |                     | '[Standalone]'    | standalone | "
+      + "'entrypoint.basedir:somewhere,entrypoint.name:jboss-modules,entrypoint.type:jar,"
+      + "entrypoint.workdir:[^,]+'                                                         "
+      + "                       "
   })
-  void shouldLoadDefaultTagsJboss(
-      String jbossHome, String mode, String serverName, String expected) {
+  void shouldLoadDefaultTagsJboss(String jbossHome, String mode, String serverName, String expected) {
     if (jbossHome != null) {
       System.setProperty("jboss.home.dir", jbossHome);
     }
-    System.setProperty(mode, ""); // i.e. -D[Standalone]
+    // i.e. -D[Standalone]
+    System.setProperty(mode, "");
     System.setProperty("jboss.server.name", serverName);
     try {
       useFixedProcessInfo(processInfo(null, new File("/somewhere/jboss-modules.jar")));
@@ -131,22 +150,24 @@ class ProcessTagsForkedTest {
   }
 
   @TableTest({
-    "scenario     | cellName | serverName | expected                                                           ",
-    "with cell    | cell1    | server1    | 'cluster.name:cell1,.+,server.name:server1,server.type:websphere.*'",
-    "without cell |          | server1    | '^((?!cluster.name|server.name|server.type).)*$'                   "
+      "scenario     | cellName | serverName | expected                                   "
+      + "                        ",
+      "with cell    | cell1    | server1    | 'cluster.name:cell1,.+,server.name:server1,"
+      + "server.type:websphere.*'",
+      "without cell |          | server1    | '^((?!cluster.name|server.name|server.type)"
+      + ".)*$'                   "
   })
   void shouldLoadWebsphereTags(String cellName, String serverName, String expected) {
-    ProcessTags.envGetter =
-        key -> {
-          switch (key) {
-            case "WAS_CELL":
-              return cellName;
-            case "SERVER_NAME":
-              return serverName;
-            default:
-              return null;
-          }
-        };
+    ProcessTags.envGetter = key -> {
+      switch (key) {
+        case "WAS_CELL":
+          return cellName;
+        case "SERVER_NAME":
+          return serverName;
+        default:
+          return null;
+      }
+    };
     try {
       ProcessTags.reset();
 
@@ -189,7 +210,6 @@ class ProcessTagsForkedTest {
     assertTrue(tagsAsList.size() > 0);
     assertNotNull(tagsAsUtf8List);
     assertEquals(tagsAsList.size(), tagsAsUtf8List.size());
-
     // add it as first pos since 0 < any other a-z
     ProcessTags.addTag("0test", "value");
 
@@ -261,10 +281,14 @@ class ProcessTagsForkedTest {
 
   // all three cases reach parseMappingEntry and trigger a WARN
   @TableTest({
-    "scenario                                                              | malformed                    ",
-    "loadMap splits on first ':', key=\"no_braces\" has no {source} prefix | 'no_braces:key:bad_tag'      ",
-    "key has a space, regex does not match                                 | '{unclosed_brace key:bad_tag'",
-    "key is \"{prop}\" with no config-key after '}'                        | '{prop}:bad_tag'             "
+      "scenario                                                              | malformed "
+      + "                   ",
+      "loadMap splits on first ':', key=\"no_braces\" has no {source} prefix | 'no_"
+      + "braces:key:bad_tag'      ",
+      "key has a space, regex does not match                                 | "
+      + "'{unclosed_brace key:bad_tag'",
+      "key is \"{prop}\" with no config-key after '}'                        | '{prop}:"
+      + "bad_tag'             "
   })
   void shouldIgnoreMalformedProcessTagMappingEntries(String malformed) {
     injectSysConfig(PROCESS_TAGS_MAPPING, malformed);
@@ -308,7 +332,6 @@ class ProcessTagsForkedTest {
     ProcessTags.reset();
 
     List<String> tags = ProcessTags.getTagsAsStringList();
-
     // key '1Tenant' is valid (leading digit is allowed) but the colon in raw keys would be invalid;
     // normalizeTagValue strips leading non-alphanumeric chars and replaces colons — verify the key
     // is stored normalized
@@ -362,14 +385,23 @@ class ProcessTagsForkedTest {
     assertNotNull(tags);
     assertEquals(
         "test:" + expectedValue,
-        tags.stream().filter(tag -> tag.startsWith("test:")).findFirst().orElse(null));
+        tags
+          .stream()
+          .filter(tag -> tag.startsWith("test:"))
+          .findFirst()
+          .orElse(null)
+    );
   }
 
-  /** Mirrors Groovy's {@code tags =~ expected} truthiness: the pattern is found in the tags. */
+  /**
+   * Mirrors Groovy's {@code tags =~ expected} truthiness: the pattern is found in the tags.
+   */
   private static void assertMatches(String expected, CharSequence tags) {
-    assertTrue(
-        Pattern.compile(expected).matcher(tags).find(),
-        () -> "'" + tags + "' does not match '" + expected + "'");
+    assertTrue(Pattern.compile(expected).matcher(tags).find(), () -> "'"
+        + tags
+        + "' does not match '"
+        + expected
+        + "'");
   }
 
   private static void assertNoTagStartingWith(String prefix, List<String> tags) {

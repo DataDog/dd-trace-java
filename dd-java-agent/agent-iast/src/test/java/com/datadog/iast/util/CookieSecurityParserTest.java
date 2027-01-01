@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.iast.sink.InsecureCookieModuleImpl;
 import com.datadog.iast.sink.NoHttpOnlyCookieModuleImpl;
 import com.datadog.iast.sink.NoSameSiteCookieModuleImpl;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class CookieSecurityParserTest {
-
   @BeforeEach
   void setup() {
     clearIastModules();
@@ -27,26 +25,68 @@ class CookieSecurityParserTest {
   }
 
   @TableTest({
-    "scenario                          | header                                                                                                              | cookieName | cookieValue   | isSecure | isHttpOnly | sameSite | expiresYear | maxAge",
-    "empty value                       | 'Set-Cookie: user-id='                                                                                              | user-id    |               | false    | false      |          |             |       ",
-    "no value                          | 'Set-Cookie: user-id'                                                                                               | user-id    |               | false    | false      |          |             |       ",
-    "empty quoted value                | 'Set-Cookie: user-id=\"\"'                                                                                          | user-id    |               | false    | false      |          |             |       ",
-    "value                             | 'Set-Cookie: user-id=7'                                                                                             | user-id    | 7             | false    | false      |          |             |       ",
-    "quoted value                      | 'Set-Cookie: user-id=\"7\"'                                                                                         | user-id    | 7             | false    | false      |          |             |       ",
-    "value with inner quotes           | 'Set-Cookie: user-id=7\"8\"'                                                                                        | user-id    | '7\"8\"'      | false    | false      |          |             |       ",
-    "secure                            | 'Set-Cookie: user-id=7;Secure'                                                                                      | user-id    | 7             | true     | false      |          |             |       ",
-    "secure and http only              | 'Set-Cookie: user-id=7;Secure;HttpOnly'                                                                             | user-id    | 7             | true     | true       |          |             |       ",
-    "version                           | \"Set-Cookie: CUSTOMER=WILE_E_COYOTE; version='1'\"                                                                 | CUSTOMER   | WILE_E_COYOTE | false    | false      |          |             |       ",
-    "expires, same site lax, http only | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; expires=Wed, 21 Oct 2015 07:28:00 GMT;SameSite=Lax;HttpOnly'           | CUSTOMER   | WILE_E_COYOTE | false    | true       | Lax      | 2015        |       ",
-    "expires, secure                   | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; expires=Wed, 21 Oct 2015 07:28:00 GMT; Secure'                         | CUSTOMER   | WILE_E_COYOTE | true     | false      |          | 2015        |       ",
-    "expires                           | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; expires=Wed, 21 Oct 2015 07:28:00 GMT'                                 | CUSTOMER   | WILE_E_COYOTE | false    | false      |          | 2015        |       ",
-    "expires, same site strict         | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; expires=Wed, 21 Oct 2015 07:28:00 GMT; path=\"/acme\";SameSite=Strict' | CUSTOMER   | WILE_E_COYOTE | false    | false      | Strict   | 2015        |       ",
-    "bad expires                       | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; expires=BAD; path=\"/acme\";SameSite=Strict'                           | CUSTOMER   | WILE_E_COYOTE | false    | false      | Strict   |             |       ",
-    "max age, same site lax, http only | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; Max-Age=3;SameSite=Lax;HttpOnly'                                       | CUSTOMER   | WILE_E_COYOTE | false    | true       | Lax      |             | 3     ",
-    "max age, secure                   | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; Max-Age=3; Secure'                                                     | CUSTOMER   | WILE_E_COYOTE | true     | false      |          |             | 3     ",
-    "max age                           | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; Max-Age=3'                                                             | CUSTOMER   | WILE_E_COYOTE | false    | false      |          |             | 3     ",
-    "max age, same site strict         | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; Max-Age=3; path=\"/acme\";SameSite=Strict'                             | CUSTOMER   | WILE_E_COYOTE | false    | false      | Strict   |             | 3     ",
-    "bad max age                       | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; Max-Age=BAD; path=\"/acme\";SameSite=Strict'                           | CUSTOMER   | WILE_E_COYOTE | false    | false      | Strict   |             |       "
+      "scenario                          | header                                        "
+      + "                                                                      | "
+      + "cookieName | cookieValue   | isSecure | isHttpOnly | sameSite | expiresYear | "
+      + "maxAge",
+      "empty value                       | 'Set-Cookie: user-id='                        "
+      + "                                                                      | user-id   "
+      + " |               | false    | false      |          |             |       ",
+      "no value                          | 'Set-Cookie: user-id'                         "
+      + "                                                                      | user-id   "
+      + " |               | false    | false      |          |             |       ",
+      "empty quoted value                | 'Set-Cookie: user-id=\"\"'                    "
+      + "                                                                      | user-id   "
+      + " |               | false    | false      |          |             |       ",
+      "value                             | 'Set-Cookie: user-id=7'                       "
+      + "                                                                      | user-id   "
+      + " | 7             | false    | false      |          |             |       ",
+      "quoted value                      | 'Set-Cookie: user-id=\"7\"'                   "
+      + "                                                                      | user-id   "
+      + " | 7             | false    | false      |          |             |       ",
+      "value with inner quotes           | 'Set-Cookie: user-id=7\"8\"'                  "
+      + "                                                                      | user-id   "
+      + " | '7\"8\"'      | false    | false      |          |             |       ",
+      "secure                            | 'Set-Cookie: user-id=7;Secure'                "
+      + "                                                                      | user-id   "
+      + " | 7             | true     | false      |          |             |       ",
+      "secure and http only              | 'Set-Cookie: user-id=7;Secure;HttpOnly'       "
+      + "                                                                      | user-id   "
+      + " | 7             | true     | true       |          |             |       ",
+      "version                           | \"Set-Cookie: CUSTOMER=WILE_E_COYOTE; "
+      + "version='1'\"                                                                 | "
+      + "CUSTOMER   | WILE_E_COYOTE | false    | false      |          |             |     "
+      + "  ",
+      "expires, same site lax, http only | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "expires=Wed, 21 Oct 2015 07:28:00 GMT;SameSite=Lax;HttpOnly'           | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | true       | Lax      | 2015        |       ",
+      "expires, secure                   | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "expires=Wed, 21 Oct 2015 07:28:00 GMT; Secure'                         | CUSTOMER "
+      + "  | WILE_E_COYOTE | true     | false      |          | 2015        |       ",
+      "expires                           | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "expires=Wed, 21 Oct 2015 07:28:00 GMT'                                 | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      |          | 2015        |       ",
+      "expires, same site strict         | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "expires=Wed, 21 Oct 2015 07:28:00 GMT; path=\"/acme\";SameSite=Strict' | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      | Strict   | 2015        |       ",
+      "bad expires                       | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "expires=BAD; path=\"/acme\";SameSite=Strict'                           | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      | Strict   |             |       ",
+      "max age, same site lax, http only | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "Max-Age=3;SameSite=Lax;HttpOnly'                                       | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | true       | Lax      |             | 3     ",
+      "max age, secure                   | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "Max-Age=3; Secure'                                                     | CUSTOMER "
+      + "  | WILE_E_COYOTE | true     | false      |          |             | 3     ",
+      "max age                           | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "Max-Age=3'                                                             | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      |          |             | 3     ",
+      "max age, same site strict         | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "Max-Age=3; path=\"/acme\";SameSite=Strict'                             | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      | Strict   |             | 3     ",
+      "bad max age                       | 'Set-Cookie: CUSTOMER=WILE_E_COYOTE; path=/; "
+      + "Max-Age=BAD; path=\"/acme\";SameSite=Strict'                           | CUSTOMER "
+      + "  | WILE_E_COYOTE | false    | false      | Strict   |             |       "
   })
   void parsingSingleCookieHeader(
       String header,
@@ -56,11 +96,11 @@ class CookieSecurityParserTest {
       boolean isHttpOnly,
       String sameSite,
       Integer expiresYear,
-      Integer maxAge) {
+      Integer maxAge
+  ) {
     // when
     List<Cookie> badCookies = CookieSecurityParser.parse(header);
     Cookie badCookie = badCookies.get(0);
-
     // then
     assertEquals(cookieName, badCookie.getCookieName());
     assertEquals(cookieValue, badCookie.getCookieValue());
@@ -72,14 +112,16 @@ class CookieSecurityParserTest {
   }
 
   @TableTest({
-    "scenario    | headerValue                                                                                        ",
-    "set-cookie  | \"Set-Cookie: A=1;Secure;HttpOnly=true;SameSite=Strict;version='1',B=2;Secure;SameSite=Strict,C=3\"",
-    "set-cookie2 | 'Set-Cookie2: A=1;Secure;HttpOnly=true;SameSite=Strict,B=2;Secure;SameSite=Strict,C=3'             "
+      "scenario    | headerValue                                                         "
+      + "                               ",
+      "set-cookie  | \"Set-Cookie: A=1;Secure;HttpOnly=true;SameSite=Strict;version='1',"
+      + "B=2;Secure;SameSite=Strict,C=3\"",
+      "set-cookie2 | 'Set-Cookie2: A=1;Secure;HttpOnly=true;SameSite=Strict,B=2;Secure;"
+      + "SameSite=Strict,C=3'             "
   })
   void parsingMultiCookieHeader(String headerValue) {
     // when
     List<Cookie> badCookies = CookieSecurityParser.parse(headerValue);
-
     // then
     assertEquals(3, badCookies.size());
 
@@ -106,7 +148,6 @@ class CookieSecurityParserTest {
   void parsingWrongHeader() {
     // when
     List<Cookie> cookies = CookieSecurityParser.parse("Un-Set-Cookie: user-id=7");
-
     // then
     assertTrue(cookies.isEmpty());
   }
@@ -119,7 +160,6 @@ class CookieSecurityParserTest {
   void parsingBadlyFormattedCookies(String header) {
     // when
     List<Cookie> cookies = CookieSecurityParser.parse(header);
-
     // then
     assertEquals(1, cookies.size());
     Cookie cookie = cookies.get(0);

@@ -3,23 +3,23 @@ package datadog.trace.agent.tooling;
 import static datadog.trace.agent.tooling.HelperScanner.isHelperClass;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 
 class HelperScannerTest {
   private static final String SHADED_CLASS = "datadog.trace.agent.tooling.shaded.somelib.Client";
-
   private static final InstrumenterModule DEFAULT_MODULE =
-      new InstrumenterModule("helper-scanner-test") {};
-
-  /** Mirrors a module claiming third-party code shaded outside the instrumentation package. */
+      new InstrumenterModule("helper-scanner-test") {
+  };
+  /**
+   * Mirrors a module claiming third-party code shaded outside the instrumentation package.
+   */
   private static final InstrumenterModule CLAIMING_MODULE =
       new InstrumenterModule("helper-scanner-test-claiming") {
-        @Override
-        public boolean isHelperClass(String className) {
-          return className.startsWith(packageName + ".shaded.");
-        }
-      };
+    @Override
+    public boolean isHelperClass(String className) {
+      return className.startsWith(packageName + ".shaded.");
+    }
+  };
 
   @Test
   void neverTreatsBootstrapClassesAsHelpers() {
@@ -40,13 +40,15 @@ class HelperScannerTest {
   @Test
   void treatsInstrumentationClassesFromOtherOutputsAsHelpers() {
     assertTrue(
-        isHelperClass("datadog.trace.instrumentation.common.Decorator", false, DEFAULT_MODULE));
+        isHelperClass("datadog.trace.instrumentation.common.Decorator", false, DEFAULT_MODULE)
+    );
   }
 
   @Test
   void neverTreatsBootstrapInstrumentationApiClassesAsHelpers() {
     assertFalse(
-        isHelperClass("datadog.trace.instrumentation.api.Decorator", false, CLAIMING_MODULE));
+        isHelperClass("datadog.trace.instrumentation.api.Decorator", false, CLAIMING_MODULE)
+    );
   }
 
   @Test

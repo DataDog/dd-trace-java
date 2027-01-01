@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static net.bytebuddy.matcher.ElementMatchers.takesNoArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -24,8 +23,9 @@ import okhttp3.Callback;
  */
 @AutoService(InstrumenterModule.class)
 public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   public AppSecAsyncCallInstrumentation() {
     super("okhttp", "okhttp-3");
   }
@@ -43,10 +43,10 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "okhttp3.RealCall", // 3.x
-      "okhttp3.RealCall$AsyncCall",
-      "okhttp3.internal.connection.RealCall", // 4.x, 5.x
-      "okhttp3.internal.connection.RealCall$AsyncCall",
+        "okhttp3.RealCall", // 3.x
+        "okhttp3.RealCall$AsyncCall",
+        "okhttp3.internal.connection.RealCall", // 4.x, 5.x
+        "okhttp3.internal.connection.RealCall$AsyncCall"
     };
   }
 
@@ -55,30 +55,36 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
     // enqueue(Callback, boolean) of 3.0-3.3 (websockets) is excluded on purpose
     transformer.applyAdvice(
         isMethod()
-            .and(named("enqueue"))
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("okhttp3.Callback"))),
-        AppSecAsyncCallInstrumentation.class.getName() + "$EnqueueAdvice");
+          .and(named("enqueue"))
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("okhttp3.Callback"))),
+        AppSecAsyncCallInstrumentation.class.getName() + "$EnqueueAdvice"
+    );
     // execute() in 3.x, run() in 4.x/5.x; restricted to AsyncCall so the sync RealCall.execute()
     // keeps throwing the BlockingException
     transformer.applyAdvice(
         isMethod()
-            .and(
-                isDeclaredBy(
-                    namedOneOf(
-                        "okhttp3.RealCall$AsyncCall",
-                        "okhttp3.internal.connection.RealCall$AsyncCall")))
-            .and(namedOneOf("execute", "run"))
-            .and(takesNoArguments())
-            .and(returns(void.class)),
-        AppSecAsyncCallInstrumentation.class.getName() + "$AsyncCallAdvice");
+          .and(
+              isDeclaredBy(
+                  namedOneOf(
+                      "okhttp3.RealCall$AsyncCall",
+                      "okhttp3.internal.connection.RealCall$AsyncCall"
+                  )
+              )
+          )
+          .and(namedOneOf("execute", "run"))
+          .and(takesNoArguments())
+          .and(returns(void.class)),
+        AppSecAsyncCallInstrumentation.class.getName() + "$AsyncCallAdvice"
+    );
   }
 
   public static class EnqueueAdvice {
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static AppSecBlockingCallback wrapCallback(
         @Advice.This final Call call,
-        @Advice.Argument(value = 0, readOnly = false) Callback callback) {
+        @Advice.Argument(value = 0, readOnly = false) Callback callback
+    ) {
       if (callback != null && !(callback instanceof AppSecBlockingCallback)) {
         callback = new AppSecBlockingCallback(call, callback);
       }
@@ -105,7 +111,8 @@ public class AppSecAsyncCallInstrumentation extends InstrumenterModule.AppSec
     @Advice.OnMethodExit(onThrowable = Throwable.class)
     public static void onExit(
         @Advice.FieldValue("responseCallback") final Callback callback,
-        @Advice.Thrown(readOnly = false) Throwable thrown) {
+        @Advice.Thrown(readOnly = false) Throwable thrown
+    ) {
       // an inline run inside enqueue() keeps the pre-existing propagation out of enqueue()
       if (thrown instanceof BlockingException
           && callback instanceof AppSecBlockingCallback

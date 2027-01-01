@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -39,12 +38,11 @@ import org.junit.jupiter.api.TestInstance;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationTest {
-
   private static final long TIMEOUT_SECONDS = 10;
-
-  /** Operation name of the server span, which carries both route tags. */
+  /**
+   * Operation name of the server span, which carries both route tags.
+   */
   private static final String SERVER_SPAN = "netty.request";
-
   private final OkHttpClient client = OkHttpUtils.client();
   Vertx vertx;
   private HttpServer server;
@@ -69,15 +67,14 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     // same, but the regex route also has a path, so http.route is updated by the regex route
     router.route("/stale-path/*").handler(RoutingContext::next);
     router
-        .route("/stale-path/x")
-        .pathRegex("/stale-path/(\\d+)")
-        .handler(AbstractVertxNormalizedRouteTest::ok);
+      .route("/stale-path/x")
+      .pathRegex("/stale-path/(\\d+)")
+      .handler(AbstractVertxNormalizedRouteTest::ok);
 
     Router sub = Router.router(vertx);
     sub.route("/users/:id").handler(AbstractVertxNormalizedRouteTest::ok);
     sub.route("/files/*").handler(AbstractVertxNormalizedRouteTest::ok);
     router.mountSubRouter("/sub", sub);
-
     // a mount with a parameter (3.8.2+; 3.4 rejects patterns in sub-router mounts): the mount point
     // is the concrete matched prefix
     Router tenant = Router.router(vertx);
@@ -89,9 +86,10 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
       paramMountSupported = false;
     }
 
-    server =
-        await(
-            handler -> vertx.createHttpServer().requestHandler(router::accept).listen(0, handler));
+    server = await(handler -> vertx
+      .createHttpServer()
+      .requestHandler(router::accept)
+      .listen(0, handler));
     port = server.actualPort();
   }
 
@@ -145,12 +143,16 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     return result.get();
   }
 
-  /** Whether this Vert.x version accepted the {@code /:tenant/api} sub-router mount. */
+  /**
+   * Whether this Vert.x version accepted the {@code /:tenant/api} sub-router mount.
+   */
   boolean paramMountSupported() {
     return paramMountSupported;
   }
 
-  /** Sends {@code GET path} and returns the HTTP status. */
+  /**
+   * Sends {@code GET path} and returns the HTTP status.
+   */
   int get(String path) throws Exception {
     Request request = new Request.Builder().url("http://localhost:" + port + path).get().build();
     try (Response response = client.newCall(request).execute()) {
@@ -158,7 +160,9 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     }
   }
 
-  /** Tags of the {@link #SERVER_SPAN} span of the single trace written. */
+  /**
+   * Tags of the {@link #SERVER_SPAN} span of the single trace written.
+   */
   Map<String, Object> serverSpanTags() throws Exception {
     writer.waitForTraces(1);
     DDSpan serverSpan = null;

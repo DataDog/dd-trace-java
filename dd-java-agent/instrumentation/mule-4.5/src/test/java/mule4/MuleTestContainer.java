@@ -10,7 +10,9 @@ import org.mule.runtime.api.util.MuleSystemProperties;
 import org.mule.runtime.core.api.config.MuleProperties;
 import org.mule.runtime.module.launcher.DefaultMuleContainer;
 
-/** Runs a Mule application in a private runtime home seeded with the suite's extracted services. */
+/**
+ * Runs a Mule application in a private runtime home seeded with the suite's extracted services.
+ */
 public class MuleTestContainer {
   private final DefaultMuleContainer container;
   private final String appName;
@@ -38,8 +40,8 @@ public class MuleTestContainer {
       t.printStackTrace();
       try {
         return DefaultMuleContainer.class
-            .getDeclaredConstructor(String[].class)
-            .newInstance((Object) new String[0]);
+          .getDeclaredConstructor(String[].class)
+          .newInstance((Object) new String[0]);
       } catch (Throwable t2) {
         throw new RuntimeException("Unable to instantiate MuleContainer", t2);
       }
@@ -47,16 +49,20 @@ public class MuleTestContainer {
   }
 
   public static MuleTestContainer start(
-      File home, File template, File application, String appName, Properties appProperties)
-      throws Exception {
+      File home,
+      File template,
+      File application,
+      String appName,
+      Properties appProperties
+  ) throws Exception {
     FileUtils.copyDirectory(new File(template, "services"), new File(home, "services"));
     FileUtils.copyFileToDirectory(application, home);
     MuleTestContainer mule = new MuleTestContainer(home, appName);
     try {
       mule.container.start(false);
       mule.container
-          .getDeploymentService()
-          .deploy(new File(home, application.getName()).toURI(), appProperties);
+        .getDeploymentService()
+        .deploy(new File(home, application.getName()).toURI(), appProperties);
       return mule;
     } catch (Exception | Error failure) {
       try {

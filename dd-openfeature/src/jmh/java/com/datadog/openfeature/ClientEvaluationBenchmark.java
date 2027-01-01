@@ -2,7 +2,6 @@ package com.datadog.openfeature;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import com.datadog.openfeature.internal.bridge.v1.AgentBridge;
 import com.datadog.openfeature.internal.bridge.v1.ConfigurationSource;
 import com.datadog.openfeature.internal.bridge.v1.EventTransport;
@@ -78,35 +77,37 @@ import org.openjdk.jmh.infra.Blackhole;
 @Fork(value = 1)
 public class ClientEvaluationBenchmark {
   private static final String DOMAIN = "client-evaluation-benchmark";
-
-  /** More subjects than the exposure cache holds, so unique subjects never hit it. */
+  /**
+   * More subjects than the exposure cache holds, so unique subjects never hit it.
+   */
   private static final int SUBJECTS = 1 << 18;
-
-  /** A case file of the scale suite, as in {@link ScaleSuiteBenchmark}. */
+  /**
+   * A case file of the scale suite, as in {@link ScaleSuiteBenchmark}.
+   */
   @Param({"scale/flags", "scale/rules", "scale/splits", "scale/variations", "scale/wide-context"})
   public String cases;
-
   @Param({"repeated", "unique"})
   public String subjects;
-
-  /** CPU spent before each evaluation, in {@link Blackhole#consumeCPU} tokens; 0 for none. */
+  /**
+   * CPU spent before each evaluation, in {@link Blackhole#consumeCPU} tokens; 0 for none.
+   */
   @Param({"0"})
   public int pace;
-
-  /** The health metrics the runtime reported, such as events dropped on a full queue. */
+  /**
+   * The health metrics the runtime reported, such as events dropped on a full queue.
+   */
   private static final Map<String, LongAdder> HEALTH = new ConcurrentHashMap<>();
-
   private static final Queue<Cursor> CURSORS = new ConcurrentLinkedQueue<>();
-
   private Client client;
   private ScaleCase[] scaleCases;
   private String[] subjectKeys;
 
-  /** The position of one benchmark thread in the cases and subjects. */
+  /**
+   * The position of one benchmark thread in the cases and subjects.
+   */
   @State(Scope.Thread)
   public static class Cursor {
     private static final AtomicInteger THREADS = new AtomicInteger();
-
     private int nextCase;
     private int nextSubject;
     private long evaluations;
@@ -126,7 +127,9 @@ public class ClientEvaluationBenchmark {
       CURSORS.add(this);
     }
 
-    /** Fibonacci hashing spreads consecutive thread numbers across the range. */
+    /**
+     * Fibonacci hashing spreads consecutive thread numbers across the range.
+     */
     private static int offset(final int thread, final int length) {
       return (int) (((thread * 0x9E3779B9L) & 0xFFFFFFFFL) * length >>> 32);
     }
@@ -151,12 +154,12 @@ public class ClientEvaluationBenchmark {
     final int slash = cases.indexOf('/');
     final ScaleSuites.Suite suite = ScaleSuites.load(cases.substring(0, slash));
     final AgentBridge bridge = new BenchmarkBridge(suite.config());
-    final DDEvaluator evaluator =
-        new DDEvaluator(
-            () -> {},
-            bridge,
-            TestSettings.of(bridge, "feature.flags.configuration.source", "remote_config"),
-            ExperimentationOptOutMode.DISABLED);
+    final DDEvaluator evaluator = new DDEvaluator(
+          () -> {},
+        bridge,
+        TestSettings.of(bridge, "feature.flags.configuration.source", "remote_config"),
+        ExperimentationOptOutMode.DISABLED
+    );
     final Provider provider = new Provider(new Provider.Options(), evaluator, false);
     OpenFeatureAPI.getInstance().setProviderAndWait(DOMAIN, provider);
     client = OpenFeatureAPI.getInstance().getClient(DOMAIN);
@@ -188,14 +191,15 @@ public class ClientEvaluationBenchmark {
     System.out.printf(
         Locale.ROOT,
         "%n[%s %s pace=%d] %,d of %,d flag evaluation events dropped on a full queue (%.1f%%);"
-            + " health: %s%n",
+        + " health: %s%n",
         cases,
         subjects,
         pace,
         drops,
         evaluations,
         evaluations == 0 ? 0.0 : 100.0 * drops / evaluations,
-        HEALTH);
+        HEALTH
+    );
   }
 
   @Benchmark
@@ -205,13 +209,16 @@ public class ClientEvaluationBenchmark {
     }
     final ScaleCase scaleCase = cursor.next(scaleCases);
     return scaleCase.evaluate(
-        client, subjectKeys == null ? scaleCase.context() : cursor.subject(scaleCase, subjectKeys));
+        client,
+        subjectKeys == null ? scaleCase.context() : cursor.subject(scaleCase, subjectKeys)
+    );
   }
 
   private static void check(final FlagEvaluationDetails<?> details) {
     if (details.getErrorCode() != null) {
       throw new IllegalStateException(
-          "Unexpected error for " + details.getFlagKey() + ": " + details.getErrorCode());
+          "Unexpected error for " + details.getFlagKey() + ": " + details.getErrorCode()
+      );
     }
   }
 
@@ -264,7 +271,9 @@ public class ClientEvaluationBenchmark {
     }
   }
 
-  /** Delivers one configuration through Remote Configuration and drops every event. */
+  /**
+   * Delivers one configuration through Remote Configuration and drops every event.
+   */
   private static final class BenchmarkBridge implements AgentBridge {
     private final byte[] configuration;
 
@@ -292,11 +301,9 @@ public class ClientEvaluationBenchmark {
 
     @Override
     public HealthMetrics healthMetrics() {
-      return (metric, value, reason) ->
-          HEALTH
-              .computeIfAbsent(
-                  reason == null ? metric : metric + "{" + reason + "}", k -> new LongAdder())
-              .add(value);
+      return (metric, value, reason) -> HEALTH
+        .computeIfAbsent(reason == null ? metric : metric + "{" + reason + "}", k -> new LongAdder())
+        .add(value);
     }
 
     @Override

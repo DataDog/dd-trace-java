@@ -7,7 +7,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import akka.actor.ActorRef;
 import akka.actor.ActorSystem;
 import akka.actor.Props;
@@ -23,33 +22,34 @@ import org.junit.jupiter.api.Test;
 import scala.concurrent.duration.Duration;
 
 class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
-
   @Test
   void mailboxContextDoesNotLeakToSubsequentMessage() throws Exception {
     CountDownLatch firstMessageStarted = new CountDownLatch(1);
     CountDownLatch releaseFirstMessage = new CountDownLatch(1);
     CountDownLatch secondMessageFinished = new CountDownLatch(1);
-    Config config =
-        ConfigFactory.parseString(
-                "mailbox-test-dispatcher {\n"
-                    + "  executor = \"thread-pool-executor\"\n"
-                    + "  thread-pool-executor {\n"
-                    + "    fixed-pool-size = 1\n"
-                    + "  }\n"
-                    + "  throughput = 2\n"
-                    + "}\n")
-            .withFallback(ConfigFactory.defaultApplication());
+    Config config = ConfigFactory
+      .parseString(
+          "mailbox-test-dispatcher {\n"
+          + "  executor = \"thread-pool-executor\"\n"
+          + "  thread-pool-executor {\n"
+          + "    fixed-pool-size = 1\n"
+          + "  }\n"
+          + "  throughput = 2\n"
+          + "}\n"
+      )
+      .withFallback(ConfigFactory.defaultApplication());
     ActorSystem actorSystem = ActorSystem.create("mailbox-context-test", config);
 
     try {
-      ActorRef actor =
-          actorSystem.actorOf(
-              Props.create(
-                      MailboxContextActor.class,
-                      firstMessageStarted,
-                      releaseFirstMessage,
-                      secondMessageFinished)
-                  .withDispatcher("mailbox-test-dispatcher"));
+      ActorRef actor = actorSystem.actorOf(Props
+        .create(
+            MailboxContextActor.class,
+            firstMessageStarted,
+            releaseFirstMessage,
+            secondMessageFinished
+        )
+        .withDispatcher("mailbox-test-dispatcher")
+      );
 
       AgentSpan parent = startSpan("test", "parent");
       try (ContextScope ignored = activateSpan(parent)) {
@@ -67,8 +67,10 @@ class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
           trace(
               SORT_BY_ANCESTRY,
               span().operationName("parent").root(),
-              span().operationName("first").childOfPrevious()),
-          trace(span().operationName("second").root()));
+              span().operationName("first").childOfPrevious()
+          ),
+          trace(span().operationName("second").root())
+      );
     } finally {
       releaseFirstMessage.countDown();
       TestKit.shutdownActorSystem(actorSystem, Duration.create(10, SECONDS), true);
@@ -83,7 +85,8 @@ class AkkaMailboxContextPropagationTest extends AbstractInstrumentationTest {
     MailboxContextActor(
         CountDownLatch firstMessageStarted,
         CountDownLatch releaseFirstMessage,
-        CountDownLatch secondMessageFinished) {
+        CountDownLatch secondMessageFinished
+    ) {
       this.firstMessageStarted = firstMessageStarted;
       this.releaseFirstMessage = releaseFirstMessage;
       this.secondMessageFinished = secondMessageFinished;

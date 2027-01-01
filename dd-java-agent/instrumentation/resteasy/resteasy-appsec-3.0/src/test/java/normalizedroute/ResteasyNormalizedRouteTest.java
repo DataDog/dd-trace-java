@@ -4,7 +4,6 @@ import static datadog.trace.api.appsec.route.NormalizedRouteHelper.NORMALIZED_RO
 import static datadog.trace.bootstrap.instrumentation.api.Tags.HTTP_ROUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.bootstrap.ActiveSubsystems;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -18,16 +17,23 @@ import org.tabletest.junit.TableTest;
  * prefix) and the bound values, the JAX-RS annotations decorator sets the tag on the server span.
  */
 class ResteasyNormalizedRouteTest extends AbstractResteasyNormalizedRouteTest {
-
   @TableTest({
-    "Scenario                         | Path                   | Route                              | Normalized                          ",
-    "param and static text in segment | '/files/report.json'   | '/files/{name}.json'               | '/files/{name}.json'                ",
-    "several params in one segment    | '/three/1-2-3'         | '/three/{a}-{b}-{c}'               | '/three/{a}-{b}-{c}'                ",
-    "static prefix in segment         | '/users/user-42'       | '/users/user-{id}'                 | '/users/user-{id}'                  ",
-    "regex constraint removed         | '/regex/123'           | '/regex/{id: [0-9]+}'              | '/regex/{id}'                       ",
-    "catch-all with slashes           | '/catch-all/a/b/c.txt' | '/catch-all/{path: .*}'            | '/catch-all/{path}'                 ",
-    "param names sanitized and unique | '/param-names/a/b'     | '/param-names/{user-id}/{user_id}' | '/param-names/{user_id_2}/{user_id}'",
-    "non-ASCII literal encoded        | '/encoded/caf%C3%A9'   | '/encoded/café'                    | '/encoded/caf%C3%A9'                "
+      "Scenario                         | Path                   | Route                 "
+      + "             | Normalized                          ",
+      "param and static text in segment | '/files/report.json'   | '/files/{name}.json'  "
+      + "             | '/files/{name}.json'                ",
+      "several params in one segment    | '/three/1-2-3'         | '/three/{a}-{b}-{c}'  "
+      + "             | '/three/{a}-{b}-{c}'                ",
+      "static prefix in segment         | '/users/user-42'       | '/users/user-{id}'    "
+      + "             | '/users/user-{id}'                  ",
+      "regex constraint removed         | '/regex/123'           | '/regex/{id: [0-9]+}' "
+      + "             | '/regex/{id}'                       ",
+      "catch-all with slashes           | '/catch-all/a/b/c.txt' | '/catch-all/{path: .*}"
+      + "'            | '/catch-all/{path}'                 ",
+      "param names sanitized and unique | '/param-names/a/b'     | '/param-names/{user-"
+      + "id}/{user_id}' | '/param-names/{user_id_2}/{user_id}'",
+      "non-ASCII literal encoded        | '/encoded/caf%C3%A9'   | '/encoded/café'       "
+      + "             | '/encoded/caf%C3%A9'                "
   })
   void normalizedRoute(String path, String route, String normalized) throws Exception {
     Map<String, Object> tags = serverSpanTags(path);

@@ -4,13 +4,11 @@ import static datadog.trace.civisibility.source.LinesResolver.Lines.EMPTY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.civisibility.source.LinesResolver.Lines;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
 class BestEffortLinesResolverTest {
-
   private final LinesResolver delegate = mock(LinesResolver.class);
   private final LinesResolver secondDelegate = mock(LinesResolver.class);
   private final BestEffortLinesResolver resolver =
@@ -23,10 +21,8 @@ class BestEffortLinesResolverTest {
 
     when(delegate.getMethodLines(testMethod)).thenReturn(expectedLines);
     when(secondDelegate.getMethodLines(testMethod)).thenReturn(EMPTY);
-
     // when
     Lines methodLines = resolver.getMethodLines(testMethod);
-
     // then
     assertEquals(expectedLines, methodLines);
   }
@@ -37,10 +33,8 @@ class BestEffortLinesResolverTest {
 
     when(delegate.getClassLines(TestClass.class)).thenReturn(expectedLines);
     when(secondDelegate.getClassLines(TestClass.class)).thenReturn(EMPTY);
-
     // when
     Lines classLines = resolver.getClassLines(TestClass.class);
-
     // then
     assertEquals(expectedLines, classLines);
   }
@@ -52,10 +46,8 @@ class BestEffortLinesResolverTest {
 
     when(delegate.getMethodLines(testMethod)).thenReturn(EMPTY);
     when(secondDelegate.getMethodLines(testMethod)).thenReturn(expectedLines);
-
     // when
     Lines methodLines = resolver.getMethodLines(testMethod);
-
     // then
     assertEquals(expectedLines, methodLines);
   }
@@ -66,10 +58,8 @@ class BestEffortLinesResolverTest {
 
     when(delegate.getClassLines(TestClass.class)).thenReturn(EMPTY);
     when(secondDelegate.getClassLines(TestClass.class)).thenReturn(expectedLines);
-
     // when
     Lines classLines = resolver.getClassLines(TestClass.class);
-
     // then
     assertEquals(expectedLines, classLines);
   }
@@ -80,10 +70,8 @@ class BestEffortLinesResolverTest {
 
     when(delegate.getMethodLines(testMethod)).thenReturn(EMPTY);
     when(secondDelegate.getMethodLines(testMethod)).thenReturn(EMPTY);
-
     // when
     Lines methodLines = resolver.getMethodLines(testMethod);
-
     // then
     assertEquals(EMPTY, methodLines);
   }
@@ -92,10 +80,8 @@ class BestEffortLinesResolverTest {
   void testFailedToGetClassInfoFromBothDelegates() {
     when(delegate.getClassLines(TestClass.class)).thenReturn(EMPTY);
     when(secondDelegate.getClassLines(TestClass.class)).thenReturn(EMPTY);
-
     // when
     Lines classLines = resolver.getClassLines(TestClass.class);
-
     // then
     assertEquals(EMPTY, classLines);
   }

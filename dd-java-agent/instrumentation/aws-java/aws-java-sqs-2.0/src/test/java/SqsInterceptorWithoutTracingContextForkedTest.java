@@ -2,7 +2,6 @@ import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSy
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.datastreams.DataStreamsRemoteConfigTracer;
 import datadog.trace.instrumentation.aws.v2.sqs.SqsInterceptor;
@@ -25,10 +24,11 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 @WithConfig(key = "data.streams.enabled", value = "false")
 class SqsInterceptorWithoutTracingContextForkedTest extends AbstractInstrumentationTest {
   private static final String QUEUE_URL = "http://localhost:4566/000000000000/queue";
-
   private static DataStreamsRemoteConfigTracer dataStreams;
 
-  /** Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none. */
+  /**
+   * Installs a tracer with a recording DSM, since AbstractInstrumentationTest has none.
+   */
   @BeforeAll
   static void installDataStreamsTracer() {
     dataStreams = DataStreamsRemoteConfigTracer.install(tracer, writer);
@@ -49,28 +49,30 @@ class SqsInterceptorWithoutTracingContextForkedTest extends AbstractInstrumentat
 
     SendMessageRequest send =
         SendMessageRequest.builder().queueUrl(QUEUE_URL).messageBody("body").build();
-    SdkRequest modifiedSend =
-        assertDoesNotThrow(
-            () -> interceptor.modifyRequest(modifyRequest(send), new ExecutionAttributes()));
+    SdkRequest modifiedSend = assertDoesNotThrow(() -> interceptor.modifyRequest(
+        modifyRequest(send),
+        new ExecutionAttributes()
+    ));
     assertEquals("body", ((SendMessageRequest) modifiedSend).messageBody());
     // Nothing to propagate without a context
     assertFalse(((SendMessageRequest) modifiedSend).messageAttributes().containsKey("_datadog"));
 
-    SendMessageBatchRequest batch =
-        SendMessageBatchRequest.builder()
-            .queueUrl(QUEUE_URL)
-            .entries(SendMessageBatchRequestEntry.builder().id("1").messageBody("body").build())
-            .build();
-    SdkRequest modifiedBatch =
-        assertDoesNotThrow(
-            () -> interceptor.modifyRequest(modifyRequest(batch), new ExecutionAttributes()));
+    SendMessageBatchRequest batch = SendMessageBatchRequest
+      .builder()
+      .queueUrl(QUEUE_URL)
+      .entries(SendMessageBatchRequestEntry.builder().id("1").messageBody("body").build())
+      .build();
+    SdkRequest modifiedBatch = assertDoesNotThrow(() -> interceptor.modifyRequest(
+        modifyRequest(batch),
+        new ExecutionAttributes()
+    ));
     assertEquals(1, ((SendMessageBatchRequest) modifiedBatch).entries().size());
-    assertFalse(
-        ((SendMessageBatchRequest) modifiedBatch)
-            .entries()
-            .get(0)
-            .messageAttributes()
-            .containsKey("_datadog"));
+    assertFalse(((SendMessageBatchRequest) modifiedBatch)
+      .entries()
+      .get(0)
+      .messageAttributes()
+      .containsKey("_datadog")
+    );
   }
 
   private static Context.ModifyRequest modifyRequest(SdkRequest request) {

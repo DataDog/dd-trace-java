@@ -2,11 +2,9 @@ package com.datadog.appsec.util;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import org.junit.jupiter.api.Test;
 
 class AppSecVersionTest {
-
   @Test
   void allFieldsHaveAValue() {
     // expect

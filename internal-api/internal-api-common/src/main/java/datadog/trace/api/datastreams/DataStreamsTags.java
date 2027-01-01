@@ -9,11 +9,10 @@ public class DataStreamsTags {
   public enum Direction {
     UNKNOWN,
     INBOUND,
-    OUTBOUND,
+    OUTBOUND
   }
 
   public static DataStreamsTags EMPTY = DataStreamsTags.create(null, null);
-
   // Tag positions, in hashing order. WARNING: DO NOT REORDER! The order is part of the hashes, so
   // reordering changes every pathway hash.
   private static final int BUS_INDEX = 0;
@@ -31,26 +30,23 @@ public class DataStreamsTags {
   private static final int PARTITION_INDEX = 12;
   private static final int HAS_ROUTING_KEY_INDEX = 13;
   private static final int TAG_COUNT = 14;
-
   /**
    * Tags from here up to {@link #VALUE_TAGS_START} are aggregation tags; those before, hash tags.
    */
   static final int AGGREGATION_TAGS_START = DATASET_NAME_INDEX;
-
-  /** Tags from here on are values, part only of {@link #equals}. */
+  /**
+   * Tags from here on are values, part only of {@link #equals}.
+   */
   static final int VALUE_TAGS_START = PARTITION_INDEX;
-
   // Hashes are computed on first read, since with Data Streams off nothing reads them
   private long hash;
   private long aggregationHash;
   private long completeHash;
   private int nonNullSize;
   private volatile boolean hashed;
-
   // Read when the tags are built, as they depend on the time and thread of the checkpoint
   private final long baseHash;
   private final String serviceNameOverrideValue;
-
   // Tag values; the "name:value" tags are built from them only when read
   // hash tags
   private final String bus;
@@ -69,7 +65,6 @@ public class DataStreamsTags {
   private final Boolean hasRoutingKey;
   private final String kafkaClusterId;
   private final String partition;
-
   public static final String MANUAL_TAG = "manual_checkpoint";
   public static final String TYPE_TAG = "type";
   public static final String DIRECTION_TAG = "direction";
@@ -84,19 +79,18 @@ public class DataStreamsTags {
   public static final String DATASET_NAMESPACE_TAG = "ds.namespace";
   public static final String HAS_ROUTING_KEY_TAG = "has_routing_key";
   public static final String KAFKA_CLUSTER_ID_TAG = "kafka_cluster_id";
-
   private static volatile ThreadLocal<String> serviceNameOverride;
 
   public static byte[] longToBytes(long val) {
     return new byte[] {
-      (byte) (val >> 56),
-      (byte) (val >> 48),
-      (byte) (val >> 40),
-      (byte) (val >> 32),
-      (byte) (val >> 24),
-      (byte) (val >> 16),
-      (byte) (val >> 8),
-      (byte) val
+        (byte) (val >> 56),
+        (byte) (val >> 48),
+        (byte) (val >> 40),
+        (byte) (val >> 32),
+        (byte) (val >> 24),
+        (byte) (val >> 16),
+        (byte) (val >> 8),
+        (byte) val
     };
   }
 
@@ -109,7 +103,10 @@ public class DataStreamsTags {
   }
 
   public static DataStreamsTags createWithSubscription(
-      String type, Direction direction, String subscription) {
+      String type,
+      Direction direction,
+      String subscription
+  ) {
     return new DataStreamsTags(
         null,
         direction,
@@ -124,11 +121,17 @@ public class DataStreamsTags {
         null,
         null,
         null,
-        null);
+        null
+    );
   }
 
   public static DataStreamsTags create(
-      String type, Direction direction, String topic, String group, String kafkaClusterId) {
+      String type,
+      Direction direction,
+      String topic,
+      String group,
+      String kafkaClusterId
+  ) {
     return new DataStreamsTags(
         null,
         direction,
@@ -143,21 +146,55 @@ public class DataStreamsTags {
         null,
         null,
         kafkaClusterId,
-        null);
+        null
+    );
   }
 
   public static DataStreamsTags createManual(String type, Direction direction, String topic) {
     return new DataStreamsTags(
-        null, direction, null, topic, type, null, null, null, true, null, null, null, null, null);
+        null,
+        direction,
+        null,
+        topic,
+        type,
+        null,
+        null,
+        null,
+        true,
+        null,
+        null,
+        null,
+        null,
+        null
+    );
   }
 
   public static DataStreamsTags createWithBus(Direction direction, String bus) {
     return new DataStreamsTags(
-        bus, direction, null, null, "bus", null, null, null, null, null, null, null, null, null);
+        bus,
+        direction,
+        null,
+        null,
+        "bus",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+    );
   }
 
   public static DataStreamsTags createWithPartition(
-      String type, String topic, String partition, String kafkaClusterId, String consumerGroup) {
+      String type,
+      String topic,
+      String partition,
+      String kafkaClusterId,
+      String consumerGroup
+  ) {
     return new DataStreamsTags(
         null,
         null,
@@ -172,7 +209,8 @@ public class DataStreamsTags {
         consumerGroup,
         null,
         kafkaClusterId,
-        partition);
+        partition
+    );
   }
 
   /// For usage in tests *only*
@@ -201,13 +239,36 @@ public class DataStreamsTags {
   }
 
   public static DataStreamsTags createWithGroup(
-      String type, Direction direction, String topic, String group) {
+      String type,
+      Direction direction,
+      String topic,
+      String group
+  ) {
     return new DataStreamsTags(
-        null, direction, null, topic, type, null, null, null, null, group, null, null, null, null);
+        null,
+        direction,
+        null,
+        topic,
+        type,
+        null,
+        null,
+        null,
+        null,
+        group,
+        null,
+        null,
+        null,
+        null
+    );
   }
 
   public static DataStreamsTags createWithDataset(
-      String type, Direction direction, String topic, String datasetName, String datasetNamespace) {
+      String type,
+      Direction direction,
+      String topic,
+      String datasetName,
+      String datasetNamespace
+  ) {
     return new DataStreamsTags(
         null,
         direction,
@@ -222,7 +283,8 @@ public class DataStreamsTags {
         null,
         null,
         null,
-        null);
+        null
+    );
   }
 
   public static void setServiceNameOverride(ThreadLocal<String> serviceNameOverride) {
@@ -235,14 +297,35 @@ public class DataStreamsTags {
   }
 
   public static DataStreamsTags createWithClusterId(
-      String type, Direction direction, String topic, String clusterId) {
+      String type,
+      Direction direction,
+      String topic,
+      String clusterId
+  ) {
     return new DataStreamsTags(
-        null, direction, null, topic, type, null, null, null, null, null, null, null, clusterId,
-        null);
+        null,
+        direction,
+        null,
+        topic,
+        type,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        clusterId,
+        null
+    );
   }
 
   public static DataStreamsTags createWithExchange(
-      String type, Direction direction, String exchange, Boolean hasRoutingKey) {
+      String type,
+      Direction direction,
+      String exchange,
+      Boolean hasRoutingKey
+  ) {
     return new DataStreamsTags(
         null,
         direction,
@@ -257,7 +340,8 @@ public class DataStreamsTags {
         null,
         hasRoutingKey,
         null,
-        null);
+        null
+    );
   }
 
   public DataStreamsTags(
@@ -274,7 +358,8 @@ public class DataStreamsTags {
       String consumerGroup,
       Boolean hasRoutingKey,
       String kafkaClusterId,
-      String partition) {
+      String partition
+  ) {
     this(
         BaseHash.getBaseHash(),
         threadServiceNameOverride(),
@@ -291,7 +376,8 @@ public class DataStreamsTags {
         consumerGroup,
         hasRoutingKey,
         kafkaClusterId,
-        partition);
+        partition
+    );
   }
 
   /**
@@ -299,7 +385,11 @@ public class DataStreamsTags {
    * ignoring the thread's override. Used by {@link CachedDataStreamsTags}.
    */
   static DataStreamsTags createWithBaseHash(
-      String type, Direction direction, long baseHash, String serviceNameOverride) {
+      String type,
+      Direction direction,
+      long baseHash,
+      String serviceNameOverride
+  ) {
     return new DataStreamsTags(
         baseHash,
         serviceNameOverride,
@@ -316,7 +406,8 @@ public class DataStreamsTags {
         null,
         null,
         null,
-        null);
+        null
+    );
   }
 
   private DataStreamsTags(
@@ -335,7 +426,8 @@ public class DataStreamsTags {
       String consumerGroup,
       Boolean hasRoutingKey,
       String kafkaClusterId,
-      String partition) {
+      String partition
+  ) {
     this.bus = bus;
     this.directionValue = direction;
     this.exchange = exchange;
@@ -358,8 +450,9 @@ public class DataStreamsTags {
   @SuppressFBWarnings(
       value = {"AT_NONATOMIC_64BIT_PRIMITIVE", "AT_STALE_THREAD_WRITE_OF_PRIMITIVE"},
       justification =
-          "The fields are written before the volatile hashed flag, so a reader that sees the flag sees"
-              + " them whole; racing threads write identical values.")
+      "The fields are written before the volatile hashed flag, so a reader that sees the flag sees"
+      + " them whole; racing threads write identical values."
+  )
   private void ensureHashed() {
     if (hashed) {
       return;
@@ -370,7 +463,6 @@ public class DataStreamsTags {
       hash = FNV64Hash.continueHash(hash, serviceNameOverrideValue, FNV64Hash.Version.v1);
     }
     int nonNullSize = 0;
-
     // hashable tags are 0-6: bus, direction, exchange, topic, type, subscription, kafkaClusterId
     for (int i = 0; i < AGGREGATION_TAGS_START; i++) {
       String value = valueByIndex(i);
@@ -379,7 +471,6 @@ public class DataStreamsTags {
         hash = continueHash(hash, i, value);
       }
     }
-
     // aggregation tags are 7-11: datasetName, datasetNamespace, isManual, group, consumerGroup
     long aggregationHash = hash;
     for (int i = AGGREGATION_TAGS_START; i < VALUE_TAGS_START; i++) {
@@ -389,7 +480,6 @@ public class DataStreamsTags {
         aggregationHash = continueHash(aggregationHash, i, value);
       }
     }
-
     // values are 12-13: partition, hasRoutingKey
     long completeHash = aggregationHash;
     for (int i = VALUE_TAGS_START; i < size(); i++) {
@@ -407,7 +497,9 @@ public class DataStreamsTags {
     this.hashed = true;
   }
 
-  /** Continues {@code hash} over the tag {@code "name:value"}, without building it. */
+  /**
+   * Continues {@code hash} over the tag {@code "name:value"}, without building it.
+   */
   private static long continueHash(long hash, int index, String value) {
     hash = FNV64Hash.continueHash(hash, nameByIndex(index), FNV64Hash.Version.v1);
     hash = FNV64Hash.continueHash(hash, ":", FNV64Hash.Version.v1);
@@ -588,8 +680,12 @@ public class DataStreamsTags {
 
   @Override
   public boolean equals(Object o) {
-    if (this == o) return true;
-    if (o == null || getClass() != o.getClass()) return false;
+    if (this == o) {
+      return true;
+    }
+    if (o == null || getClass() != o.getClass()) {
+      return false;
+    }
 
     DataStreamsTags that = (DataStreamsTags) o;
     ensureHashed();

@@ -40,13 +40,10 @@ import org.openjdk.jmh.annotations.Warmup;
 @State(Scope.Benchmark)
 public class LruTableBenchmark {
   private static final int FLAGS = 8;
-
   @Param({"1024", "65536"})
   public int bound;
-
   @Param({"fits", "overflows"})
   public String workingSet;
-
   String[] flags;
   String[] subjects;
   int[] order;
@@ -109,11 +106,12 @@ public class LruTableBenchmark {
     }
   }
 
-  /** Per-thread tables and a cursor that starts each thread at its own offset. */
+  /**
+   * Per-thread tables and a cursor that starts each thread at its own offset.
+   */
   @State(Scope.Thread)
   public static class Tables {
     private static final AtomicInteger THREADS = new AtomicInteger();
-
     LruTable.D2<String, String, Exposure> lruTable;
     LinkedHashMap<Key, String> linkedHashMap;
     int next;
@@ -122,13 +120,12 @@ public class LruTableBenchmark {
     public void setUp(final LruTableBenchmark benchmark) {
       final int bound = benchmark.bound;
       lruTable = new LruTable.D2<>(bound);
-      linkedHashMap =
-          new LinkedHashMap<Key, String>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(final Map.Entry<Key, String> eldest) {
-              return size() > bound;
-            }
-          };
+      linkedHashMap = new LinkedHashMap<Key, String>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<Key, String> eldest) {
+          return size() > bound;
+        }
+      };
       next = THREADS.getAndIncrement() * 7919;
     }
 

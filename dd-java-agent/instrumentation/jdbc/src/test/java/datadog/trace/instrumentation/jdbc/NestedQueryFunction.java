@@ -5,9 +5,12 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** An H2 function running a prepared statement while the statement calling it runs. */
+/**
+ * An H2 function running a prepared statement while the statement calling it runs.
+ */
 public final class NestedQueryFunction {
-  private NestedQueryFunction() {}
+  private NestedQueryFunction() {
+  }
 
   public static long run(Connection connection) throws SQLException {
     try (PreparedStatement nested = connection.prepareStatement("SELECT ?")) {

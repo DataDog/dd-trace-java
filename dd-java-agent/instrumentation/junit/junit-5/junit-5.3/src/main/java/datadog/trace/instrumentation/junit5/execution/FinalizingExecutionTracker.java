@@ -12,7 +12,6 @@ import javax.annotation.Nullable;
  * preserving accumulated retry metadata, counters, and failure suppression state.
  */
 public final class FinalizingExecutionTracker implements TestExecutionTracker {
-
   private final TestExecutionTracker delegate;
   private final boolean suppressFailures;
 
@@ -47,7 +46,10 @@ public final class FinalizingExecutionTracker implements TestExecutionTracker {
     private final TestStatus finalStatus;
 
     private FinalizedOutcome(
-        ExecutionOutcome delegate, boolean failureSuppressed, TestStatus finalStatus) {
+        ExecutionOutcome delegate,
+        boolean failureSuppressed,
+        TestStatus finalStatus
+    ) {
       this.delegate = delegate;
       this.failureSuppressed = failureSuppressed;
       this.finalStatus = finalStatus;

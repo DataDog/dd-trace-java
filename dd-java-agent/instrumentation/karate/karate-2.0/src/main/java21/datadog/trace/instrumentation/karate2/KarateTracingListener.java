@@ -32,11 +32,9 @@ import java.util.Collection;
 import java.util.List;
 
 public class KarateTracingListener implements RunListener {
-
   private static final String FRAMEWORK_NAME = "karate";
   public static final String FRAMEWORK_VERSION = KarateUtils.getKarateVersion();
   public static final String KARATE_STEP_SPAN_NAME = "karate.step";
-
   private final ContextStore<Scenario, ExecutionContext> scenarioContext;
   private final ContextStore<FeatureRuntime, FeatureSuite> featureSuites;
   private final ContextStore<ScenarioRuntime, StepContext> stepContexts;
@@ -54,7 +52,8 @@ public class KarateTracingListener implements RunListener {
   public KarateTracingListener(
       ContextStore<Scenario, ExecutionContext> scenarioContext,
       ContextStore<FeatureRuntime, FeatureSuite> featureSuites,
-      ContextStore<ScenarioRuntime, StepContext> stepContexts) {
+      ContextStore<ScenarioRuntime, StepContext> stepContexts
+  ) {
     this.scenarioContext = scenarioContext;
     this.featureSuites = featureSuites;
     this.stepContexts = stepContexts;
@@ -142,7 +141,8 @@ public class KarateTracingListener implements RunListener {
         KarateUtils.getCategories(feature.getTags()),
         true,
         TestFrameworkInstrumentation.KARATE,
-        null);
+        null
+    );
   }
 
   private static void finishSuite(FeatureRuntime fr, FeatureSuite featureSuite) {
@@ -179,7 +179,9 @@ public class KarateTracingListener implements RunListener {
   }
 
   private static void scenarioFinished(
-      ScenarioRuntime sr, ContextStore<FeatureRuntime, FeatureSuite> featureSuites) {
+      ScenarioRuntime sr,
+      ContextStore<FeatureRuntime, FeatureSuite> featureSuites
+  ) {
     FeatureRuntime fr = sr.getFeatureRuntime();
     FeatureSuite featureSuite = featureSuites.get(fr);
     if (featureSuite == null) {
@@ -213,13 +215,15 @@ public class KarateTracingListener implements RunListener {
     if (Config.get().isCiVisibilityTestSkippingEnabled()
         || Config.get().isCiVisibilityTestManagementEnabled()) {
       TestIdentifier skippableTest = KarateUtils.toTestIdentifier(scenario);
-      SkipReason skipReason =
-          TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(
-              skippableTest, TestSourceData.UNKNOWN, categories);
+      SkipReason skipReason = TestEventsHandlerHolder.TEST_EVENTS_HANDLER.skipReason(
+          skippableTest,
+          TestSourceData.UNKNOWN,
+          categories
+      );
 
       if (skipReason != null
           && !(skipReason == SkipReason.ITR
-              && categories.contains(CIConstants.Tags.ITR_UNSKIPPABLE_TAG))) {
+          && categories.contains(CIConstants.Tags.ITR_UNSKIPPABLE_TAG))) {
         TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestIgnore(
             fr,
             testDescriptor,
@@ -230,7 +234,8 @@ public class KarateTracingListener implements RunListener {
             categories,
             TestSourceData.UNKNOWN,
             skipReason.getDescription(),
-            executionTracker);
+            executionTracker
+        );
         // onTestIgnore already finished the test
         scenarioFinished(sr, featureSuites);
         return false;
@@ -247,7 +252,8 @@ public class KarateTracingListener implements RunListener {
         categories,
         TestSourceData.UNKNOWN,
         null,
-        executionTracker);
+        executionTracker
+    );
     if (context != null) {
       context.setTestStarted(true);
     }
@@ -258,7 +264,8 @@ public class KarateTracingListener implements RunListener {
       ScenarioRuntime sr,
       ScenarioResult result,
       ExecutionContext context,
-      ContextStore<FeatureRuntime, FeatureSuite> featureSuites) {
+      ContextStore<FeatureRuntime, FeatureSuite> featureSuites
+  ) {
     if (skipTracking(sr)) {
       return;
     }
@@ -279,8 +286,7 @@ public class KarateTracingListener implements RunListener {
     }
 
     TestExecutionTracker executionTracker = context != null ? context.getExecutionPolicy() : null;
-    TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFinish(
-        testDescriptor, null, executionTracker);
+    TestEventsHandlerHolder.TEST_EVENTS_HANDLER.onTestFinish(testDescriptor, null, executionTracker);
 
     scenarioFinished(sr, featureSuites);
   }
@@ -380,6 +386,6 @@ public class KarateTracingListener implements RunListener {
     AgentSpan activeSpan = AgentTracer.activeSpan();
     return activeSpan == null
         || (!KARATE_STEP_SPAN_NAME.contentEquals(activeSpan.getSpanName())
-            && !Tags.SPAN_KIND_TEST.contentEquals(activeSpan.getSpanType()));
+        && !Tags.SPAN_KIND_TEST.contentEquals(activeSpan.getSpanType()));
   }
 }

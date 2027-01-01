@@ -19,33 +19,31 @@ import java.util.function.Function;
 import javax.annotation.Nonnull;
 
 public class GrpcServerDecorator extends ServerDecorator {
-
   private static final boolean TRIM_RESOURCE_PACKAGE_NAME =
       Config.get().isGrpcServerTrimPackageResource();
   private static final BitSet SERVER_ERROR_STATUSES = Config.get().getGrpcServerErrorStatuses();
-
-  public static final CharSequence GRPC_SERVER =
-      UTF8BytesString.create(
-          SpanNaming.instance().namingSchema().server().operationForProtocol("grpc"));
+  public static final CharSequence GRPC_SERVER = UTF8BytesString.create(SpanNaming
+    .instance()
+    .namingSchema()
+    .server()
+    .operationForProtocol("grpc")
+  );
   public static final CharSequence COMPONENT_NAME = UTF8BytesString.create("grpc-server");
   public static final CharSequence GRPC_MESSAGE = UTF8BytesString.create("grpc.message");
-
   public static final GrpcServerDecorator DECORATE = new GrpcServerDecorator();
-
   private static final Function<String, String> NORMALIZE =
       // Uses inner class for predictable name for Instrumenter.Default.helperClassNames()
       new Function<String, String>() {
-        @Override
-        public String apply(String fullName) {
-          int index = fullName.lastIndexOf(".");
-          if (index > 0) {
-            return fullName.substring(index + 1);
-          } else {
-            return fullName;
-          }
-        }
-      };
-
+    @Override
+    public String apply(String fullName) {
+      int index = fullName.lastIndexOf(".");
+      if (index > 0) {
+        return fullName.substring(index + 1);
+      } else {
+        return fullName;
+      }
+    }
+  };
   private final DDCache<String, String> cachedResourceNames;
 
   public GrpcServerDecorator() {
@@ -79,9 +77,10 @@ public class GrpcServerDecorator extends ServerDecorator {
 
   public <RespT, ReqT> void onCall(final AgentSpan span, ServerCall<ReqT, RespT> call) {
     if (TRIM_RESOURCE_PACKAGE_NAME) {
-      span.setResourceName(
-          cachedResourceNames.computeIfAbsent(
-              call.getMethodDescriptor().getFullMethodName(), NORMALIZE));
+      span.setResourceName(cachedResourceNames.computeIfAbsent(
+          call.getMethodDescriptor().getFullMethodName(),
+          NORMALIZE
+      ));
     } else {
       span.setResourceName(call.getMethodDescriptor().getFullMethodName());
     }
@@ -93,7 +92,9 @@ public class GrpcServerDecorator extends ServerDecorator {
     span.setTag(InstrumentationTags.GRPC_STATUS_CODE, status.getCode().value());
     span.setTag("status.description", status.getDescription());
     span.setError(
-        SERVER_ERROR_STATUSES.get(status.getCode().value()), ErrorPriorities.HTTP_SERVER_DECORATOR);
+        SERVER_ERROR_STATUSES.get(status.getCode().value()),
+        ErrorPriorities.HTTP_SERVER_DECORATOR
+    );
   }
 
   public void onClose(final AgentSpan span, final Status status) {
@@ -105,7 +106,10 @@ public class GrpcServerDecorator extends ServerDecorator {
 
   @Override
   protected void doOnError(
-      @Nonnull AgentSpan span, @Nonnull Throwable throwable, byte errorPriority) {
+      @Nonnull AgentSpan span,
+      @Nonnull Throwable throwable,
+      byte errorPriority
+  ) {
     super.doOnError(span, throwable, ErrorPriorities.HTTP_SERVER_DECORATOR);
     if (throwable instanceof StatusRuntimeException) {
       onStatus(span, ((StatusRuntimeException) throwable).getStatus());

@@ -22,11 +22,11 @@ public enum RaspBlockOutcome {
    * that could not be parsed and a block with no commit attempt.
    */
   FAILURE("failure"),
-  /** The rule did not require blocking. */
+  /**
+   * The rule did not require blocking.
+   */
   IRRELEVANT("irrelevant");
-
   private static final int numValues = RaspBlockOutcome.values().length;
-
   public final String tagValue;
 
   RaspBlockOutcome(final String tagValue) {

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.DisableTestTrace;
 import datadog.trace.api.telemetry.LogCollector;
 import datadog.trace.instrumentation.junit5.TestEventsHandlerHolder;
@@ -22,23 +21,20 @@ import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
 
 @DisableTestTrace(reason = "avoid self-tracing")
 class TestDescriptorHandleForkedTest {
-
   @Test
   void registeredFactoryCopiesWithParentPreservedAndUnknownEngineDegradesCleanly() {
     String factoryEngine = "test-factory-engine-" + UUID.randomUUID();
-    RetryDescriptorFactories.register(
-        factoryEngine,
-        new RetryDescriptorFactory() {
-          @Override
-          public boolean canCopy(TestDescriptor original) {
-            return original instanceof DummyAbstractDescriptor;
-          }
+    RetryDescriptorFactories.register(factoryEngine, new RetryDescriptorFactory() {
+      @Override
+      public boolean canCopy(TestDescriptor original) {
+        return original instanceof DummyAbstractDescriptor;
+      }
 
-          @Override
-          public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
-            return new DummyAbstractDescriptor(newId);
-          }
-        });
+      @Override
+      public TestDescriptor copy(TestDescriptor original, UniqueId newId) {
+        return new DummyAbstractDescriptor(newId);
+      }
+    });
     try {
       UniqueId parentId = UniqueId.forEngine(factoryEngine).append("class", "Suite");
       DummyAbstractDescriptor parent = new DummyAbstractDescriptor(parentId);
@@ -94,7 +90,9 @@ class TestDescriptorHandleForkedTest {
       assertTrue(entry.tags.contains("test_framework_version:1.2.3"), entry.tags);
       assertTrue(entry.tags.contains("test_engine:custom-engine"), entry.tags);
       assertTrue(
-          entry.tags.contains("retry_unsupported_reason:descriptor_copy_unsupported"), entry.tags);
+          entry.tags.contains("retry_unsupported_reason:descriptor_copy_unsupported"),
+          entry.tags
+      );
 
       TestEventsHandlerHolder.registerEngineVersion("custom,engine:2", "2.0 beta");
       RetrySupportTelemetry.reportUnsupportedRetries("custom,engine:2", false, false);
@@ -105,7 +103,8 @@ class TestDescriptorHandleForkedTest {
       assertTrue(second.tags.contains("test_framework_version:2.0_beta"), second.tags);
       assertTrue(
           second.tags.contains("retry_unsupported_reason:descriptor_and_task_unsupported"),
-          second.tags);
+          second.tags
+      );
 
       RetrySupportTelemetry.reportUnsupportedRetries("custom-engine-3", true, false);
       RetrySupportTelemetry.reportUnsupportedRetries("custom-engine-4", false, true);
@@ -113,11 +112,11 @@ class TestDescriptorHandleForkedTest {
       RetrySupportTelemetry.reportUnsupportedRetries("custom-engine-5", false, true);
       Collection<LogCollector.RawLogMessage> cappedLogs = LogCollector.get().drain();
       assertEquals(2, cappedLogs.size());
-      assertTrue(
-          cappedLogs.stream()
-              .anyMatch(msg ->
-                  msg.tags != null
-                      && msg.tags.contains("retry_unsupported_reason:task_creation_unsupported")));
+      assertTrue(cappedLogs
+        .stream()
+        .anyMatch(msg -> msg.tags != null
+            && msg.tags.contains("retry_unsupported_reason:task_creation_unsupported"))
+      );
     } finally {
       TestEventsHandlerHolder.stop();
       LogCollector.get().drain();

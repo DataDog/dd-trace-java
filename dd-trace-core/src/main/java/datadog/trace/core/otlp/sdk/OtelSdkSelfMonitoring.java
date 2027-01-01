@@ -14,7 +14,8 @@ import org.slf4j.LoggerFactory;
 public final class OtelSdkSelfMonitoring {
   private static final Logger log = LoggerFactory.getLogger(OtelSdkSelfMonitoring.class);
 
-  private OtelSdkSelfMonitoring() {}
+  private OtelSdkSelfMonitoring() {
+  }
 
   /**
    * Returns the OTel {@link HealthMetrics} when the gate is on and its classes load, otherwise

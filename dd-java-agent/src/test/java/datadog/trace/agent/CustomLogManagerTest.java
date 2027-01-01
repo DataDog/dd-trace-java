@@ -6,7 +6,6 @@ import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(30)
 class CustomLogManagerTest {
-
   private static final String DEFAULT_LOG_LEVEL = "debug";
 
   @Test
@@ -29,7 +27,10 @@ class CustomLogManagerTest {
     assertEquals(
         0,
         runLogManagerSetter(
-            emptyMap(), "-Djava.util.logging.manager=jvmbootstraptest.CustomLogManager"));
+            emptyMap(),
+            "-Djava.util.logging.manager=jvmbootstraptest.CustomLogManager"
+        )
+    );
   }
 
   @Test
@@ -37,7 +38,10 @@ class CustomLogManagerTest {
     assertEquals(
         0,
         runLogManagerSetter(
-            emptyMap(), "-Djava.util.logging.manager=jvmbootstraptest.MissingLogManager"));
+            emptyMap(),
+            "-Djava.util.logging.manager=jvmbootstraptest.MissingLogManager"
+        )
+    );
   }
 
   @Test
@@ -48,7 +52,9 @@ class CustomLogManagerTest {
   @Test
   void agentServicesStartupDelayedWithJbossHomeEnvironmentVariable() throws Exception {
     assertEquals(
-        0, runLogManagerSetter(singletonMap("JBOSS_HOME", "/"), "-Ddd.app.customjmxbuilder=false"));
+        0,
+        runLogManagerSetter(singletonMap("JBOSS_HOME", "/"), "-Ddd.app.customjmxbuilder=false")
+    );
   }
 
   @Test
@@ -59,19 +65,22 @@ class CustomLogManagerTest {
             singletonMap("JBOSS_HOME", "/"),
             "-Ddd.app.customlogmanager=false",
             "-Ddd.app.customjmxbuilder=false",
-            "-Djava.util.logging.manager=jvmbootstraptest.CustomLogManager"));
+            "-Djava.util.logging.manager=jvmbootstraptest.CustomLogManager"
+        )
+    );
   }
 
   private static int runLogManagerSetter(Map<String, String> envVars, String... extraJvmArgs)
       throws Exception {
-    List<String> jvmArgs =
-        new ArrayList<>(
-            asList(
-                "-Ddd.jmxfetch.enabled=true",
-                "-Ddd.jmxfetch.start-delay=0",
-                "-Ddd.jmxfetch.refresh-beans-period=1",
-                "-Ddd.profiling.enabled=true",
-                "-Ddatadog.slf4j.simpleLogger.defaultLogLevel=" + DEFAULT_LOG_LEVEL));
+    List<String> jvmArgs = new ArrayList<>(
+        asList(
+            "-Ddd.jmxfetch.enabled=true",
+            "-Ddd.jmxfetch.start-delay=0",
+            "-Ddd.jmxfetch.refresh-beans-period=1",
+            "-Ddd.profiling.enabled=true",
+            "-Ddatadog.slf4j.simpleLogger.defaultLogLevel=" + DEFAULT_LOG_LEVEL
+        )
+    );
     jvmArgs.addAll(asList(extraJvmArgs));
     return runOnSeparateJvm(LogManagerSetter.class.getName(), jvmArgs, emptyList(), envVars, true);
   }

@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class BodyParserTest {
-
   private BodyParser parser;
   private BodyParser.State state;
 
@@ -39,7 +37,6 @@ class BodyParserTest {
   void testBodyParserPerMediaType(String media, boolean nonNull) {
     // when
     BodyParser result = BodyParser.forMediaType(media);
-
     // then
     assertEquals(nonNull, result != null);
   }
@@ -48,7 +45,6 @@ class BodyParserTest {
   void testParseSimpleJsonObject() {
     // when
     Object result = parse("{\"name\":\"John\",\"age\":30}");
-
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertEquals("John", map.get("name"));
@@ -61,7 +57,6 @@ class BodyParserTest {
   void testParseSimpleJsonArray() {
     // when
     Object result = parse("[1,2,3,\"test\"]");
-
     // then
     List<?> list = assertInstanceOf(List.class, result);
     assertEquals(4, list.size());
@@ -75,11 +70,10 @@ class BodyParserTest {
   @Test
   void testParseJsonWithVariousDataTypes() {
     // when
-    Object result =
-        parse(
-            "{\"string\":\"hello\",\"number\":42,\"boolean\":true,\"null\":null,"
-                + "\"array\":[1,2],\"object\":{\"nested\":\"value\"}}");
-
+    Object result = parse(
+        "{\"string\":\"hello\",\"number\":42,\"boolean\":true,\"null\":null,"
+        + "\"array\":[1,2],\"object\":{\"nested\":\"value\"}}"
+    );
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertEquals("hello", map.get("string"));
@@ -97,7 +91,6 @@ class BodyParserTest {
   void testParseNestedJsonObject() {
     // when
     Object result = parse("{\"level1\":{\"level2\":{\"level3\":\"deep\"}}}");
-
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     Map<?, ?> level1 = assertInstanceOf(Map.class, map.get("level1"));
@@ -110,7 +103,6 @@ class BodyParserTest {
   void testParseEmptyJsonObject() {
     // when
     Object result = parse("{}");
-
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertTrue(map.isEmpty());
@@ -120,7 +112,6 @@ class BodyParserTest {
   void testParseEmptyJsonArray() {
     // when
     Object result = parse("[]");
-
     // then
     List<?> list = assertInstanceOf(List.class, result);
     assertTrue(list.isEmpty());
@@ -129,11 +120,9 @@ class BodyParserTest {
   @Test
   void testParseJsonWithSpecialCharacters() {
     // when
-    Object result =
-        parse(
-            "{\"unicode\":\"\\u0048\\u0065\\u006c\\u006c\\u006f\","
-                + "\"escaped\":\"line1\\nline2\\ttab\"}");
-
+    Object result = parse(
+        "{\"unicode\":\"\\u0048\\u0065\\u006c\\u006c\\u006f\"," + "\"escaped\":\"line1\\nline2\\ttab\"}"
+    );
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertEquals("Hello", map.get("unicode"));
@@ -144,18 +133,15 @@ class BodyParserTest {
   @Test
   void testIOExceptionWrappedInRuntimeException() {
     // given
-    InputStream inputStream =
-        new InputStream() {
-          @Override
-          public int read() throws IOException {
-            throw new IOException("Simulated IO error");
-          }
-        };
-
+    InputStream inputStream = new InputStream() {
+      @Override
+      public int read() throws IOException {
+        throw new IOException("Simulated IO error");
+      }
+    };
     // when
     RuntimeException ex =
         assertThrows(RuntimeException.class, () -> parser.parse(state, inputStream));
-
     // then
     IOException cause = assertInstanceOf(IOException.class, ex.getCause());
     assertEquals("Simulated IO error", cause.getMessage());
@@ -165,7 +151,6 @@ class BodyParserTest {
   void testDepthLimitExceededObjectTooDeepFlagSet() {
     // when
     parse(generateDeepNestedJson(MAX_DEPTH + 5));
-
     // then
     assertTrue(state.objectTooDeep);
   }
@@ -174,10 +159,8 @@ class BodyParserTest {
   void testStringLengthLimitExceededStringTooLongFlagSet() {
     // given
     String longString = repeat('a', MAX_STRING_SIZE + 10);
-
     // when
     Object result = parse("{\"longString\":\"" + longString + "\"}");
-
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     String parsedString = assertInstanceOf(String.class, map.get("longString"));
@@ -189,7 +172,6 @@ class BodyParserTest {
   void testElementsLimitExceededInObjectListMapTooLargeFlagSet() {
     // when
     Object result = parse(generateLargeObjectJson(MAX_ELEMENTS + 10));
-
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertTrue(map.size() <= MAX_ELEMENTS);
@@ -200,7 +182,6 @@ class BodyParserTest {
   void testElementsLimitExceededInArrayListMapTooLargeFlagSet() {
     // when
     Object result = parse(generateLargeArrayJson(MAX_ELEMENTS + 10));
-
     // then
     List<?> list = assertInstanceOf(List.class, result);
     assertTrue(list.size() <= MAX_ELEMENTS);
@@ -210,10 +191,9 @@ class BodyParserTest {
   @Test
   void testMixedNestedStructureWithLimits() {
     // when
-    Object result =
-        parse(
-            "{\"array\":[1,2,3],\"object\":{\"nested\":{\"deep\":\"value\"}},\"string\":\"normal\"}");
-
+    Object result = parse(
+        "{\"array\":[1,2,3],\"object\":{\"nested\":{\"deep\":\"value\"}},\"string\":\"normal\"}"
+    );
     // then
     Map<?, ?> map = assertInstanceOf(Map.class, result);
     assertInstanceOf(List.class, map.get("array"));
@@ -226,7 +206,6 @@ class BodyParserTest {
   void testInvalidJsonThrowsJsonDataException() {
     // when
     RuntimeException ex = assertThrows(RuntimeException.class, () -> parse("{\"invalid\":}"));
-
     // then
     assertInstanceOf(Exception.class, ex.getCause());
   }

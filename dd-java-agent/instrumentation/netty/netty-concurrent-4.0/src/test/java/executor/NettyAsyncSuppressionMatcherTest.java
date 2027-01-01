@@ -4,7 +4,6 @@ import static java.util.Collections.singletonList;
 import static net.bytebuddy.matcher.ElementMatchers.named;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.instrumentation.netty40.concurrent.NettyAsyncSuppressionInstrumentation;
 import java.util.Arrays;
 import java.util.List;
@@ -26,7 +25,6 @@ class NettyAsyncSuppressionMatcherTest {
   private static final String GLOBAL_EVENT_EXECUTOR = "util.concurrent.GlobalEventExecutor";
   private static final String IDLE_STATE_HANDLER = "handler.timeout.IdleStateHandler";
   private static final String WRITE_TIMEOUT_HANDLER = "handler.timeout.WriteTimeoutHandler";
-
   private final TypePool types = TypePool.Default.of(getClass().getClassLoader());
   private final List<String> knownTypes;
   private final ElementMatcher<? super MethodDescription> matcher;
@@ -65,13 +63,13 @@ class NettyAsyncSuppressionMatcherTest {
 
   @Test
   void matchesPlainWriteTimeoutOnly() {
-    assertTrue(
-        matcher.matches(
-            declaredMethod(knownType(NETTY + WRITE_TIMEOUT_HANDLER), "scheduleTimeout")));
+    assertTrue(matcher.matches(
+        declaredMethod(knownType(NETTY + WRITE_TIMEOUT_HANDLER), "scheduleTimeout")
+    ));
     String shaded = GRPC_NETTY + WRITE_TIMEOUT_HANDLER;
     assertFalse(knownTypes.contains(shaded), shaded);
-    assertFalse(
-        matcher.matches(declaredMethod(types.describe(shaded).resolve(), "scheduleTimeout")));
+    assertFalse(matcher.matches(declaredMethod(types.describe(shaded).resolve(), "scheduleTimeout"))
+    );
   }
 
   @Test
@@ -82,8 +80,10 @@ class NettyAsyncSuppressionMatcherTest {
       assertTrue(matcher.matches(declaredMethod(idle, "initialize")), prefix);
       assertFalse(
           matcher.matches(
-              initialize(idle, void.class, TypeDescription.ForLoadedType.of(Object.class))),
-          prefix);
+              initialize(idle, void.class, TypeDescription.ForLoadedType.of(Object.class))
+          ),
+          prefix
+      );
       assertFalse(matcher.matches(initialize(idle, boolean.class, context)), prefix);
     }
   }
@@ -98,13 +98,18 @@ class NettyAsyncSuppressionMatcherTest {
   }
 
   private static MethodDescription initialize(
-      TypeDescription declaringType, Class<?> returnType, TypeDescription firstArgument) {
+      TypeDescription declaringType,
+      Class<?> returnType,
+      TypeDescription firstArgument
+  ) {
     return new MethodDescription.Latent(
         declaringType,
         new MethodDescription.Token(
             "initialize",
             0,
             TypeDescription.ForLoadedType.of(returnType).asGenericType(),
-            singletonList(firstArgument.asGenericType())));
+            singletonList(firstArgument.asGenericType())
+        )
+    );
   }
 }

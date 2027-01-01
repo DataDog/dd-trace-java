@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,7 +11,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class RatpackRouteParserCacheTest {
-
   private static final Function<String, RouteTemplate> EXACT =
       RatpackRouteParser.safely(description -> RatpackRouteParser.parse(description, false, false));
 
@@ -23,7 +21,9 @@ class RatpackRouteParserCacheTest {
       boolean hasRemainder = (s & 2) != 0;
       RouteTemplate first = RatpackRouteParser.cached("users/:id/", emptyInnerPath, hasRemainder);
       assertSame(
-          first, RatpackRouteParser.cached(new String("users/:id/"), emptyInnerPath, hasRemainder));
+          first,
+          RatpackRouteParser.cached(new String("users/:id/"), emptyInnerPath, hasRemainder)
+      );
     }
   }
 
@@ -83,11 +83,10 @@ class RatpackRouteParserCacheTest {
   void parserRuntimeExceptionIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> producer =
-        RatpackRouteParser.safely(description -> {
-          calls.incrementAndGet();
-          throw new IllegalStateException("parser bug");
-        });
+    Function<String, RouteTemplate> producer = RatpackRouteParser.safely(description -> {
+      calls.incrementAndGet();
+      throw new IllegalStateException("parser bug");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, RatpackRouteParser.cached(cache, "a", producer));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, RatpackRouteParser.cached(cache, "a", producer));
@@ -99,11 +98,10 @@ class RatpackRouteParserCacheTest {
   void parserErrorIsNotCached() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> failing =
-        RatpackRouteParser.safely(description -> {
-          calls.incrementAndGet();
-          throw new StackOverflowError("transient");
-        });
+    Function<String, RouteTemplate> failing = RatpackRouteParser.safely(description -> {
+      calls.incrementAndGet();
+      throw new StackOverflowError("transient");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, RatpackRouteParser.cached(cache, "a/:id", failing));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, RatpackRouteParser.cached(cache, "a/:id", failing));

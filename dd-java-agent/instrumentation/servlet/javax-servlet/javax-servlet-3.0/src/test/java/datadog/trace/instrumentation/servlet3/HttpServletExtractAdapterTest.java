@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -18,7 +17,6 @@ import javax.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
 class HttpServletExtractAdapterTest {
-
   private static final HttpServletExtractAdapter.Response GETTER =
       HttpServletExtractAdapter.Response.GETTER;
   private static final HttpServletExtractAdapter.Response.HeaderAccessLatch HEADER_LATCH =
@@ -39,7 +37,6 @@ class HttpServletExtractAdapterTest {
     HttpServletResponse old = oldResponse("OldResponse");
     assertThrows(AbstractMethodError.class, old::getHeaderNames);
     List<String> seen = new ArrayList<>();
-
     // the first response of the class trips the failure path
     GETTER.forEachKey(old, collectInto(seen));
     // later responses of the same class take the remembered path
@@ -64,14 +61,12 @@ class HttpServletExtractAdapterTest {
   @Test
   void callbackFailureDoesNotMarkResponseClassUnsupported() {
     // an AbstractMethodError raised by the callback says nothing about the response class
-    assertThrows(
-        AbstractMethodError.class,
-        () ->
-            GETTER.forEachKey(
-                supportedResponse(),
-                (key, value) -> {
-                  throw new AbstractMethodError();
-                }));
+    assertThrows(AbstractMethodError.class, () -> GETTER.forEachKey(supportedResponse(), (
+                                                                                             key,
+                                                                                             value
+                                                                                         ) -> {
+      throw new AbstractMethodError();
+    }));
     List<String> seen = new ArrayList<>();
 
     GETTER.forEachKey(supportedResponse(), collectInto(seen));
@@ -127,20 +122,18 @@ class HttpServletExtractAdapterTest {
   }
 
   private static HttpServletResponse supportedResponse() {
-    return (HttpServletResponse)
-        Proxy.newProxyInstance(
-            HttpServletResponse.class.getClassLoader(),
-            new Class<?>[] {HttpServletResponse.class},
-            (proxy, method, args) -> {
-              switch (method.getName()) {
-                case "getHeaderNames":
-                  return asList("x-a", "x-b");
-                case "getHeader":
-                  return "x-a".equals(args[0]) ? "1" : "2";
-                default:
-                  return null;
-              }
-            });
+    return (HttpServletResponse) Proxy.newProxyInstance(HttpServletResponse.class.getClassLoader(), new Class<?>[] {
+        HttpServletResponse.class
+    }, (proxy, method, args) -> {
+      switch (method.getName()) {
+        case "getHeaderNames":
+          return asList("x-a", "x-b");
+        case "getHeader":
+          return "x-a".equals(args[0]) ? "1" : "2";
+        default:
+          return null;
+      }
+    });
   }
 
   private static AgentPropagation.KeyClassifier collectInto(List<String> seen) {

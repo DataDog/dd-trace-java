@@ -27,7 +27,6 @@ import java.util.Map;
  */
 public final class ProfilingConfigTargets {
   private static final String WILDCARD = "*";
-
   // Specificity levels of a target, from the least to the most specific, following the profiling
   // Remote Config payload merging ADR: other tags < env < service < workload < container name <
   // pod < container ID. The infrastructure levels are recognized by the tag names the Datadog agent
@@ -40,18 +39,23 @@ public final class ProfilingConfigTargets {
   private static final int LEVEL_POD = 6;
   private static final int LEVEL_CONTAINER_ID = 7;
   private static final Map<String, Integer> LEVEL_BY_TAG_NAME = levelsByTagName();
-
-  /** A target's level outranks any number of conditions, which only break ties within a level. */
+  /**
+   * A target's level outranks any number of conditions, which only break ties within a level.
+   */
   private static final int CONDITIONS_PER_LEVEL = 1000;
 
-  /** A valid target of a payload. */
+  /**
+   * A valid target of a payload.
+   */
   private static final class Target {
-    /** Null when the target is for any service. */
+    /**
+     * Null when the target is for any service.
+     */
     private final String service;
-
-    /** Null when the target is for any env. */
+    /**
+     * Null when the target is for any env.
+     */
     private final String env;
-
     private final List<String> tags;
 
     private Target(String service, String env, List<String> tags) {
@@ -71,26 +75,26 @@ public final class ProfilingConfigTargets {
     }
   }
 
-  private ProfilingConfigTargets() {}
+  private ProfilingConfigTargets() {
+  }
 
   private static Map<String, Integer> levelsByTagName() {
     Map<String, Integer> levels = new HashMap<>();
     for (String name :
         new String[] {
-          "kube_deployment",
-          "kube_replica_set",
-          "kube_stateful_set",
-          "kube_daemon_set",
-          "kube_job",
-          "kube_cronjob",
-          "kube_argo_rollout",
-          "oshift_deployment",
-          "task_family"
-        }) {
+        "kube_deployment",
+        "kube_replica_set",
+        "kube_stateful_set",
+        "kube_daemon_set",
+        "kube_job",
+        "kube_cronjob",
+        "kube_argo_rollout",
+        "oshift_deployment",
+        "task_family"
+    }) {
       levels.put(name, LEVEL_WORKLOAD);
     }
-    for (String name :
-        new String[] {"kube_container_name", "container_name", "ecs_container_name"}) {
+    for (String name : new String[] {"kube_container_name", "container_name", "ecs_container_name"}) {
       levels.put(name, LEVEL_CONTAINER_NAME);
     }
     for (String name : new String[] {"pod_name", "task_arn"}) {
@@ -100,7 +104,9 @@ public final class ProfilingConfigTargets {
     return levels;
   }
 
-  /** The rank of a payload that is dropped, as its targets can't be trusted. */
+  /**
+   * The rank of a payload that is dropped, as its targets can't be trusted.
+   */
   public static final int DROPPED = -1;
 
   /**

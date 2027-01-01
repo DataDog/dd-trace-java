@@ -3,7 +3,6 @@ package test.camel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.context.Context;
 import datadog.trace.instrumentation.camel42.CamelTracingProcessor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,26 +24,24 @@ class CamelProcessorTest extends AbstractCamelTest {
     AtomicInteger completions = new AtomicInteger();
     AsyncCallback callback =
         doneSync -> {
-          assertEquals(synchronous, doneSync);
-          completions.incrementAndGet();
-        };
+      assertEquals(synchronous, doneSync);
+      completions.incrementAndGet();
+    };
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
       Exchange exchange = new DefaultExchange(context);
-      CamelTracingProcessor processor =
-          new CamelTracingProcessor(
-              new AsyncProcessorSupport() {
-                @Override
-                public boolean process(Exchange actual, AsyncCallback done) {
-                  assertSame(exchange, actual);
-                  assertSame(original, Context.current());
-                  received.set(done);
-                  if (synchronous) {
-                    done.done(true);
-                  }
-                  return synchronous;
-                }
-              });
+      CamelTracingProcessor processor = new CamelTracingProcessor(new AsyncProcessorSupport() {
+        @Override
+        public boolean process(Exchange actual, AsyncCallback done) {
+          assertSame(exchange, actual);
+          assertSame(original, Context.current());
+          received.set(done);
+          if (synchronous) {
+            done.done(true);
+          }
+          return synchronous;
+        }
+      });
       assertEquals(synchronous, processor.process(exchange, callback));
       assertSame(callback, received.get(), "a no-state exchange must retain its original callback");
       assertSame(original, Context.current());
@@ -62,21 +59,18 @@ class CamelProcessorTest extends AbstractCamelTest {
     AtomicInteger completions = new AtomicInteger();
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      CamelTracingProcessor processor =
-          new CamelTracingProcessor(
-              new AsyncProcessorSupport() {
-                @Override
-                public boolean process(Exchange exchange, AsyncCallback callback) {
-                  throw failure;
-                }
-              });
+      CamelTracingProcessor processor = new CamelTracingProcessor(new AsyncProcessorSupport() {
+        @Override
+        public boolean process(Exchange exchange, AsyncCallback callback) {
+          throw failure;
+        }
+      });
       assertSame(
           failure,
-          assertThrows(
-              IllegalStateException.class,
-              () ->
-                  processor.process(
-                      new DefaultExchange(context), ignored -> completions.incrementAndGet())));
+          assertThrows(IllegalStateException.class, () -> processor.process(new DefaultExchange(
+              context
+          ), ignored -> completions.incrementAndGet()))
+      );
       assertEquals(0, completions.get());
       assertSame(original, Context.current());
     }

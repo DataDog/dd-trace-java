@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.karate2;
 
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -18,8 +17,9 @@ import java.util.Map;
  */
 @AutoService(InstrumenterModule.class)
 public class KarateInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public KarateInstrumentation() {
     super("ci-visibility", "karate");
   }
@@ -35,7 +35,9 @@ public class KarateInstrumentation extends InstrumenterModule.CiVisibility
     contextStores.put("io.karatelabs.gherkin.Scenario", packageName + ".ExecutionContext");
     contextStores.put("io.karatelabs.core.FeatureRuntime", packageName + ".FeatureSuite");
     contextStores.put(
-        "io.karatelabs.core.ScenarioRuntime", packageName + ".KarateTracingListener$StepContext");
+        "io.karatelabs.core.ScenarioRuntime",
+        packageName + ".KarateTracingListener$StepContext"
+    );
     return contextStores;
   }
 

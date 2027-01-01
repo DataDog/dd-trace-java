@@ -5,7 +5,6 @@ import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
 import static datadog.trace.instrumentation.aws.v1.sns.TextMapInjectAdapter.SETTER;
-
 import com.amazonaws.AmazonWebServiceRequest;
 import com.amazonaws.handlers.RequestHandler2;
 import com.amazonaws.services.sns.model.MessageAttributeValue;
@@ -26,7 +25,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class SnsInterceptor extends RequestHandler2 {
-
   private final ContextStore<AmazonWebServiceRequest, Context> contextStore;
 
   public SnsInterceptor(ContextStore<AmazonWebServiceRequest, Context> contextStore) {
@@ -34,7 +32,9 @@ public class SnsInterceptor extends RequestHandler2 {
   }
 
   private ByteBuffer getMessageAttributeValueToInject(
-      AmazonWebServiceRequest request, String snsTopicArn) {
+      AmazonWebServiceRequest request,
+      String snsTopicArn
+  ) {
     final AgentSpan span = newSpan(request);
     StringBuilder jsonBuilder = new StringBuilder();
     jsonBuilder.append('{');
@@ -48,7 +48,8 @@ public class SnsInterceptor extends RequestHandler2 {
       }
     }
     defaultPropagator().inject(context, jsonBuilder, SETTER);
-    jsonBuilder.setLength(jsonBuilder.length() - 1); // Remove the last comma
+    // Remove the last comma
+    jsonBuilder.setLength(jsonBuilder.length() - 1);
     jsonBuilder.append('}');
     return ByteBuffer.wrap(jsonBuilder.toString().getBytes(StandardCharsets.UTF_8));
   }
@@ -72,7 +73,8 @@ public class SnsInterceptor extends RequestHandler2 {
         if (null == topicArn) {
           topicArn = pRequest.getTargetArn();
           if (null == topicArn) {
-            return request; // request is to phone number, ignore for DSM
+            // request is to phone number, ignore for DSM
+            return request;
           }
         }
 
@@ -81,11 +83,12 @@ public class SnsInterceptor extends RequestHandler2 {
         modifiedMessageAttributes.put(
             "_datadog",
             new MessageAttributeValue()
-                .withDataType(
-                    "Binary") // Use Binary since SNS subscription filter policies fail silently
-                // with JSON strings
-                // https://github.com/DataDog/datadog-lambda-js/pull/269
-                .withBinaryValue(this.getMessageAttributeValueToInject(request, topicArn)));
+              .withDataType("Binary")
+              // Use Binary since SNS subscription filter policies fail silently
+              // with JSON strings
+              // https://github.com/DataDog/datadog-lambda-js/pull/269
+              .withBinaryValue(this.getMessageAttributeValueToInject(request, topicArn))
+        );
 
         pRequest.setMessageAttributes(modifiedMessageAttributes);
       }
@@ -100,7 +103,8 @@ public class SnsInterceptor extends RequestHandler2 {
               new HashMap<>(messageAttributes);
           modifiedMessageAttributes.put(
               "_datadog",
-              new MessageAttributeValue().withDataType("Binary").withBinaryValue(bytebuffer));
+              new MessageAttributeValue().withDataType("Binary").withBinaryValue(bytebuffer)
+          );
           entry.setMessageAttributes(modifiedMessageAttributes);
         }
       }

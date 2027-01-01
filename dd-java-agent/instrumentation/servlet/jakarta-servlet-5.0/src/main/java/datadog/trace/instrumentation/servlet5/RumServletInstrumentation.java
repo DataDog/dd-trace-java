@@ -7,7 +7,6 @@ import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.isPublic;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -26,7 +25,9 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class RumServletInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public RumServletInstrumentation() {
     super("servlet", "servlet-5");
   }
@@ -56,12 +57,13 @@ public class RumServletInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod()
-            .and(named("service"))
-            .and(isPublic())
-            .and(takesArguments(2))
-            .and(takesArgument(0, named("jakarta.servlet.ServletRequest")))
-            .and(takesArgument(1, named("jakarta.servlet.ServletResponse"))),
-        getClass().getName() + "$RumServletAdvice");
+          .and(named("service"))
+          .and(isPublic())
+          .and(takesArguments(2))
+          .and(takesArgument(0, named("jakarta.servlet.ServletRequest")))
+          .and(takesArgument(1, named("jakarta.servlet.ServletResponse"))),
+        getClass().getName() + "$RumServletAdvice"
+    );
   }
 
   public static class RumServletAdvice {
@@ -69,7 +71,8 @@ public class RumServletInstrumentation extends InstrumenterModule.Tracing
     public static RumControllableResponse before(
         @Advice.Argument(value = 0, readOnly = false) ServletRequest request,
         @Advice.Argument(value = 1, readOnly = false) ServletResponse response,
-        @Advice.Local("rumEntered") boolean entered) {
+        @Advice.Local("rumEntered") boolean entered
+    ) {
       if (!(request instanceof HttpServletRequest)
           || !(response instanceof HttpServletResponse)
           || !RumInjector.get().isEnabled()) {
@@ -98,7 +101,8 @@ public class RumServletInstrumentation extends InstrumenterModule.Tracing
     @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void after(
         @Advice.Enter final RumControllableResponse wrapper,
-        @Advice.Local("rumEntered") boolean entered) {
+        @Advice.Local("rumEntered") boolean entered
+    ) {
       if (entered) {
         CallDepthThreadLocalMap.decrementCallDepth(Servlet.class);
       }

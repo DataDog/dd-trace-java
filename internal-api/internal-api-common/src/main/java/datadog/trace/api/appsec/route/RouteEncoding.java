@@ -8,10 +8,10 @@ import java.nio.charset.StandardCharsets;
  * RFC-1125 requires when the framework's {@code %} handling is unknown.
  */
 final class RouteEncoding {
-
   private static final String HEX = "0123456789ABCDEF";
 
-  private RouteEncoding() {}
+  private RouteEncoding() {
+  }
 
   static boolean isUnreserved(char c) {
     return (c >= 'A' && c <= 'Z')
@@ -68,7 +68,8 @@ final class RouteEncoding {
         cp = Character.toCodePoint(c, text.charAt(i + 1));
         i++;
       } else if (Character.isSurrogate(c)) {
-        cp = 0xFFFD; // unpaired surrogate: replacement character
+        // unpaired surrogate: replacement character
+        cp = 0xFFFD;
       }
       appendUtf8Escaped(cp, sb);
     }
@@ -150,7 +151,8 @@ final class RouteEncoding {
         continue;
       }
       if (bytes == null) {
-        bytes = new byte[(len - i) / 3]; // enough for every escape left
+        // enough for every escape left
+        bytes = new byte[(len - i) / 3];
       }
       int n = 0;
       do {

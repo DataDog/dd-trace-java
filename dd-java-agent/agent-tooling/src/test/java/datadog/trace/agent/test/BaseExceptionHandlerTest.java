@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -42,45 +41,40 @@ import org.slf4j.LoggerFactory;
  */
 abstract class BaseExceptionHandlerTest extends DDJavaSpecification {
   private static final ListAppender<ILoggingEvent> testAppender = new ListAppender<>();
-
   private static ResettableClassFileTransformer transformer;
-
   private SecurityManager defaultSecurityManager;
-
   private AtomicInteger exitStatus;
 
   @BeforeAll
   static void installTransformer() {
     ClassFileLocator adviceLocator =
         ClassFileLocator.ForClassLoader.of(BadAdvice.class.getClassLoader());
-    AgentBuilder builder =
-        new AgentBuilder.Default()
-            .disableClassFormatChanges()
-            .with(RETRANSFORMATION)
-            .type(named(BaseExceptionHandlerTest.class.getName() + "$SomeClass"))
-            .transform(
-                new AgentBuilder.Transformer.ForAdvice()
-                    .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
-                    .withExceptionHandler(
-                        ExceptionHandlers.exceptionHandlerFor(BadAdvice.class.getName()))
-                    .advice(isMethod().and(named("isInstrumented")), BadAdvice.class.getName()))
-            .transform(
-                new AgentBuilder.Transformer.ForAdvice()
-                    .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
-                    .withExceptionHandler(
-                        ExceptionHandlers.exceptionHandlerFor(BadAdvice.NoOpAdvice.class.getName()))
-                    .advice(
-                        isMethod().and(namedOneOf("smallStack", "largeStack")),
-                        BadAdvice.NoOpAdvice.class.getName()))
-            .transform(
-                new AgentBuilder.Transformer.ForAdvice()
-                    .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
-                    .withExceptionHandler(
-                        ExceptionHandlers.exceptionHandlerFor(
-                            BlockingExceptionAdvice.class.getName()))
-                    .advice(
-                        isMethod().and(named("blockingException")),
-                        BlockingExceptionAdvice.class.getName()));
+    AgentBuilder builder = new AgentBuilder.Default()
+      .disableClassFormatChanges()
+      .with(RETRANSFORMATION)
+      .type(named(BaseExceptionHandlerTest.class.getName() + "$SomeClass"))
+      .transform(new AgentBuilder.Transformer.ForAdvice()
+        .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
+        .withExceptionHandler(ExceptionHandlers.exceptionHandlerFor(BadAdvice.class.getName()))
+        .advice(isMethod().and(named("isInstrumented")), BadAdvice.class.getName())
+      )
+      .transform(new AgentBuilder.Transformer.ForAdvice()
+        .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
+        .withExceptionHandler(ExceptionHandlers.exceptionHandlerFor(BadAdvice.NoOpAdvice.class
+          .getName()
+        ))
+        .advice(
+            isMethod().and(namedOneOf("smallStack", "largeStack")),
+            BadAdvice.NoOpAdvice.class.getName()
+        )
+      )
+      .transform(new AgentBuilder.Transformer.ForAdvice()
+        .with(new AgentBuilder.LocationStrategy.Simple(adviceLocator))
+        .withExceptionHandler(ExceptionHandlers.exceptionHandlerFor(BlockingExceptionAdvice.class
+          .getName()
+        ))
+        .advice(isMethod().and(named("blockingException")), BlockingExceptionAdvice.class.getName())
+      );
 
     ByteBuddyAgent.install();
     transformer = builder.installOn(ByteBuddyAgent.getInstrumentation());
@@ -131,10 +125,11 @@ abstract class BaseExceptionHandlerTest extends DDJavaSpecification {
     // update the test's hardcoded message
     assertEquals(
         "Failed to handle exception in instrumentation for "
-            + SomeClass.class.getName()
-            + " - "
-            + BadAdvice.class.getName(),
-        lastEvent.getMessage());
+        + SomeClass.class.getName()
+        + " - "
+        + BadAdvice.class.getName(),
+        lastEvent.getMessage()
+    );
     assertEquals(expectedFailureExitStatus(), exitStatus.get());
   }
 
@@ -144,9 +139,9 @@ abstract class BaseExceptionHandlerTest extends DDJavaSpecification {
     URL[] classpath = {SomeClass.class.getProtectionDomain().getCodeSource().getLocation()};
     URLClassLoader loader = new BlockingTestClassLoader(classpath);
 
-    assertThrows(
-        ClassNotFoundException.class,
-        () -> loader.loadClass(InstrumentationErrors.class.getName()));
+    assertThrows(ClassNotFoundException.class, () -> loader.loadClass(InstrumentationErrors.class
+      .getName()
+    ));
 
     Class<?> someClazz = loader.loadClass(SomeClass.class.getName());
     assertEquals(loader, someClazz.getClassLoader());

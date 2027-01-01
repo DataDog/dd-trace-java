@@ -5,7 +5,6 @@ import static datadog.trace.test.util.ForkedTestUtils.childJvmArguments;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.civisibility.telemetry.NoOpMetricCollector;
 import datadog.trace.civisibility.utils.ShellCommandExecutor.ShellCommandFailedException;
@@ -28,7 +27,8 @@ import org.tabletest.junit.TableTest;
 
 class ShellGitClientDiscoveryTest {
   private static final String ROOT_PREFIX = "ROOT=";
-  @TempDir Path workspace;
+  @TempDir
+  Path workspace;
 
   @TableTest({
     "Scenario                 | nested | ceiling | expected",
@@ -37,7 +37,10 @@ class ShellGitClientDiscoveryTest {
     "bounded nested checkout  | true   | true    | nested  "
   })
   void respectsGitDiscoveryFromTheProvidedDirectory(
-      boolean nested, boolean ceiling, String expected) throws Exception {
+      boolean nested,
+      boolean ceiling,
+      String expected
+  ) throws Exception {
     Path gitFixture = Paths.get(getClass().getResource("/ci/git/with_pack/git").toURI());
     copyFolder(gitFixture, Files.createDirectory(workspace.resolve(".git")));
     Path vendor = Files.createDirectory(workspace.resolve("vendor"));
@@ -46,15 +49,12 @@ class ShellGitClientDiscoveryTest {
       copyFolder(gitFixture, Files.createDirectory(project.resolve(".git")));
     }
     Path tested = Files.createDirectory(project.resolve("module"));
-
     // A manifest classpath avoids command-line length limits when forking on Windows.
     Set<String> classpath = new LinkedHashSet<>();
     for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
       classpath.add(new File(entry).toURI().toString());
     }
-    for (ClassLoader loader = getClass().getClassLoader();
-        loader != null;
-        loader = loader.getParent()) {
+    for (ClassLoader loader = getClass().getClassLoader(); loader != null; loader = loader.getParent()) {
       if (loader instanceof URLClassLoader) {
         for (URL entry : ((URLClassLoader) loader).getURLs()) {
           classpath.add(entry.toExternalForm());
@@ -65,8 +65,7 @@ class ShellGitClientDiscoveryTest {
     manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, String.join(" ", classpath));
     Path pathingJar = workspace.resolve("classpath.jar");
-    try (JarOutputStream ignored =
-        new JarOutputStream(Files.newOutputStream(pathingJar), manifest)) {
+    try (JarOutputStream ignored = new JarOutputStream(Files.newOutputStream(pathingJar), manifest)) {
       // The classpath is entirely in the manifest.
     }
     List<String> command = new ArrayList<>();
@@ -95,7 +94,8 @@ class ShellGitClientDiscoveryTest {
       } else {
         assertEquals(
             ("nested".equals(expected) ? project : workspace).toRealPath(),
-            Paths.get(actual).toRealPath());
+            Paths.get(actual).toRealPath()
+        );
       }
     } finally {
       process.destroyForcibly();
@@ -106,7 +106,12 @@ class ShellGitClientDiscoveryTest {
     public static void main(String[] arguments) throws Exception {
       ShellGitClient client =
           new ShellGitClient(
-              NoOpMetricCollector.INSTANCE, arguments[0], "1 month ago", 1000, 10_000);
+              NoOpMetricCollector.INSTANCE,
+              arguments[0],
+              "1 month ago",
+              1000,
+              10_000
+      );
       try {
         System.out.println(ROOT_PREFIX + client.getRepoRoot());
       } catch (ShellCommandFailedException expected) {

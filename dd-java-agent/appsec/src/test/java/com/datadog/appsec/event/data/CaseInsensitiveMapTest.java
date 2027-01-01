@@ -5,7 +5,6 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,7 +12,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CaseInsensitiveMapTest {
-
   @Test
   void getAndContainsKey() {
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>(singletonMap("FOO", "bar"));
@@ -26,14 +24,11 @@ class CaseInsensitiveMapTest {
   void size() {
     // when
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>();
-
     // then
     assertTrue(map.isEmpty());
     assertEquals(0, map.size());
-
     // when
     map = new CaseInsensitiveMap<>(singletonMap("a", "b"));
-
     // then
     assertFalse(map.isEmpty());
     assertEquals(1, map.size());
@@ -43,7 +38,6 @@ class CaseInsensitiveMapTest {
   void containsValue() {
     // when
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>(singletonMap("a", "b"));
-
     // then
     assertTrue(map.containsValue("b"));
     assertFalse(map.containsValue("c"));
@@ -52,19 +46,15 @@ class CaseInsensitiveMapTest {
   @Test
   void putAndPutAll() {
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>();
-
     // when
     map.put("A", "b");
-
     // then
     assertTrue(map.containsKey("a"));
-
     // when
     Map<String, String> entries = new HashMap<>();
     entries.put("B", "x");
     entries.put("C", "y");
     map.putAll(entries);
-
     // then
     assertTrue(map.containsKey("b"));
     assertTrue(map.containsKey("c"));
@@ -75,14 +65,11 @@ class CaseInsensitiveMapTest {
     // when
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>(singletonMap("A", "a"));
     map.clear();
-
     // then
     assertEquals(0, map.size());
-
     // when
     map = new CaseInsensitiveMap<>(singletonMap("A", "b"));
     map.remove("a");
-
     // then
     assertEquals(0, map.size());
   }
@@ -91,7 +78,6 @@ class CaseInsensitiveMapTest {
   void keySetValuesAndEntrySet() {
     // when
     CaseInsensitiveMap<String> map = new CaseInsensitiveMap<>(singletonMap("A", "B"));
-
     // then
     Collection<String> values = map.values();
     assertEquals(1, values.size());

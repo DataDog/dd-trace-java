@@ -15,7 +15,6 @@ import static java.util.stream.Collectors.toList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
@@ -81,8 +80,10 @@ class OtelHealthMetricsExportTest {
     for (DataPointEntry point : durations) {
       OtlpHistogramPoint histogram = (OtlpHistogramPoint) point.point;
       assertEquals(1.0, histogram.count);
-      assertEquals(1, histogram.bucketCounts.size()); // empty bucket advice: a single bucket
-      assertEquals(0.25, histogram.sum); // 250 ms in seconds
+      // empty bucket advice: a single bucket
+      assertEquals(1, histogram.bucketCounts.size());
+      // 250 ms in seconds
+      assertEquals(0.25, histogram.sum);
       Object errorType = point.attrs.get("error.type");
       assertEquals(errorType == null ? "200" : "503", point.attrs.get("http.response.status_code"));
       assertFalse(point.attrs.containsKey("rpc.status_code"));
@@ -96,11 +97,13 @@ class OtelHealthMetricsExportTest {
     end(id, 4, null, new SocketTimeoutException());
     end(id, 1, failed(new IOException()), null);
     end(id, 6, null, null);
-    end(id, 7, failed(0), null); // a failure with neither status nor exception
+    // a failure with neither status nor exception
+    end(id, 7, failed(0), null);
     OtelMetricCollector collector = collect();
 
     List<DataPointEntry> durations = points(collector, DURATION, id);
-    assertEquals(3, durations.size()); // timeout, java.io.IOException and _OTHER
+    // timeout, java.io.IOException and _OTHER
+    assertEquals(3, durations.size());
     for (DataPointEntry point : durations) {
       assertFalse(point.attrs.containsKey("http.response.status_code"));
       assertFalse(point.attrs.containsKey("server.address"));
@@ -113,23 +116,25 @@ class OtelHealthMetricsExportTest {
 
   @Test
   void grpcExportsReportTheGrpcStatus() {
-    OtelExporterId id =
-        exporter(
-            METRIC_DATA_POINT,
-            "otel_export_test_grpc",
-            HttpUrl.get("http://collector:4317/x"),
-            true);
+    OtelExporterId id = exporter(
+        METRIC_DATA_POINT,
+        "otel_export_test_grpc",
+        HttpUrl.get("http://collector:4317/x"),
+        true
+    );
 
     end(id, 2, success(200), null);
     end(id, 5, failed(new OtlpGrpcStatusException(14, "gRPC status 14: unavailable")), null);
-    end(id, 1, failed(502), null); // HTTP failure before any gRPC status
+    // HTTP failure before any gRPC status
+    end(id, 1, failed(502), null);
     OtelMetricCollector collector = collect();
 
     Map<String, Long> expected = byErrorType(null, 2L, "UNAVAILABLE", 5L);
     expected.put("502", 1L);
     assertEquals(
         expected,
-        valuesByErrorType(points(collector, "otel.sdk.exporter.metric_data_point.exported", id)));
+        valuesByErrorType(points(collector, "otel.sdk.exporter.metric_data_point.exported", id))
+    );
     Map<Object, Object> rpcStatusByErrorType = new HashMap<>();
     for (DataPointEntry point : points(collector, DURATION, id)) {
       assertFalse(point.attrs.containsKey("http.response.status_code"));
@@ -153,7 +158,9 @@ class OtelHealthMetricsExportTest {
 
     assertEquals(0L, sum(collector, INFLIGHT, id));
     assertEquals(
-        byErrorType(null, 7L, "rejected", 3L), valuesByErrorType(points(collector, EXPORTED, id)));
+        byErrorType(null, 7L, "rejected", 3L),
+        valuesByErrorType(points(collector, EXPORTED, id))
+    );
     List<DataPointEntry> durations = points(collector, DURATION, id);
     assertEquals(1, durations.size());
     DataPointEntry duration = durations.get(0);
@@ -171,7 +178,9 @@ class OtelHealthMetricsExportTest {
     OtelMetricCollector collector = collect();
 
     assertEquals(
-        singletonMap("response_too_large", 4L), valuesByErrorType(points(collector, EXPORTED, id)));
+        singletonMap("response_too_large", 4L),
+        valuesByErrorType(points(collector, EXPORTED, id))
+    );
     DataPointEntry duration = points(collector, DURATION, id).get(0);
     assertEquals("response_too_large", duration.attrs.get("error.type"));
     assertEquals("200", duration.attrs.get("http.response.status_code"));
@@ -180,8 +189,7 @@ class OtelHealthMetricsExportTest {
   @Test
   void grpcPartialSuccessKeepsTheOkStatus() {
     OtelExporterId id =
-        exporter(
-            LOG, "otel_export_test_partial_grpc", HttpUrl.get("http://collector:4317/x"), true);
+        exporter(LOG, "otel_export_test_partial_grpc", HttpUrl.get("http://collector:4317/x"), true);
 
     SINK.onExportStart(id, 4);
     end(id, 4, partialSuccess(200, 1), null);
@@ -190,7 +198,8 @@ class OtelHealthMetricsExportTest {
     assertEquals(0L, sum(collector, "otel.sdk.exporter.log.inflight", id));
     assertEquals(
         byErrorType(null, 3L, "rejected", 1L),
-        valuesByErrorType(points(collector, "otel.sdk.exporter.log.exported", id)));
+        valuesByErrorType(points(collector, "otel.sdk.exporter.log.exported", id))
+    );
     DataPointEntry duration = points(collector, DURATION, id).get(0);
     assertEquals("rejected", duration.attrs.get("error.type"));
     assertEquals("OK", duration.attrs.get("rpc.status_code"));
@@ -204,10 +213,13 @@ class OtelHealthMetricsExportTest {
     "uncounted payload | 0     | 2        | 0        | 0               "
   })
   void rejectedCountIsClampedToTheItemCount(
-      long items, long rejected, long accepted, long rejectedExported) {
+      long items,
+      long rejected,
+      long accepted,
+      long rejectedExported
+  ) {
     OtelExporterId id =
-        exporter(
-            METRIC_DATA_POINT, "otel_export_test_clamp_" + items + "_" + rejected, null, false);
+        exporter(METRIC_DATA_POINT, "otel_export_test_clamp_" + items + "_" + rejected, null, false);
 
     SINK.onExportStart(id, items);
     end(id, items, partialSuccess(200, rejected), null);
@@ -217,7 +229,8 @@ class OtelHealthMetricsExportTest {
     Map<String, Long> exported =
         valuesByErrorType(points(collector, "otel.sdk.exporter.metric_data_point.exported", id));
     assertEquals(rejectedExported, (long) exported.getOrDefault("rejected", 0L));
-    assertEquals(rejectedExported > 0, exported.containsKey("rejected")); // no zero-valued series
+    // no zero-valued series
+    assertEquals(rejectedExported > 0, exported.containsKey("rejected"));
     assertEquals(accepted, (long) exported.getOrDefault(null, 0L));
     assertEquals("rejected", points(collector, DURATION, id).get(0).attrs.get("error.type"));
   }
@@ -250,7 +263,9 @@ class OtelHealthMetricsExportTest {
     assertEquals(COUNTER, collector.descriptors.get(prefix + ".exported").getType());
     assertEquals(HISTOGRAM, collector.descriptors.get(DURATION).getType());
     assertEquals(
-        "{log_record}", collector.descriptors.get(prefix + ".exported").getUnit().toString());
+        "{log_record}",
+        collector.descriptors.get(prefix + ".exported").getUnit().toString()
+    );
     assertEquals("s", collector.descriptors.get(DURATION).getUnit().toString());
     assertEquals("datadog.trace.sdk", collector.scopes.get(prefix + ".exported"));
     assertEquals(1L, sum(collector, prefix + ".exported", id));
@@ -274,7 +289,8 @@ class OtelHealthMetricsExportTest {
     assertEquals("timeout", ErrorTypes.fromException(new InterruptedIOException("timeout")));
     assertEquals(
         "java.io.InterruptedIOException",
-        ErrorTypes.fromException(new InterruptedIOException("interrupted")));
+        ErrorTypes.fromException(new InterruptedIOException("interrupted"))
+    );
   }
 
   @TableTest({
@@ -293,25 +309,36 @@ class OtelHealthMetricsExportTest {
   }
 
   private static OtelExporterId exporter(
-      OtelExporterId.Signal signal, String type, HttpUrl destination, boolean grpc) {
+      OtelExporterId.Signal signal,
+      String type,
+      HttpUrl destination,
+      boolean grpc
+  ) {
     return new OtelExporterId(signal, OtelComponentId.next(type), destination, grpc);
   }
 
-  /** Ends an export that took 250 ms. */
+  /**
+   * Ends an export that took 250 ms.
+   */
   private static void end(
-      OtelExporterId id, long items, RemoteApi.Response response, Throwable error) {
+      OtelExporterId id,
+      long items,
+      RemoteApi.Response response,
+      Throwable error
+  ) {
     SINK.onExportEnd(id, items, 250_000_000L, response, error);
   }
 
-  private static Map<String, Long> byErrorType(
-      String type1, long value1, String type2, long value2) {
+  private static Map<String, Long> byErrorType(String type1, long value1, String type2, long value2) {
     Map<String, Long> values = new HashMap<>();
     values.put(type1, value1);
     values.put(type2, value2);
     return values;
   }
 
-  /** Sums {@code exported} by {@code error.type}, as an exporter may end several sends alike. */
+  /**
+   * Sums {@code exported} by {@code error.type}, as an exporter may end several sends alike.
+   */
   private static Map<String, Long> valuesByErrorType(List<DataPointEntry> points) {
     Map<String, Long> values = new HashMap<>();
     for (DataPointEntry point : points) {
@@ -321,13 +348,21 @@ class OtelHealthMetricsExportTest {
   }
 
   private static List<DataPointEntry> points(
-      OtelMetricCollector collector, String metric, OtelExporterId id) {
-    return collector.points(metric).stream()
-        .filter(point -> id.component().name().equals(point.attrs.get("otel.component.name")))
-        .collect(toList());
+      OtelMetricCollector collector,
+      String metric,
+      OtelExporterId id
+  ) {
+    return collector
+      .points(metric)
+      .stream()
+      .filter(point -> id.component().name().equals(point.attrs.get("otel.component.name")))
+      .collect(toList());
   }
 
   private static long sum(OtelMetricCollector collector, String metric, OtelExporterId id) {
-    return points(collector, metric, id).stream().mapToLong(point -> point.value.longValue()).sum();
+    return points(collector, metric, id)
+      .stream()
+      .mapToLong(point -> point.value.longValue())
+      .sum();
   }
 }

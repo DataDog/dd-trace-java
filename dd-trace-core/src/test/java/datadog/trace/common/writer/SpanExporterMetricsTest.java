@@ -18,7 +18,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.metrics.api.Histograms;
 import datadog.metrics.api.Monitoring;
@@ -66,16 +65,27 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   private static final HttpUrl AGENT_URL = HttpUrl.get("http://agent-host:8126");
   private static final Monitoring MONITORING =
       new MonitoringImpl(StatsDClient.NO_OP, 1, TimeUnit.SECONDS);
-  private static final CiVisibilityWellKnownTags WELL_KNOWN_TAGS =
-      new CiVisibilityWellKnownTags(
-          "runtime-id", "env", "java", "runtime", "1", "vendor", "arch", "os", "1", "false");
+  private static final CiVisibilityWellKnownTags WELL_KNOWN_TAGS = new CiVisibilityWellKnownTags(
+      "runtime-id",
+      "env",
+      "java",
+      "runtime",
+      "1",
+      "vendor",
+      "arch",
+      "os",
+      "1",
+      "false"
+  );
 
   @BeforeAll
   static void registerHistogramFactory() {
     Histograms.register(DDSketchHistograms.FACTORY);
   }
 
-  /** A status of 0 stands for a connection failure, which the APIs report as a failed response. */
+  /**
+   * A status of 0 stands for a connection failure, which the APIs report as a failed response.
+   */
   // spotless:off
   @TableTest({
       "scenario           | status | errorType                   ",
@@ -86,10 +96,9 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   })
   // spotless:on
   void eachSendIsRecordedAsAnExport(int status, String errorType) {
-    RemoteApi.Response response =
-        status == 0
-            ? RemoteApi.Response.failed(new ConnectException("refused"))
-            : status < 300 ? RemoteApi.Response.success(status) : RemoteApi.Response.failed(status);
+    RemoteApi.Response response = status == 0
+        ? RemoteApi.Response.failed(new ConnectException("refused"))
+        : status < 300 ? RemoteApi.Response.success(status) : RemoteApi.Response.failed(status);
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.sendSerializedTraces(any())).thenReturn(response);
     OtelExporterId exporter = exporter();
@@ -107,7 +116,8 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     DataPointEntry duration = onlyPoint(metrics, DURATION, NAME, name);
     assertEquals(
         status == 0 ? null : String.valueOf(status),
-        duration.attrs.get("http.response.status_code"));
+        duration.attrs.get("http.response.status_code")
+    );
     assertEquals(1.0, ((OtlpHistogramPoint) duration.point).count);
   }
 
@@ -129,21 +139,27 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
 
   @Test
   void theDestinationIsTheApiUrl() {
-    DDAgentApi agent =
-        new DDAgentApi(
-            buildHttpClient(AGENT_URL, 1_000), AGENT_URL, agentFeatures(), MONITORING, false);
-    DDIntakeApi intake =
-        DDIntakeApi.builder()
-            .hostUrl(HttpUrl.get("https://intake-host"))
-            .apiKey("api-key")
-            .trackType(TrackType.CITESTCYCLE)
-            .build();
+    DDAgentApi agent = new DDAgentApi(
+        buildHttpClient(AGENT_URL, 1_000),
+        AGENT_URL,
+        agentFeatures(),
+        MONITORING,
+        false
+    );
+    DDIntakeApi intake = DDIntakeApi
+      .builder()
+      .hostUrl(HttpUrl.get("https://intake-host"))
+      .apiKey("api-key")
+      .trackType(TrackType.CITESTCYCLE)
+      .build();
 
     assertEquals(AGENT_URL, agent.destination());
     assertEquals("intake-host", intake.destination().host());
   }
 
-  /** The agent URL is only a placeholder over a unix domain socket or a named pipe. */
+  /**
+   * The agent URL is only a placeholder over a unix domain socket or a named pipe.
+   */
   // spotless:off
   @TableTest({
       "scenario           | socket                    | pipe          ",
@@ -167,17 +183,17 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     RemoteApi cycleApi = intakeApi("cycle-intake");
     RemoteApi llmObsApi = intakeApi("llmobs-intake");
     RemoteApi coverageApi = intakeApi("coverage-intake");
-    DDIntakeWriter writer =
-        DDIntakeWriter.builder()
-            .addTrack(TrackType.CITESTCYCLE, cycleApi)
-            .addTrack(TrackType.LLMOBS, llmObsApi)
-            .addTrack(TrackType.CITESTCOV, coverageApi)
-            .wellKnownTags(WELL_KNOWN_TAGS)
-            .healthMetrics(otelSink())
-            .monitoring(MONITORING)
-            .flushIntervalMilliseconds(-1)
-            .alwaysFlush(false)
-            .build();
+    DDIntakeWriter writer = DDIntakeWriter
+      .builder()
+      .addTrack(TrackType.CITESTCYCLE, cycleApi)
+      .addTrack(TrackType.LLMOBS, llmObsApi)
+      .addTrack(TrackType.CITESTCOV, coverageApi)
+      .wellKnownTags(WELL_KNOWN_TAGS)
+      .healthMetrics(otelSink())
+      .monitoring(MONITORING)
+      .flushIntervalMilliseconds(-1)
+      .alwaysFlush(false)
+      .build();
     writer.start();
     try {
       DDSpan llmObsSpan = buildSpan(0L, DDSpanTypes.LLMOBS, emptyMap());
@@ -220,18 +236,20 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
    */
   @Test
   void writersSkipExportsWhenTheirSinkDoesNotRecordThem() {
-    HealthMetrics sink = new HealthMetrics() {};
+    HealthMetrics sink = new HealthMetrics() {
+    };
     DDAgentApi agentApi = agentApi("unmonitored-agent");
     RemoteApi intakeApi = intakeApi("unmonitored-intake");
     send(agentWriter(agentApi, sink));
-    send(
-        DDIntakeWriter.builder()
-            .addTrack(TrackType.CITESTCYCLE, intakeApi)
-            .wellKnownTags(WELL_KNOWN_TAGS)
-            .healthMetrics(sink)
-            .monitoring(MONITORING)
-            .flushIntervalMilliseconds(-1)
-            .build());
+    send(DDIntakeWriter
+      .builder()
+      .addTrack(TrackType.CITESTCYCLE, intakeApi)
+      .wellKnownTags(WELL_KNOWN_TAGS)
+      .healthMetrics(sink)
+      .monitoring(MONITORING)
+      .flushIntervalMilliseconds(-1)
+      .build()
+    );
 
     for (RemoteApi api : asList(agentApi, intakeApi)) {
       verify(api).sendSerializedTraces(any());
@@ -243,16 +261,19 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
   }
 
   private static DDAgentWriter agentWriter(DDAgentApi api, HealthMetrics sink) {
-    return DDAgentWriter.builder()
-        .agentApi(api)
-        .featureDiscovery(agentFeatures())
-        .healthMetrics(sink)
-        .monitoring(MONITORING)
-        .flushIntervalMilliseconds(-1)
-        .build();
+    return DDAgentWriter
+      .builder()
+      .agentApi(api)
+      .featureDiscovery(agentFeatures())
+      .healthMetrics(sink)
+      .monitoring(MONITORING)
+      .flushIntervalMilliseconds(-1)
+      .build();
   }
 
-  /** A mocked agent API whose destination host is {@code host}, accepting every payload. */
+  /**
+   * A mocked agent API whose destination host is {@code host}, accepting every payload.
+   */
   private static DDAgentApi agentApi(String host) {
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.destination()).thenReturn(HttpUrl.get("http://" + host + ":8126"));
@@ -260,7 +281,9 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     return api;
   }
 
-  /** Writes one single-span trace through {@code writer}, then closes it. */
+  /**
+   * Writes one single-span trace through {@code writer}, then closes it.
+   */
   private void send(RemoteWriter writer) {
     writer.start();
     try {
@@ -271,23 +294,29 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     }
   }
 
-  /** Sends one payload of a trace of {@code spans} spans through a dispatcher over {@code api}. */
+  /**
+   * Sends one payload of a trace of {@code spans} spans through a dispatcher over {@code api}.
+   */
   private void send(RemoteApi api, OtelExporterId exporter, int spans) {
     HealthMetrics sink = otelSink();
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(agentFeatures()),
-            api,
-            sink,
-            MONITORING,
-            ExportRecorder.create(sink, exporter));
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(agentFeatures()),
+        api,
+        sink,
+        MONITORING,
+        ExportRecorder.create(sink, exporter)
+    );
     dispatcher.addTrace(nCopies(spans, buildSpan(0L, "web", emptyMap())));
     dispatcher.flush();
   }
 
   private static OtelExporterId exporter() {
     return new OtelExporterId(
-        SPAN, OtelComponentId.next("datadog_agent_span_exporter"), AGENT_URL, false);
+        SPAN,
+        OtelComponentId.next("datadog_agent_span_exporter"),
+        AGENT_URL,
+        false
+    );
   }
 
   private static DDAgentFeaturesDiscovery agentFeatures() {
@@ -296,7 +325,9 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     return features;
   }
 
-  /** A mocked intake API whose destination host is {@code host}, accepting every payload. */
+  /**
+   * A mocked intake API whose destination host is {@code host}, accepting every payload.
+   */
   private static RemoteApi intakeApi(String host) {
     RemoteApi api = mock(RemoteApi.class);
     when(api.destination()).thenReturn(HttpUrl.get("https://" + host + "/api/v2/track"));
@@ -312,18 +343,30 @@ class SpanExporterMetricsTest extends DDCoreJavaSpecification {
     return sink;
   }
 
-  /** The only point of {@code metric} whose {@code attribute} is {@code value}. */
+  /**
+   * The only point of {@code metric} whose {@code attribute} is {@code value}.
+   */
   private static DataPointEntry onlyPoint(
-      OtelMetricCollector metrics, String metric, String attribute, String value) {
+      OtelMetricCollector metrics,
+      String metric,
+      String attribute,
+      String value
+  ) {
     List<DataPointEntry> points = points(metrics, metric, attribute, value);
     assertEquals(1, points.size(), metric + " points with " + attribute + "=" + value);
     return points.get(0);
   }
 
   private static List<DataPointEntry> points(
-      OtelMetricCollector metrics, String metric, String attribute, String value) {
-    return metrics.points(metric).stream()
-        .filter(p -> value.equals(p.attrs.get(attribute)))
-        .collect(toList());
+      OtelMetricCollector metrics,
+      String metric,
+      String attribute,
+      String value
+  ) {
+    return metrics
+      .points(metric)
+      .stream()
+      .filter(p -> value.equals(p.attrs.get(attribute)))
+      .collect(toList());
   }
 }

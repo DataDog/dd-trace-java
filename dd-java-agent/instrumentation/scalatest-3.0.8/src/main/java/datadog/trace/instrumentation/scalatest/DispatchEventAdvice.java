@@ -12,7 +12,6 @@ public class DispatchEventAdvice {
       // nested call
       return;
     }
-
     // Instead of registering our reporter using Scalatest's standard "-C" argument,
     // we hook into internal reporter.
     // The reason is that Scalatest invokes registered reporters in a separate thread,

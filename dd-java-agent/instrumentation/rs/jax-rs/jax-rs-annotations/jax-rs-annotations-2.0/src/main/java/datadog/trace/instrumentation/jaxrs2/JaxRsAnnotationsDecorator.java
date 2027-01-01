@@ -4,7 +4,6 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
-
 import datadog.trace.api.GenericClassValue;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.Pair;
@@ -33,11 +32,9 @@ import org.slf4j.LoggerFactory;
 
 public class JaxRsAnnotationsDecorator extends BaseDecorator {
   private static final Logger log = LoggerFactory.getLogger(JaxRsAnnotationsDecorator.class);
-
   public static final CharSequence JAX_RS_REQUEST_ABORT =
       UTF8BytesString.create("jax-rs.request.abort");
   public static final CharSequence JAX_RS_CONTROLLER = UTF8BytesString.create("jax-rs-controller");
-
   public static final String ABORT_FILTER_CLASS =
       "datadog.trace.instrumentation.jaxrs2.filter.abort.class";
   public static final String ABORT_HANDLED =
@@ -45,16 +42,15 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
   public static final String ABORT_PARENT =
       "datadog.trace.instrumentation.jaxrs2.filter.abort.parent";
   public static final String ABORT_SPAN = "datadog.trace.instrumentation.jaxrs2.filter.abort.span";
-
   public static JaxRsAnnotationsDecorator DECORATE = new JaxRsAnnotationsDecorator();
-
-  private static final ClassValue<ConcurrentHashMap<Method, Pair<CharSequence, CharSequence>>>
-      RESOURCE_NAMES = GenericClassValue.constructing(ConcurrentHashMap.class);
-
-  /** Filled by the Jersey and RESTEasy AppSec capture advices, keyed by the local root span. */
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
+  private static final ClassValue<ConcurrentHashMap<Method, Pair<CharSequence, CharSequence>>> RESOURCE_NAMES =
+      GenericClassValue.constructing(ConcurrentHashMap.class);
+  /**
+   * Filled by the Jersey and RESTEasy AppSec capture advices, keyed by the local root span.
+   */
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
 
   @Override
   protected String[] instrumentationNames() {
@@ -72,18 +68,24 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
   }
 
   public void onJaxRsSpan(
-      final AgentSpan span, final AgentSpan parent, final Class<?> target, final Method method) {
-
+      final AgentSpan span,
+      final AgentSpan parent,
+      final Class<?> target,
+      final Method method
+  ) {
     final Pair<CharSequence, CharSequence> httpMethodAndRoute =
         getHttpMethodAndRoute(target, method);
     span.setSpanType(InternalSpanTypes.HTTP_SERVER);
-
     // When jax-rs is the root, we want to name using the path, otherwise use the class/method.
     final boolean isRootScope = parent == null;
     if (isRootScope) {
-      if (httpMethodAndRoute.hasRight()) { // no route when no path was readable: keep the name
+      if (httpMethodAndRoute.hasRight()) {
+        // no route when no path was readable: keep the name
         HTTP_RESOURCE_DECORATOR.withRoute(
-            span, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
+            span,
+            httpMethodAndRoute.getLeft(),
+            httpMethodAndRoute.getRight()
+        );
         // No normalized route: without a server span, no capture advice stored a match for it.
       }
     } else {
@@ -92,7 +94,6 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
       final AgentSpan localRoot = parent.getLocalRootSpan();
       if (localRoot.getResourceNamePriority() < ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE) {
         parent.setTag(Tags.COMPONENT, "jax-rs");
-
         // current handler is a filter
         if (!httpMethodAndRoute.hasLeft()
             && (!httpMethodAndRoute.hasRight() || httpMethodAndRoute.getRight().length() == 0)) {
@@ -105,7 +106,10 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
 
         markSubResourceLocator(localRoot, httpMethodAndRoute);
         HTTP_RESOURCE_DECORATOR.withRoute(
-            localRoot, httpMethodAndRoute.getLeft(), httpMethodAndRoute.getRight());
+            localRoot,
+            httpMethodAndRoute.getLeft(),
+            httpMethodAndRoute.getRight()
+        );
         tagNormalizedRoute(localRoot, httpMethodAndRoute.getRight(), method);
       }
     }
@@ -118,7 +122,9 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
    * before the capture advice, which keeps the mark. Never throws.
    */
   private static void markSubResourceLocator(
-      final AgentSpan localRoot, final Pair<CharSequence, CharSequence> httpMethodAndRoute) {
+      final AgentSpan localRoot,
+      final Pair<CharSequence, CharSequence> httpMethodAndRoute
+  ) {
     if (localRoot == null
         || httpMethodAndRoute.hasLeft()
         || !httpMethodAndRoute.hasRight()
@@ -141,7 +147,10 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
    * unknown), a match for another method or a sub-resource locator means no tag. Never throws.
    */
   private static void tagNormalizedRoute(
-      final AgentSpan span, final CharSequence route, final Method method) {
+      final AgentSpan span,
+      final CharSequence route,
+      final Method method
+  ) {
     if (!NormalizedRouteHelper.isEnabled()) {
       return;
     }
@@ -157,7 +166,8 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
       final AgentSpan span,
       final CharSequence route,
       final Method method,
-      final JaxRsRequestMatch match) {
+      final JaxRsRequestMatch match
+  ) {
     span.setTag(KnownTags.DD_APPSEC_NORMALIZED_ROUTE, (String) null);
     if (match == null || match == JaxRsRequestMatch.SUBRESOURCE || route == null) {
       return;
@@ -178,8 +188,7 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
    *     left no {@code @Path} readable anywhere in the hierarchy, so the span keeps its name.
    */
   @VisibleForTesting
-  Pair<CharSequence, CharSequence> getHttpMethodAndRoute(
-      final Class<?> target, final Method method) {
+  Pair<CharSequence, CharSequence> getHttpMethodAndRoute(final Class<?> target, final Method method) {
     Map<Method, Pair<CharSequence, CharSequence>> classMap = RESOURCE_NAMES.get(target);
     Pair<CharSequence, CharSequence> httpMethodAndRoute = classMap.get(method);
     if (httpMethodAndRoute == null) {
@@ -208,10 +217,9 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
           }
         }
       }
-      final CharSequence route =
-          classPath == null && methodPath == null && pathUnreadable[0]
-              ? null
-              : buildRoutePath(classPath, methodPath);
+      final CharSequence route = classPath == null && methodPath == null && pathUnreadable[0]
+          ? null
+          : buildRoutePath(classPath, methodPath);
       httpMethodAndRoute = Pair.<CharSequence, CharSequence>of(httpMethod, route);
       classMap.put(method, httpMethodAndRoute);
     }
@@ -231,7 +239,6 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
    * annotations on a superclass make a subclass's own @Path unreadable too; the route then comes
    * from further up the hierarchy, such as an interface. Each failure is logged at debug.
    */
-
   private String locateHttpMethod(final Method method) {
     final Annotation[] annotations;
     try {
@@ -258,7 +265,9 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
     return null;
   }
 
-  /** Sets {@code unreadable[0]} when the method's annotations can't be read. */
+  /**
+   * Sets {@code unreadable[0]} when the method's annotations can't be read.
+   */
   private Path findMethodPath(final Method method, final boolean[] unreadable) {
     try {
       return method.getAnnotation(Path.class);
@@ -270,7 +279,9 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
     }
   }
 
-  /** Sets {@code unreadable[0]} when a class's annotations in the hierarchy can't be read. */
+  /**
+   * Sets {@code unreadable[0]} when a class's annotations in the hierarchy can't be read.
+   */
   private Path findClassPath(final Class<?> target, final boolean[] unreadable) {
     for (final Class<?> currentClass : new ClassHierarchyIterable(target)) {
       final Path annotation;
@@ -296,8 +307,7 @@ public class JaxRsAnnotationsDecorator extends BaseDecorator {
   }
 
   private Method findMatchingMethod(final Method baseMethod, final Method[] methods) {
-    nextMethod:
-    for (final Method method : methods) {
+    nextMethod: for (final Method method : methods) {
       if (!baseMethod.getReturnType().equals(method.getReturnType())) {
         continue;
       }

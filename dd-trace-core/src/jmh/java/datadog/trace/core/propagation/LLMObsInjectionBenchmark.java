@@ -2,7 +2,6 @@ package datadog.trace.core.propagation;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
 import datadog.trace.api.TracePropagationStyle;
@@ -62,18 +61,15 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(value = 3, jvmArgsAppend = "-DTEST_LOG_LEVEL=warn")
 public class LLMObsInjectionBenchmark {
   static final int POOL_SIZE = 4096;
-
   @Param({"datadog,tracecontext", "datadog", "tracecontext"})
   String styles;
-
-  /** Injections per pool entry before it advances: 1 for a new span per request. */
+  /**
+   * Injections per pool entry before it advances: 1 for a new span per request.
+   */
   @Param({"1", "4"})
   int reuse;
-
   private static final LLMObsPropagationValues[] POOL = new LLMObsPropagationValues[POOL_SIZE];
-
   private static final ThreadLocal<int[]> CURSOR = ThreadLocal.withInitial(() -> new int[1]);
-
   CoreTracer tracer;
   HttpCodec.Injector injector;
   AgentSpan span;
@@ -83,16 +79,16 @@ public class LLMObsInjectionBenchmark {
   public void setUp() {
     Random random = new Random(42);
     for (int i = 0; i < POOL_SIZE; i++) {
-      POOL[i] =
-          new LLMObsPropagationValues(
-              Long.toUnsignedString(random.nextLong()),
-              "llmobs-bench-app",
-              null,
-              null,
-              null,
-              Long.toUnsignedString(random.nextLong()),
-              "1.0",
-              "1");
+      POOL[i] = new LLMObsPropagationValues(
+          Long.toUnsignedString(random.nextLong()),
+          "llmobs-bench-app",
+          null,
+          null,
+          null,
+          Long.toUnsignedString(random.nextLong()),
+          "1.0",
+          "1"
+      );
     }
     LLMObsInternal.setPropagationSource(context -> POOL[CURSOR.get()[0]]);
 
@@ -117,11 +113,13 @@ public class LLMObsInjectionBenchmark {
   @State(Scope.Thread)
   public static class Carrier {
     final Map<String, String> headers = new HashMap<>();
-
-    /** This thread's cursor, which the propagation source reads. */
+    /**
+     * This thread's cursor, which the propagation source reads.
+     */
     int[] cursor;
-
-    /** Injections left on the current entry. */
+    /**
+     * Injections left on the current entry.
+     */
     int remaining;
 
     @Setup(Level.Trial)

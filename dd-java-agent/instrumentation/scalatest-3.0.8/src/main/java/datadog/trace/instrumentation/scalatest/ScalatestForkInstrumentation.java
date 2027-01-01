@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.scalatest;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -14,8 +13,9 @@ import org.scalatest.Reporter;
 
 @AutoService(InstrumenterModule.class)
 public class ScalatestForkInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   public ScalatestForkInstrumentation() {
     super("ci-visibility", "scalatest");
   }
@@ -28,8 +28,8 @@ public class ScalatestForkInstrumentation extends InstrumenterModule.CiVisibilit
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      "org.scalatest.tools.Framework$ScalaTestRunner$Skeleton$1",
-      "org.scalatest.tools.Framework$Skeleton$1",
+        "org.scalatest.tools.Framework$ScalaTestRunner$Skeleton$1",
+        "org.scalatest.tools.Framework$Skeleton$1"
     };
   }
 
@@ -37,7 +37,8 @@ public class ScalatestForkInstrumentation extends InstrumenterModule.CiVisibilit
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("run").and(takesArguments(0)),
-        ScalatestForkInstrumentation.class.getName() + "$SkeletonRunAdvice");
+        ScalatestForkInstrumentation.class.getName() + "$SkeletonRunAdvice"
+    );
   }
 
   /**

@@ -10,7 +10,6 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.scalatest.events.Event;
 
 class ScalatestReporterModuleTest {
-
   @Test
   void advisedMethodsArePresentInDeclaredMethodGraphAndNotIgnored() throws ClassNotFoundException {
     ScalatestReporterModule module = new ScalatestReporterModule();
@@ -44,8 +42,7 @@ class ScalatestReporterModuleTest {
 
       List<ElementMatcher<? super MethodDescription>> adviceMatchers = new ArrayList<>();
       ((Instrumenter.HasMethodAdvice) instrumentation)
-          .methodAdvice(
-              (matcher, adviceName, additionalAdviceNames) -> adviceMatchers.add(matcher));
+        .methodAdvice((matcher, adviceName, additionalAdviceNames) -> adviceMatchers.add(matcher));
       assertFalse(adviceMatchers.isEmpty());
 
       for (String typeName : targetTypeNames) {
@@ -57,10 +54,11 @@ class ScalatestReporterModuleTest {
               1,
               matched.size(),
               typeName
-                  + " must have exactly one non-ignored advisable method matching "
-                  + adviceMatcher
-                  + ", found: "
-                  + matched);
+              + " must have exactly one non-ignored advisable method matching "
+              + adviceMatcher
+              + ", found: "
+              + matched
+          );
         }
       }
     }
@@ -80,12 +78,11 @@ class ScalatestReporterModuleTest {
     });
     assertEquals(1, dispatchMatchers.size());
 
-    ElementMatcher<MethodDescription> nonSyntheticApply =
-        named("apply")
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("org.scalatest.events.Event")))
-            .and(not(isSynthetic()))
-            .and(not(isBridge()));
+    ElementMatcher<MethodDescription> nonSyntheticApply = named("apply")
+      .and(takesArguments(1))
+      .and(takesArgument(0, named("org.scalatest.events.Event")))
+      .and(not(isSynthetic()))
+      .and(not(isBridge()));
 
     for (String typeName : instrumentation.knownMatchingTypes()) {
       TypeDescription typeDescription = TypeDescription.ForLoadedType.of(Class.forName(typeName));
@@ -100,18 +97,20 @@ class ScalatestReporterModuleTest {
           expectedMethod,
           matched.get(0).getName(),
           typeName
-              + " should advise "
-              + expectedMethod
-              + " (hasNonSyntheticApply="
-              + hasNonSyntheticApply
-              + ")");
+          + " should advise "
+          + expectedMethod
+          + " (hasNonSyntheticApply="
+          + hasNonSyntheticApply
+          + ")"
+      );
       assertFalse(
           matched.get(0).isSynchronized(),
           typeName
-              + "."
-              + expectedMethod
-              + "(Event) must not be ACC_SYNCHRONIZED so enter advice runs outside the reporter"
-              + " monitor");
+          + "."
+          + expectedMethod
+          + "(Event) must not be ACC_SYNCHRONIZED so enter advice runs outside the reporter"
+          + " monitor"
+      );
     }
   }
 
@@ -131,36 +130,34 @@ class ScalatestReporterModuleTest {
     ElementMatcher<? super MethodDescription> dispatchMatcher = dispatchMatchers.get(0);
 
     String reporterName = "org.scalatest.tools.TestSortingReporter";
-    TypeDescription scala2Like =
-        new ByteBuddy()
-            .subclass(Object.class)
-            .name(reporterName)
-            .defineMethod("apply", void.class, Visibility.PUBLIC)
-            .withParameters(Event.class)
-            .intercept(StubMethod.INSTANCE)
-            .defineMethod(
-                "doApply", void.class, Visibility.PUBLIC, SynchronizationState.SYNCHRONIZED)
-            .withParameters(Event.class)
-            .intercept(StubMethod.INSTANCE)
-            .make()
-            .getTypeDescription();
-    TypeDescription scala3Like =
-        new ByteBuddy()
-            .subclass(Object.class)
-            .name(reporterName)
-            .defineMethod(
-                "apply",
-                void.class,
-                Visibility.PUBLIC,
-                SyntheticState.SYNTHETIC,
-                MethodManifestation.BRIDGE)
-            .withParameters(Event.class)
-            .intercept(StubMethod.INSTANCE)
-            .defineMethod("doApply", void.class, Visibility.PUBLIC)
-            .withParameters(Event.class)
-            .intercept(StubMethod.INSTANCE)
-            .make()
-            .getTypeDescription();
+    TypeDescription scala2Like = new ByteBuddy()
+      .subclass(Object.class)
+      .name(reporterName)
+      .defineMethod("apply", void.class, Visibility.PUBLIC)
+      .withParameters(Event.class)
+      .intercept(StubMethod.INSTANCE)
+      .defineMethod("doApply", void.class, Visibility.PUBLIC, SynchronizationState.SYNCHRONIZED)
+      .withParameters(Event.class)
+      .intercept(StubMethod.INSTANCE)
+      .make()
+      .getTypeDescription();
+    TypeDescription scala3Like = new ByteBuddy()
+      .subclass(Object.class)
+      .name(reporterName)
+      .defineMethod(
+          "apply",
+          void.class,
+          Visibility.PUBLIC,
+          SyntheticState.SYNTHETIC,
+          MethodManifestation.BRIDGE
+      )
+      .withParameters(Event.class)
+      .intercept(StubMethod.INSTANCE)
+      .defineMethod("doApply", void.class, Visibility.PUBLIC)
+      .withParameters(Event.class)
+      .intercept(StubMethod.INSTANCE)
+      .make()
+      .getTypeDescription();
 
     List<MethodDescription> scala2Matches =
         findAdvisableMatches(scala2Like, ignoreMatcher, dispatchMatcher);
@@ -181,16 +178,16 @@ class ScalatestReporterModuleTest {
   private static List<MethodDescription> findAdvisableMatches(
       TypeDescription typeDescription,
       ElementMatcher<? super MethodDescription> ignoreMatcher,
-      ElementMatcher<? super MethodDescription> adviceMatcher) {
+      ElementMatcher<? super MethodDescription> adviceMatcher
+  ) {
     MethodGraph.Linked graph =
         MethodGraph.Compiler.ForDeclaredMethods.INSTANCE.compile((TypeDefinition) typeDescription);
     List<MethodDescription> matched = new ArrayList<>();
     for (MethodDescription.InDefinedShape method : typeDescription.getDeclaredMethods()) {
-      boolean reachable =
-          method.isPrivate()
-              || method.isStatic()
-              || method.isConstructor()
-              || graph.locate(method.asSignatureToken()).getSort().isResolved();
+      boolean reachable = method.isPrivate()
+          || method.isStatic()
+          || method.isConstructor()
+          || graph.locate(method.asSignatureToken()).getSort().isResolved();
       if (!ignoreMatcher.matches(method) && reachable && adviceMatcher.matches(method)) {
         matched.add(method);
       }

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Vulnerability;
 import com.datadog.iast.model.VulnerabilityType;
@@ -18,7 +17,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class InsecureCookieModuleTest extends IastModuleImplJavaTestBase {
-
   private HttpResponseHeaderModuleImpl module;
 
   @BeforeEach
@@ -32,10 +30,8 @@ class InsecureCookieModuleTest extends IastModuleImplJavaTestBase {
   void reportInsecureCookieWithInsecureCookieModuleOnCookie() {
     // given
     Cookie cookie = Cookie.named("user-id").value("123").build();
-
     // when
     module.onCookie(cookie);
-
     // then
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
@@ -46,27 +42,35 @@ class InsecureCookieModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                                                        | secure | value | maxAge | expiresYear",
-    "secure cookies are not vulnerable                               | true   | test  |        |            ",
-    "cookies without a value are not vulnerable                      | false  |       |        |            ",
-    "cookies with an empty value are not vulnerable                  | false  | ''    |        |            ",
-    "cookies with a maxAge of 0 are not vulnerable                   | false  | test  | 0      |            ",
-    "cookies with an expires year older than 2000 are not vulnerable | false  | test  |        | 1970       "
+      "scenario                                                        | secure | value "
+      + "| maxAge | expiresYear",
+      "secure cookies are not vulnerable                               | true   | test  "
+      + "|        |            ",
+      "cookies without a value are not vulnerable                      | false  |       "
+      + "|        |            ",
+      "cookies with an empty value are not vulnerable                  | false  | ''    "
+      + "|        |            ",
+      "cookies with a maxAge of 0 are not vulnerable                   | false  | test  "
+      + "| 0      |            ",
+      "cookies with an expires year older than 2000 are not vulnerable | false  | test  "
+      + "|        | 1970       "
   })
   void casesWhereNothingIsReportedDuringInsecureCookieModuleTestOnCookie(
-      boolean secure, String value, Integer maxAge, Integer expiresYear) {
+      boolean secure,
+      String value,
+      Integer maxAge,
+      Integer expiresYear
+  ) {
     // given
-    Cookie cookie =
-        Cookie.named("user-id")
-            .secure(secure)
-            .value(value)
-            .maxAge(maxAge)
-            .expiresYear(expiresYear)
-            .build();
-
+    Cookie cookie = Cookie
+      .named("user-id")
+      .secure(secure)
+      .value(value)
+      .maxAge(maxAge)
+      .expiresYear(expiresYear)
+      .build();
     // when
     module.onCookie(cookie);
-
     // then
     verify(reporter, never()).report(any(), any(Vulnerability.class));
   }

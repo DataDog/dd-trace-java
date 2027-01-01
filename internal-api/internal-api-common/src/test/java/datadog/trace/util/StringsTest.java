@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
@@ -21,7 +20,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class StringsTest {
-
   @TableTest({
     "scenario            | encoded                 | expected     ",
     "empty               | ''                      | ''           ",
@@ -115,25 +113,41 @@ class StringsTest {
   }
 
   @TableTest({
-    "scenario                   | string       | delimiter | replacement | expected          | expectedFirst",
-    "delimiter is a substring   | 'teststring' | 'tstr'    | 'a'         | 'tesaing'         | 'tesaing'    ",
-    "single char, multiple hits | 'teststring' | 't'       | 'a'         | 'aesasaring'      | 'aeststring' ",
-    "single char, remove all    | 'teststring' | 't'       | ''          | 'essring'         | 'eststring'  ",
-    "delimiter not found        | 'teststring' | 'z'       | 's'         | 'teststring'      | 'teststring' ",
-    "replacement longer         | 'tetetetete' | 't'       | 'te'        | 'teeteeteeteetee' | 'teetetetete'",
-    "replacement shorter        | 'tetetetete' | 'te'      | 't'         | 'ttttt'           | 'ttetetete'  ",
-    "overlapping delimiter      | 'tetetetete' | 'tet'     | 'e'         | 'eeeete'          | 'eetetete'   "
+      "scenario                   | string       | delimiter | replacement | expected    "
+      + "      | expectedFirst",
+      "delimiter is a substring   | 'teststring' | 'tstr'    | 'a'         | 'tesaing'   "
+      + "      | 'tesaing'    ",
+      "single char, multiple hits | 'teststring' | 't'       | 'a'         | "
+      + "'aesasaring'      | 'aeststring' ",
+      "single char, remove all    | 'teststring' | 't'       | ''          | 'essring'   "
+      + "      | 'eststring'  ",
+      "delimiter not found        | 'teststring' | 'z'       | 's'         | "
+      + "'teststring'      | 'teststring' ",
+      "replacement longer         | 'tetetetete' | 't'       | 'te'        | "
+      + "'teeteeteeteetee' | 'teetetetete'",
+      "replacement shorter        | 'tetetetete' | 'te'      | 't'         | 'ttttt'     "
+      + "      | 'ttetetete'  ",
+      "overlapping delimiter      | 'tetetetete' | 'tet'     | 'e'         | 'eeeete'    "
+      + "      | 'eetetete'   "
   })
   void replaceStrings(
-      String string, String delimiter, String replacement, String expected, String expectedFirst) {
+      String string,
+      String delimiter,
+      String replacement,
+      String expected,
+      String expectedFirst
+  ) {
     assertEquals(expected, Strings.replace(string, delimiter, replacement));
     assertEquals(expectedFirst, Strings.replaceFirst(string, delimiter, replacement));
   }
 
   @TableTest({
-    "scenario     | input                                            | expected                                                          ",
-    "english text | 'the quick brown fox jumps over the lazy dog'    | '05c6e08f1d9fdafa03147fcb8f82f124c76d2f70e3d989dc8aadb5e7d7450bec'",
-    "swedish text | 'det kommer bli bättre, du kommer andas lättare' | '9e6215a16fc8968bf3ba29d81f028f7d4bbf22ccc59ae87a0e36a8085f1c2968'"
+      "scenario     | input                                            | expected        "
+      + "                                                  ",
+      "english text | 'the quick brown fox jumps over the lazy dog'    | "
+      + "'05c6e08f1d9fdafa03147fcb8f82f124c76d2f70e3d989dc8aadb5e7d7450bec'",
+      "swedish text | 'det kommer bli bättre, du kommer andas lättare' | "
+      + "'9e6215a16fc8968bf3ba29d81f028f7d4bbf22ccc59ae87a0e36a8085f1c2968'"
   })
   void sha256(String input, String expected) throws NoSuchAlgorithmException {
     assertEquals(expected, Strings.sha256(input));
@@ -178,26 +192,41 @@ class StringsTest {
   }
 
   @TableTest({
-    "scenario                | input                                 | expected                             ",
-    "lone high               | '\\uD800'                             | '\\uFFFD'                            ",
-    "lone max high           | '\\uDBFF'                             | '\\uFFFD'                            ",
-    "lone low                | '\\uDC00'                             | '\\uFFFD'                            ",
-    "lone max low            | '\\uDFFF'                             | '\\uFFFD'                            ",
-    "reversed pair           | '\\uDC00\\uD800'                      | '\\uFFFD\\uFFFD'                     ",
-    "two highs               | '\\uD800\\uDBFF'                      | '\\uFFFD\\uFFFD'                     ",
-    "two lows                | '\\uDC00\\uDFFF'                      | '\\uFFFD\\uFFFD'                     ",
-    "lone high before pair   | '\\uD800\\uD83D\\uDE00'               | '\\uFFFD\\uD83D\\uDE00'              ",
-    "lone low after pair     | '\\uD83D\\uDE00\\uDC00'               | '\\uD83D\\uDE00\\uFFFD'              ",
-    "lone high after pair    | '\\uD83D\\uDE00\\uD800'               | '\\uD83D\\uDE00\\uFFFD'              ",
-    "mixed with text         | 'a\\uD800b\\uDC00c'                   | 'a\\uFFFDb\\uFFFDc'                  ",
-    "lone high between pairs | '\\uD83D\\uDE00\\uD800\\uD83C\\uDF89' | '\\uD83D\\uDE00\\uFFFD\\uD83C\\uDF89'"
+      "scenario                | input                                 | expected        "
+      + "                     ",
+      "lone high               | '\\uD800'                             | '\\uFFFD'       "
+      + "                     ",
+      "lone max high           | '\\uDBFF'                             | '\\uFFFD'       "
+      + "                     ",
+      "lone low                | '\\uDC00'                             | '\\uFFFD'       "
+      + "                     ",
+      "lone max low            | '\\uDFFF'                             | '\\uFFFD'       "
+      + "                     ",
+      "reversed pair           | '\\uDC00\\uD800'                      | "
+      + "'\\uFFFD\\uFFFD'                     ",
+      "two highs               | '\\uD800\\uDBFF'                      | "
+      + "'\\uFFFD\\uFFFD'                     ",
+      "two lows                | '\\uDC00\\uDFFF'                      | "
+      + "'\\uFFFD\\uFFFD'                     ",
+      "lone high before pair   | '\\uD800\\uD83D\\uDE00'               | "
+      + "'\\uFFFD\\uD83D\\uDE00'              ",
+      "lone low after pair     | '\\uD83D\\uDE00\\uDC00'               | "
+      + "'\\uD83D\\uDE00\\uFFFD'              ",
+      "lone high after pair    | '\\uD83D\\uDE00\\uD800'               | "
+      + "'\\uD83D\\uDE00\\uFFFD'              ",
+      "mixed with text         | 'a\\uD800b\\uDC00c'                   | "
+      + "'a\\uFFFDb\\uFFFDc'                  ",
+      "lone high between pairs | '\\uD83D\\uDE00\\uD800\\uD83C\\uDF89' | "
+      + "'\\uD83D\\uDE00\\uFFFD\\uD83C\\uDF89'"
   })
   void replaceUnpairedSurrogates(String input, String expected) {
     assertTrue(Strings.hasUnpairedSurrogates(unescape(input)));
     assertEquals(unescape(expected), Strings.replaceUnpairedSurrogates(unescape(input)));
   }
 
-  /** Expands {@code \\uXXXX} escapes, since table cells cannot hold lone surrogates as text. */
+  /**
+   * Expands {@code \u005C\u005CuXXXX} escapes, since table cells cannot hold lone surrogates as text.
+   */
   private static String unescape(String escaped) {
     StringBuilder sb = new StringBuilder();
     for (int i = 0; i < escaped.length(); i++) {
@@ -233,7 +262,8 @@ class StringsTest {
         arguments("letter surrounded by spaces", " a ", true),
         arguments("mixed whitespace and digits", "\n\t123 ", true),
         arguments("CJK characters surrounded by spaces", " 測 試    ", true),
-        arguments("surrogate pairs surrounded by spaces", "   𐢀𐢀𐢀𐢀", true));
+        arguments("surrogate pairs surrounded by spaces", "   𐢀𐢀𐢀𐢀", true)
+    );
   }
 
   @TableTest({

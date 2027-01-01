@@ -52,11 +52,14 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.TYPE)
 public @interface Confined {
-
-  /** The extent instances of the annotated type are confined to. */
+  /**
+   * The extent instances of the annotated type are confined to.
+   */
   Extent value();
 
-  /** Where a confined instance remains valid, from narrowest to widest. */
+  /**
+   * Where a confined instance remains valid, from narrowest to widest.
+   */
   enum Extent {
     /**
      * Valid only for the duration of the call it was passed into: a borrowed argument. The
@@ -64,7 +67,6 @@ public @interface Confined {
      * that created the instance may return it.
      */
     CALL,
-
     /**
      * Valid only in the frame that obtained it, for local use, and in the calls that frame makes.
      * The method must complete its use before it returns, or return the instance and hand that

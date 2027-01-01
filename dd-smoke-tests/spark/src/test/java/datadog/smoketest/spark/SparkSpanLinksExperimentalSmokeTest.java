@@ -4,7 +4,8 @@ import datadog.smoketest.SmokeCliApp;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 class SparkSpanLinksExperimentalSmokeTest extends AbstractSparkSpanLinksSmokeTest {
-  @RegisterExtension static final SmokeCliApp APP = newApp("spark-span-links-ft", false, true);
+  @RegisterExtension
+  static final SmokeCliApp APP = newApp("spark-span-links-ft", false, true);
 
   @Override
   SmokeCliApp app() {

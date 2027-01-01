@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import java.util.Optional;
@@ -25,9 +24,10 @@ import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.regions.Region;
 
-/** Which account, if any, a DynamoDB or other TableName request is tagged with. */
+/**
+ * Which account, if any, a DynamoDB or other TableName request is tagged with.
+ */
 public class DynamoDbTableAccountTest {
-
   @TableTest({
     "Scenario   | Service         | Enrich",
     "DynamoDB   | DynamoDb        | true  ",
@@ -48,16 +48,26 @@ public class DynamoDbTableAccountTest {
   }
 
   @TableTest({
-    "Scenario      | Table Name                                            | Table Arn | Account     ",
-    "Table         | arn:aws:dynamodb:us-east-1:210987654321:table/orders  | true      | 210987654321",
-    "Non-table     | arn:aws:dynamodb:us-east-1:210987654321:backup/orders | false     |             ",
-    "Empty name    | arn:aws:dynamodb:us-east-1:210987654321:table/        | false     |             ",
-    "Short account | arn:aws:dynamodb:us-east-1:2109:table/orders          | false     |             ",
-    "SNS ARN       | arn:aws:sns:us-east-1:210987654321:table/orders       | false     |             ",
-    "S3 ARN        | arn:aws:s3:::my-bucket                                | false     |             "
+      "Scenario      | Table Name                                            | Table Arn "
+      + "| Account     ",
+      "Table         | arn:aws:dynamodb:us-east-1:210987654321:table/orders  | true      "
+      + "| 210987654321",
+      "Non-table     | arn:aws:dynamodb:us-east-1:210987654321:backup/orders | false     "
+      + "|             ",
+      "Empty name    | arn:aws:dynamodb:us-east-1:210987654321:table/        | false     "
+      + "|             ",
+      "Short account | arn:aws:dynamodb:us-east-1:2109:table/orders          | false     "
+      + "|             ",
+      "SNS ARN       | arn:aws:sns:us-east-1:210987654321:table/orders       | false     "
+      + "|             ",
+      "S3 ARN        | arn:aws:s3:::my-bucket                                | false     "
+      + "|             "
   })
   void arnValuesNeverFallBackToTheCredentialsAccount(
-      String tableName, boolean tableArn, String account) {
+      String tableName,
+      boolean tableArn,
+      String account
+  ) {
     // The credentials carry 123456789012, which must not appear for any ARN form
     AgentSpan span = tagBareRequest("DynamoDb", tableName);
 
@@ -88,12 +98,18 @@ public class DynamoDbTableAccountTest {
     attributes.putAttribute(AwsSignerExecutionAttribute.AWS_CREDENTIALS, new AccountCredentials());
 
     AwsSdkClientDecorator.DECORATE.onSdkRequest(
-        context, request, mock(SdkHttpRequest.class), attributes);
+        context,
+        request,
+        mock(SdkHttpRequest.class),
+        attributes
+    );
     AwsSdkClientDecorator.DECORATE.onSignedRequest(span, attributes);
     return span;
   }
 
-  /** Exposes the newer credentials API while compiling against the SDK 2.2.0 baseline. */
+  /**
+   * Exposes the newer credentials API while compiling against the SDK 2.2.0 baseline.
+   */
   public static class AccountCredentials implements AwsCredentials {
     public Optional<String> accountId() {
       return Optional.of("123456789012");

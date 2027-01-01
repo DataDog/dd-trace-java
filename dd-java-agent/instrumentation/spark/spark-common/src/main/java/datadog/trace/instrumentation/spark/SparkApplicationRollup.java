@@ -12,7 +12,6 @@ import java.util.Locale;
  */
 final class SparkApplicationRollup {
   private final SparkAggregatedTaskMetrics metrics = new SparkAggregatedTaskMetrics();
-
   private boolean jobFailed = false;
   private String jobFailedMessage;
   private String jobFailedStackTrace;
@@ -21,12 +20,16 @@ final class SparkApplicationRollup {
   private String sqlFailedStackTrace;
   private int maxExecutorCount;
 
-  /** Starts {@code maxExecutorCount} at {@code initialExecutorCount}. */
+  /**
+   * Starts {@code maxExecutorCount} at {@code initialExecutorCount}.
+   */
   SparkApplicationRollup(int initialExecutorCount) {
     this.maxExecutorCount = initialExecutorCount;
   }
 
-  /** Adds a completed stage's metrics to the application totals. */
+  /**
+   * Adds a completed stage's metrics to the application totals.
+   */
   void stageCompleted(SparkAggregatedTaskMetrics stageMetrics) {
     metrics.accumulateStageMetrics(stageMetrics);
   }
@@ -48,7 +51,9 @@ final class SparkApplicationRollup {
     }
   }
 
-  /** Records an SQL failure that may have no job, stage, or task events. */
+  /**
+   * Records an SQL failure that may have no job, stage, or task events.
+   */
   void sqlFailed(String message, String stackTrace) {
     sqlFailed = true;
     sqlFailedMessage = message;
@@ -69,7 +74,9 @@ final class SparkApplicationRollup {
     return message != null && !message.toLowerCase(Locale.ROOT).contains("cancelled");
   }
 
-  /** Raises the maximum executor count to {@code currentExecutorCount} if it is higher. */
+  /**
+   * Raises the maximum executor count to {@code currentExecutorCount} if it is higher.
+   */
   void observeExecutorCount(int currentExecutorCount) {
     maxExecutorCount = Math.max(maxExecutorCount, currentExecutorCount);
   }
@@ -97,7 +104,9 @@ final class SparkApplicationRollup {
     return false;
   }
 
-  /** Sets the aggregated task metrics and {@code spark.max_executor_count} on the span. */
+  /**
+   * Sets the aggregated task metrics and {@code spark.max_executor_count} on the span.
+   */
   void applyMetrics(AgentSpan span) {
     metrics.setSpanMetrics(span);
     span.setMetric("spark.max_executor_count", maxExecutorCount);

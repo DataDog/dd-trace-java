@@ -14,7 +14,6 @@ import datadog.trace.api.llmobs.LLMObsPropagationValues;
 final class LLMObsTagValues {
   static final LLMObsTagValues EMPTY =
       new LLMObsTagValues(null, null, null, null, null, null, null, null);
-
   final TagValue traceId;
   final TagValue mlApp;
   final TagValue sessionId;
@@ -24,7 +23,9 @@ final class LLMObsTagValues {
   final TagValue sampleRate;
   final TagValue samplingDecision;
 
-  /** Returns {@link #EMPTY} when every value is {@code null}, otherwise a new bundle. */
+  /**
+   * Returns {@link #EMPTY} when every value is {@code null}, otherwise a new bundle.
+   */
   static LLMObsTagValues of(
       TagValue traceId,
       TagValue mlApp,
@@ -33,7 +34,8 @@ final class LLMObsTagValues {
       TagValue parentAgentName,
       TagValue parentId,
       TagValue sampleRate,
-      TagValue samplingDecision) {
+      TagValue samplingDecision
+  ) {
     if (traceId == null
         && mlApp == null
         && sessionId == null
@@ -52,10 +54,13 @@ final class LLMObsTagValues {
         parentAgentName,
         parentId,
         sampleRate,
-        samplingDecision);
+        samplingDecision
+    );
   }
 
-  /** The wire-level values an injection supplied, encoded as tags. */
+  /**
+   * The wire-level values an injection supplied, encoded as tags.
+   */
   static LLMObsTagValues from(LLMObsPropagationValues values) {
     return of(
         toUniqueTagValue(values.traceId),
@@ -65,7 +70,8 @@ final class LLMObsTagValues {
         toTagValue(values.parentAgentName),
         toUniqueTagValue(values.parentId),
         toTagValue(values.sampleRate),
-        toTagValue(values.samplingDecision));
+        toTagValue(values.samplingDecision)
+    );
   }
 
   /**
@@ -87,7 +93,9 @@ final class LLMObsTagValues {
     return toTagValue(value, true);
   }
 
-  /** The one place both conversions validate a value, so they accept the same characters. */
+  /**
+   * The one place both conversions validate a value, so they accept the same characters.
+   */
   private static TagValue toTagValue(CharSequence value, boolean unique) {
     if (value == null || value.length() == 0 || !isRepresentable(value)) {
       return null;
@@ -148,7 +156,8 @@ final class LLMObsTagValues {
         parentAgentName,
         parentId,
         sampleRate,
-        samplingDecision);
+        samplingDecision
+    );
   }
 
   private LLMObsTagValues(
@@ -159,7 +168,8 @@ final class LLMObsTagValues {
       TagValue parentAgentName,
       TagValue parentId,
       TagValue sampleRate,
-      TagValue samplingDecision) {
+      TagValue samplingDecision
+  ) {
     this.traceId = traceId;
     this.mlApp = mlApp;
     this.sessionId = sessionId;

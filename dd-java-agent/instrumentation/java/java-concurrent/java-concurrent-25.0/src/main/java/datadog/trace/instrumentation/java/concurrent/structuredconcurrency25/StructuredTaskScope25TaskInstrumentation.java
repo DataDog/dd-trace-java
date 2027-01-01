@@ -9,7 +9,6 @@ import static datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeS
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.State;
@@ -30,8 +29,10 @@ import net.bytebuddy.asm.Advice.This;
  */
 @SuppressWarnings("unused")
 public class StructuredTaskScope25TaskInstrumentation
-    implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForBootstrap,
+    Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String instrumentedType() {
     return "java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl";
@@ -41,7 +42,9 @@ public class StructuredTaskScope25TaskInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(isConstructor(), getClass().getName() + "$ConstructorAdvice");
     transformer.applyAdvice(
-        isMethod().and(named("run")).and(takesArguments(0)), getClass().getName() + "$RunAdvice");
+        isMethod().and(named("run")).and(takesArguments(0)),
+        getClass().getName() + "$RunAdvice"
+    );
   }
 
   public static final class ConstructorAdvice {
@@ -84,7 +87,9 @@ public class StructuredTaskScope25TaskInstrumentation
      */
     @OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
     public static void unregisterState(
-        @This Runnable subTaskImpl, @FieldValue("scope") Object scope) {
+        @This Runnable subTaskImpl,
+        @FieldValue("scope") Object scope
+    ) {
       ContextStore<Runnable, State> stateStore = get(Runnable.class, State.class);
       State state = stateStore.get(subTaskImpl);
       if (state != null) {

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.azure.cosmos.CosmosException;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
@@ -30,7 +29,6 @@ import org.tabletest.junit.TableTest;
  * method signature.
  */
 class AzureCosmosDecoratorTest extends AbstractInstrumentationTest {
-
   @TableTest({
     "Scenario                          | status | subStatus | error",
     "throttled, retried by the SDK     | 429    | 3200      | false",
@@ -74,7 +72,9 @@ class AzureCosmosDecoratorTest extends AbstractInstrumentationTest {
     assertNull(span.getTag(SUB_STATUS_CODE));
   }
 
-  /** {@code CosmosException} constructors are protected. */
+  /**
+   * {@code CosmosException} constructors are protected.
+   */
   private static final class TestCosmosException extends CosmosException {
     TestCosmosException(int status, int subStatus) {
       super(status, "test", singletonMap("x-ms-substatus", Integer.toString(subStatus)), null);

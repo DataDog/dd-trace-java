@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.appsec.AppSecSystem;
 import com.datadog.appsec.gateway.AppSecRequestContext;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -69,9 +68,11 @@ class VertxGrpcAppSecDeadlineForkedTest extends AbstractInstrumentationTest {
   @AfterEach
   void verifyCallbackErrors() {
     try {
-      assertFalse(
-          TestLogCollector.drainCapturedLogs().stream()
-              .anyMatch(log -> "Callback for {} threw.".equals(log.template)));
+      assertFalse(TestLogCollector
+        .drainCapturedLogs()
+        .stream()
+        .anyMatch(log -> "Callback for {} threw.".equals(log.template))
+      );
     } finally {
       TestLogCollector.disable();
     }
@@ -84,100 +85,96 @@ class VertxGrpcAppSecDeadlineForkedTest extends AbstractInstrumentationTest {
     CompletableFuture<AgentSpan> handlerFinished = new CompletableFuture<>();
     CallbackProvider callbacks = tracer.getCallbackProvider(APPSEC);
     ExecutorService worker = Executors.newSingleThreadExecutor();
-    GreeterGrpc.GreeterImplBase service =
-        new GreeterGrpc.GreeterImplBase() {
-          @Override
-          public void sayHello(
-              Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
-            AgentSpan span = activeSpan();
-            // Keep the event loop free to expire the deadline while handler work is paused.
-            worker.execute(() -> {
-              try (ContextScope scope = activateSpan(span)) {
-                assertNotNull(span);
-                RequestContext requestContext = span.getRequestContext();
-                AppSecRequestContext appsec = requestContext.getData(APPSEC);
-                assertNotNull(appsec);
-                assertFalse(appsec.isWafContextClosed());
-                assertFalse(
-                    callbacks
-                        .getCallback(EVENTS.fileLoaded())
-                        .apply(requestContext, "/tmp/safe")
-                        .getAction()
-                        .isBlocking());
-                int evaluations = appsec.getRaspMetricsCounter().get();
-                assertTrue(evaluations > 0, "The real WAF must run before expiry");
-                handlerStarted.complete(span);
+    GreeterGrpc.GreeterImplBase service = new GreeterGrpc.GreeterImplBase() {
+      @Override
+      public void sayHello(Helloworld.Request request, StreamObserver<Helloworld.Response> observer) {
+        AgentSpan span = activeSpan();
+        // Keep the event loop free to expire the deadline while handler work is paused.
+        worker.execute(() -> {
+          try (ContextScope scope = activateSpan(span)) {
+            assertNotNull(span);
+            RequestContext requestContext = span.getRequestContext();
+            AppSecRequestContext appsec = requestContext.getData(APPSEC);
+            assertNotNull(appsec);
+            assertFalse(appsec.isWafContextClosed());
+            assertFalse(callbacks
+              .getCallback(EVENTS.fileLoaded())
+              .apply(requestContext, "/tmp/safe")
+              .getAction()
+              .isBlocking()
+            );
+            int evaluations = appsec.getRaspMetricsCounter().get();
+            assertTrue(evaluations > 0, "The real WAF must run before expiry");
+            handlerStarted.complete(span);
 
-                assertTrue(resumeHandler.await(20, SECONDS));
-                assertSame(span, activeSpan());
-                assertSame(appsec, activeSpan().getRequestContext().getData(APPSEC));
-                assertTrue(appsec.isWafContextClosed(), "The deadline must end AppSec first");
-                Flow<Void> message =
-                    callbacks
-                        .getCallback(EVENTS.grpcServerRequestMessage())
-                        .apply(requestContext, request);
-                Flow<Void> file =
-                    callbacks.getCallback(EVENTS.fileLoaded()).apply(requestContext, "/etc/passwd");
-                assertFalse(message.getAction().isBlocking());
-                assertFalse(file.getAction().isBlocking());
-                assertTrue(appsec.isWafContextClosed());
-                assertEquals(evaluations, appsec.getRaspMetricsCounter().get());
-                assertFalse(appsec.hasWafErrors());
-                try {
-                  observer.onError(Status.CANCELLED.asRuntimeException());
-                } catch (IllegalStateException ignored) {
-                  // The transport may reject a response after the deadline.
-                }
-                handlerFinished.complete(span);
-              } catch (Throwable error) {
-                handlerFinished.completeExceptionally(error);
-                handlerStarted.completeExceptionally(error);
-              }
-            });
+            assertTrue(resumeHandler.await(20, SECONDS));
+            assertSame(span, activeSpan());
+            assertSame(appsec, activeSpan().getRequestContext().getData(APPSEC));
+            assertTrue(appsec.isWafContextClosed(), "The deadline must end AppSec first");
+            Flow<Void> message =
+                callbacks
+              .getCallback(EVENTS.grpcServerRequestMessage())
+              .apply(requestContext, request);
+            Flow<Void> file =
+                callbacks.getCallback(EVENTS.fileLoaded()).apply(requestContext, "/etc/passwd");
+            assertFalse(message.getAction().isBlocking());
+            assertFalse(file.getAction().isBlocking());
+            assertTrue(appsec.isWafContextClosed());
+            assertEquals(evaluations, appsec.getRaspMetricsCounter().get());
+            assertFalse(appsec.hasWafErrors());
+            try {
+              observer.onError(Status.CANCELLED.asRuntimeException());
+            } catch (IllegalStateException ignored) {
+              // The transport may reject a response after the deadline.
+            }
+            handlerFinished.complete(span);
+          } catch (Throwable error) {
+            handlerFinished.completeExceptionally(error);
+            handlerStarted.completeExceptionally(error);
           }
-        };
+        });
+      }
+    };
 
     Vertx vertx = Vertx.vertx();
     HttpClient client = null;
     try {
       GrpcIoServer grpc = GrpcIoServer.server(vertx);
       GrpcIoServiceBridge.bridge(service).bind(grpc);
-      HttpServer server =
-          vertx
-              .createHttpServer(new HttpServerOptions().setHost("127.0.0.1").setPort(0))
-              .requestHandler(grpc)
-              .listen()
-              .await(10, SECONDS);
-      client =
-          vertx.createHttpClient(
-              new HttpClientOptions()
-                  .setHttp2ClearTextUpgrade(false)
-                  .setProtocolVersion(HttpVersion.HTTP_2));
+      HttpServer server = vertx
+        .createHttpServer(new HttpServerOptions().setHost("127.0.0.1").setPort(0))
+        .requestHandler(grpc)
+        .listen()
+        .await(10, SECONDS);
+      client = vertx.createHttpClient(new HttpClientOptions()
+        .setHttp2ClearTextUpgrade(false)
+        .setProtocolVersion(HttpVersion.HTTP_2)
+      );
       byte[] message = Helloworld.Request.newBuilder().setName("hold").build().toByteArray();
       // A raw HTTP/2 client leaves the deadline entirely to the server.
-      io.vertx.core.Future<String> response =
-          client
-              .request(
-                  HttpMethod.POST,
-                  server.actualPort(),
-                  "127.0.0.1",
-                  "/" + GreeterGrpc.getSayHelloMethod().getFullMethodName())
-              .compose(request ->
-                  request
-                      .putHeader("content-type", "application/grpc")
-                      .putHeader("grpc-timeout", "3S")
-                      .send(
-                          Buffer.buffer()
-                              .appendByte((byte) 0)
-                              .appendInt(message.length)
-                              .appendBytes(message)))
-              .compose(reply -> {
-                assertEquals(200, reply.statusCode());
-                String status = reply.getHeader("grpc-status");
-                return status != null
-                    ? io.vertx.core.Future.succeededFuture(status)
-                    : reply.body().map(body -> reply.trailers().get("grpc-status"));
-              });
+      io.vertx.core.Future<String> response = client
+        .request(
+            HttpMethod.POST,
+            server.actualPort(),
+            "127.0.0.1",
+            "/" + GreeterGrpc.getSayHelloMethod().getFullMethodName()
+        )
+        .compose(request -> request
+          .putHeader("content-type", "application/grpc")
+          .putHeader("grpc-timeout", "3S")
+          .send(Buffer
+            .buffer()
+            .appendByte((byte) 0)
+            .appendInt(message.length)
+            .appendBytes(message)
+          ))
+        .compose(reply -> {
+          assertEquals(200, reply.statusCode());
+          String status = reply.getHeader("grpc-status");
+          return status != null
+              ? io.vertx.core.Future.succeededFuture(status)
+              : reply.body().map(body -> reply.trailers().get("grpc-status"));
+        });
 
       AgentSpan inFlight = handlerStarted.get(5, SECONDS);
       assertEquals("4", response.await(5, SECONDS));
@@ -187,11 +184,12 @@ class VertxGrpcAppSecDeadlineForkedTest extends AbstractInstrumentationTest {
       resumeHandler.countDown();
       assertSame(inFlight, handlerFinished.get(5, SECONDS));
       writer.waitForTraces(1);
-      DDSpan span =
-          writer.firstTrace().stream()
-              .filter(candidate -> "grpc.server".contentEquals(candidate.getOperationName()))
-              .findFirst()
-              .orElseThrow(AssertionError::new);
+      DDSpan span = writer
+        .firstTrace()
+        .stream()
+        .filter(candidate -> "grpc.server".contentEquals(candidate.getOperationName()))
+        .findFirst()
+        .orElseThrow(AssertionError::new);
       assertEquals("DEADLINE_EXCEEDED", span.getTag("grpc.status.code").toString());
       assertTrue(span.isError());
       assertEquals(1, ((Number) span.getTag("_dd.appsec.enabled")).intValue());

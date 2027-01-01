@@ -3,14 +3,20 @@ package datadog.smoketest;
 import java.io.IOException;
 import org.tabletest.junit.TableTest;
 
-/** Gradle Daemon smoke tests exercising the Gradle 8.x compatibility matrix. */
+/**
+ * Gradle Daemon smoke tests exercising the Gradle 8.x compatibility matrix.
+ */
 class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
-
   @TableTest({
-    "scenario             | gradleVersion | projectName                      | configurationCache | successExpected | flakyRetries | expectedTraces | expectedCoverages",
-    "succeed-new-8.3      | 8.3           | test-succeed-new-instrumentation | {false, true}      | true            | false        | 5              | 1                ",
-    "succeed-new-8.9      | 8.9           | test-succeed-new-instrumentation | {false, true}      | true            | false        | 5              | 1                ",
-    "succeed-new-latest-8 | latest-8      | test-succeed-new-instrumentation | {false, true}      | true            | false        | 5              | 1                "
+      "scenario             | gradleVersion | projectName                      | "
+      + "configurationCache | successExpected | flakyRetries | expectedTraces | "
+      + "expectedCoverages",
+      "succeed-new-8.3      | 8.3           | test-succeed-new-instrumentation | {false, "
+      + "true}      | true            | false        | 5              | 1                ",
+      "succeed-new-8.9      | 8.9           | test-succeed-new-instrumentation | {false, "
+      + "true}      | true            | false        | 5              | 1                ",
+      "succeed-new-latest-8 | latest-8      | test-succeed-new-instrumentation | {false, "
+      + "true}      | true            | false        | 5              | 1                "
   })
   void testNew(
       String gradleVersion,
@@ -19,8 +25,8 @@ class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
       boolean successExpected,
       boolean flakyRetries,
       int expectedTraces,
-      int expectedCoverages)
-      throws IOException {
+      int expectedCoverages
+  ) throws IOException {
     runGradleTest(
         gradleVersion,
         projectName,
@@ -28,12 +34,15 @@ class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
         successExpected,
         flakyRetries,
         expectedTraces,
-        expectedCoverages);
+        expectedCoverages
+    );
   }
 
   @TableTest({
-    "scenario  | gradleVersion | emptySelection | disableInstrumentation | failAfterTests | configurationCache | expectedStatus | expectedTests",
-    "empty-8.3 | 8.3           | true           | false                  | false          | false              | skip           | 0            "
+      "scenario  | gradleVersion | emptySelection | disableInstrumentation | "
+      + "failAfterTests | configurationCache | expectedStatus | expectedTests",
+      "empty-8.3 | 8.3           | true           | false                  | false       "
+      + "   | false              | skip           | 0            "
   })
   void testEmptyTestExecution(
       String gradleVersion,
@@ -42,8 +51,8 @@ class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
       boolean failAfterTests,
       boolean configurationCache,
       String expectedStatus,
-      int expectedTests)
-      throws IOException {
+      int expectedTests
+  ) throws IOException {
     runEmptyTestExecution(
         gradleVersion,
         emptySelection,
@@ -51,7 +60,8 @@ class Gradle8DaemonSmokeTest extends AbstractGradleDaemonSmokeTest {
         failAfterTests,
         configurationCache,
         expectedStatus,
-        expectedTests);
+        expectedTests
+    );
   }
 
   @TableTest({

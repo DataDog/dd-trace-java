@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -38,12 +37,11 @@ import org.junit.jupiter.api.TestInstance;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationTest {
-
   private static final long TIMEOUT_SECONDS = 10;
-
-  /** Operation name of the server span, which carries both route tags. */
+  /**
+   * Operation name of the server span, which carries both route tags.
+   */
   private static final String SERVER_SPAN = "netty.request";
-
   private final OkHttpClient client = OkHttpUtils.client();
   Vertx vertx;
   private HttpServer server;
@@ -67,16 +65,14 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     // path() then pathRegex() on the same route: the setRegex advice drops the declared path
     router.route("/stale-path/*").handler(RoutingContext::next);
     router
-        .route("/stale-path/x")
-        .pathRegex("/stale-path/(\\d+)")
-        .handler(AbstractVertxNormalizedRouteTest::ok);
-
+      .route("/stale-path/x")
+      .pathRegex("/stale-path/(\\d+)")
+      .handler(AbstractVertxNormalizedRouteTest::ok);
     // what mountSubRouter("/sub/", sub) does on 4.x (mountSubRouter is gone in 5.x)
     Router sub = Router.router(vertx);
     sub.route("/users/:id").handler(AbstractVertxNormalizedRouteTest::ok);
     sub.route("/files/*").handler(AbstractVertxNormalizedRouteTest::ok);
     router.route("/sub/*").subRouter(sub);
-
     // a mount with a parameter: the mount point is the concrete matched prefix
     Router tenant = Router.router(vertx);
     tenant.route("/items/:id").handler(AbstractVertxNormalizedRouteTest::ok);
@@ -132,7 +128,9 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     return result.get();
   }
 
-  /** Sends {@code GET path} and returns the HTTP status. */
+  /**
+   * Sends {@code GET path} and returns the HTTP status.
+   */
   int get(String path) throws Exception {
     Request request = new Request.Builder().url("http://localhost:" + port + path).get().build();
     try (Response response = client.newCall(request).execute()) {
@@ -140,7 +138,9 @@ abstract class AbstractVertxNormalizedRouteTest extends AbstractInstrumentationT
     }
   }
 
-  /** Tags of the {@link #SERVER_SPAN} span of the single trace written. */
+  /**
+   * Tags of the {@link #SERVER_SPAN} span of the single trace written.
+   */
   Map<String, Object> serverSpanTags() throws Exception {
     writer.waitForTraces(1);
     DDSpan serverSpan = null;

@@ -22,7 +22,6 @@ import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.PROFILER_RECORDING_SCHEDULER;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.PROFILER_STARTUP;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
-
 import com.datadog.profiling.utils.ProfilingMode;
 import datadog.environment.JavaVirtualMachine;
 import datadog.trace.api.internal.VisibleForTesting;
@@ -58,44 +57,42 @@ import org.slf4j.LoggerFactory;
 public final class ProfilingSystem {
   private static final Logger log = LoggerFactory.getLogger(ProfilingSystem.class);
   static final String RECORDING_NAME = "dd-profiling";
-
   private static final long TERMINATION_TIMEOUT = 10;
-
   /**
    * How long, in milliseconds, a stop and the restart after it wait in all for the scheduler thread
    * and the cleanup it leaves, e.g. a recording that it was creating, so that they don't hold up
    * the remote config thread for several times as long. Once it is over, the restart is deferred,
    * see {@link #whenPreviousRecordingStopped}.
    */
-  @VisibleForTesting long terminationTimeoutMillis = TimeUnit.SECONDS.toMillis(TERMINATION_TIMEOUT);
-
+  @VisibleForTesting
+  long terminationTimeoutMillis = TimeUnit.SECONDS.toMillis(TERMINATION_TIMEOUT);
   private final ConfigProvider configProvider;
   private final ControllerFactory controllerFactory;
   // For now only support one callback. Multiplex as needed.
   private final RecordingDataListener dataListener;
-
-  /** Creates the scheduler of each start, since a stopped scheduler can't be restarted. */
+  /**
+   * Creates the scheduler of each start, since a stopped scheduler can't be restarted.
+   */
   private final Supplier<AgentTaskScheduler> schedulerFactory;
-
   private final Duration startupDelay;
-
   /**
    * When the startup delay is over, counted from the creation of the system, i.e. from premain, so
    * that restarting before the first recording doesn't delay it again.
    */
   private final long startupDeadlineNanos;
-
-  /** The upload period the system was created with. */
+  /**
+   * The upload period the system was created with.
+   */
   private final Duration localUploadPeriod;
-
-  /** How often to snapshot and upload, see {@link #setUploadPeriod}. Guarded by {@link #lock}. */
+  /**
+   * How often to snapshot and upload, see {@link #setUploadPeriod}. Guarded by {@link #lock}.
+   */
   private Duration uploadPeriod;
-
   private final boolean isStartingFirst;
-
-  /** Created by {@link #init()} and kept across restarts. */
+  /**
+   * Created by {@link #init()} and kept across restarts.
+   */
   private Controller controller;
-
   /**
    * What the controllers were configured with: whether the Datadog profiler is enabled, the modes
    * it runs, and why it is unavailable, if it is. Each recording is created with it, e.g. so that
@@ -104,43 +101,43 @@ public final class ProfilingSystem {
    * recording keeps the snapshot it was created with.
    */
   private ControllerContext.Snapshot context;
-
-  /** Set by {@link #start(boolean)} and cleared by {@link #stop(boolean)}. */
+  /**
+   * Set by {@link #start(boolean)} and cleared by {@link #stop(boolean)}.
+   */
   private AgentTaskScheduler scheduler;
-
   private volatile OngoingRecording recording;
   private volatile SnapshotRecording snapshotRecording;
   private volatile boolean started = false;
-
-  /** Set when a start didn't give a recording, e.g. on the scheduler thread after a delay. */
+  /**
+   * Set when a start didn't give a recording, e.g. on the scheduler thread after a delay.
+   */
   private volatile boolean startFailed = false;
-
-  /** Terminal: a shut down system can't be started again. */
+  /**
+   * Terminal: a shut down system can't be started again.
+   */
   private volatile boolean closed = false;
-
-  /** Whether the starts and stops are reported to telemetry, see {@link #reportProfilerChange}. */
+  /**
+   * Whether the starts and stops are reported to telemetry, see {@link #reportProfilerChange}.
+   */
   private volatile boolean reportsProfilerChanges = false;
-
   /**
    * Completed once a shutdown begins, before it takes {@link #lock}, so that a wait for the
    * previous recording to be stopped, which holds the lock, ends right away, see {@link
    * #awaitPendingRecordingStop()}.
    */
   private final Completion closing = new Completion();
-
   /**
    * Guards the lifecycle: init, start, stop, reconfigure and shutdown. A lock rather than a
    * monitor, so that a shutdown without snapshot can tell that a stop holds it instead of waiting
    * for it.
    */
-  @VisibleForTesting final ReentrantLock lock = new ReentrantLock();
-
+  @VisibleForTesting
+  final ReentrantLock lock = new ReentrantLock();
   /**
    * The stops that hold or wait for {@link #lock}, so that {@link #shutdown} without snapshot
    * doesn't wait behind their final upload.
    */
   private final AtomicInteger pendingStops = new AtomicInteger();
-
   /**
    * Held while a recording is snapshot, so that it isn't stopped meanwhile: a stop that gets it
    * clears the published recording under it, so that later snapshots skip it, and stops it. A stop
@@ -149,28 +146,28 @@ public final class ProfilingSystem {
    * recording over with {@link #abandonedRecording} instead. The snapshot is uploaded outside of
    * it.
    */
-  @VisibleForTesting final ReentrantLock snapshotLock = new ReentrantLock();
-
+  @VisibleForTesting
+  final ReentrantLock snapshotLock = new ReentrantLock();
   /**
    * A recording that a stop couldn't stop, since it was being snapshot: it is stopped by the first
    * thread that gets {@link #snapshotLock} after it, see {@link #stopAbandonedRecording()}.
    */
   private final AtomicReference<AbandonedRecording> abandonedRecording = new AtomicReference<>();
-
   /**
    * Counted down once the recording that the last stop left to another thread to stop is stopped,
    * e.g. one that was being created or snapshot, so that a restart waits for it: the profiler(s)
    * can't be reconfigured, nor start a new recording, while it runs.
    */
   private volatile Completion pendingRecordingStop;
-
   /**
    * When the budget of the stop that left {@link #pendingRecordingStop} is over, in {@link
    * System#nanoTime()}, see {@link #terminationTimeoutMillis}. Written before it.
    */
   private volatile long pendingRecordingStopDeadline;
 
-  /** A recording left to another thread to stop, see {@link #abandonedRecording}. */
+  /**
+   * A recording left to another thread to stop, see {@link #abandonedRecording}.
+   */
   private static final class AbandonedRecording {
     final OngoingRecording recording;
     final Completion stopped = new Completion();
@@ -185,7 +182,6 @@ public final class ProfilingSystem {
    * stop only waits a bounded time for that thread.
    */
   private final Object recordingLock = new Object();
-
   /**
    * Counted down once the recording that the scheduler thread creates is published or, if the
    * system was stopped meanwhile, stopped, so that a stop can wait for the latter without holding
@@ -211,8 +207,8 @@ public final class ProfilingSystem {
       final Duration startupDelay,
       final Duration startupDelayRandomRange,
       final Duration uploadPeriod,
-      final boolean isStartingFirst)
-      throws ConfigurationException {
+      final boolean isStartingFirst
+  ) throws ConfigurationException {
     this(
         configProvider,
         controllerFactory,
@@ -222,7 +218,8 @@ public final class ProfilingSystem {
         uploadPeriod,
         isStartingFirst,
         () -> new AgentTaskScheduler(PROFILER_RECORDING_SCHEDULER),
-        ThreadLocalRandom.current());
+        ThreadLocalRandom.current()
+    );
   }
 
   ProfilingSystem(
@@ -234,8 +231,8 @@ public final class ProfilingSystem {
       final Duration uploadPeriod,
       final boolean isStartingFirst,
       final Supplier<AgentTaskScheduler> schedulerFactory,
-      final ThreadLocalRandom threadLocalRandom)
-      throws ConfigurationException {
+      final ThreadLocalRandom threadLocalRandom
+  ) throws ConfigurationException {
     this.configProvider = configProvider;
     this.controllerFactory = controllerFactory;
     this.dataListener = dataListener;
@@ -255,7 +252,6 @@ public final class ProfilingSystem {
     if (uploadPeriod.isNegative() || uploadPeriod.isZero()) {
       throw new ConfigurationException("Upload period must be positive.");
     }
-
     // Note: it is important to not keep reference to the threadLocalRandom beyond the
     // constructor
     // since it is expected to be thread local.
@@ -330,11 +326,13 @@ public final class ProfilingSystem {
       this.scheduler = scheduler;
       final long uploadPeriodMillis = uploadPeriod.toMillis();
       log.debug(
-          "Starting profiling system: startupDelay={}ms, uploadPeriod={}ms, isStartingFirst={}, immediately={}",
+          "Starting profiling system: startupDelay={}ms, uploadPeriod={}ms, "
+          + "isStartingFirst={}, immediately={}",
           startupDelay.toMillis(),
           uploadPeriodMillis,
           isStartingFirst,
-          immediately);
+          immediately
+      );
 
       if (immediately || isStartingFirst) {
         try {
@@ -353,7 +351,8 @@ public final class ProfilingSystem {
             system -> system.startProfilingRecording(scheduler, uploadPeriodMillis),
             this,
             Math.max(0, startupDeadlineNanos - System.nanoTime()),
-            TimeUnit.NANOSECONDS);
+            TimeUnit.NANOSECONDS
+        );
       }
     } finally {
       lock.unlock();
@@ -365,7 +364,9 @@ public final class ProfilingSystem {
    * that thread.
    */
   private void startProfilingRecording(
-      final AgentTaskScheduler scheduler, final long uploadPeriodMillis) {
+      final AgentTaskScheduler scheduler,
+      final long uploadPeriodMillis
+  ) {
     final Completion creation = new Completion();
     synchronized (recordingLock) {
       if (scheduler.isShutdown()) {
@@ -380,9 +381,10 @@ public final class ProfilingSystem {
       // so that the samplers limit the events of each profile over the period it covers
       ProfilingUploadPeriod.set(uploadPeriodSeconds);
       // the upload period is recorded in the profiles, where the backend uses it
-      final OngoingRecording recording =
-          controller.createRecording(
-              RECORDING_NAME, context.withUploadPeriodSeconds(uploadPeriodSeconds));
+      final OngoingRecording recording = controller.createRecording(
+          RECORDING_NAME,
+          context.withUploadPeriodSeconds(uploadPeriodSeconds)
+      );
       final boolean published;
       synchronized (recordingLock) {
         // stop() marks the scheduler as shut down before it takes the recording, under this lock,
@@ -395,7 +397,8 @@ public final class ProfilingSystem {
               snapshotRecording = createSnapshotRecording(recording, now),
               uploadPeriodMillis,
               uploadPeriodMillis,
-              TimeUnit.MILLISECONDS);
+              TimeUnit.MILLISECONDS
+          );
           started = true;
           // under the lock, which a stop takes before it reports the profiler stopped, so that the
           // changes are reported in order
@@ -410,16 +413,18 @@ public final class ProfilingSystem {
       }
     } catch (UnsupportedEnvironmentException unsupported) {
       startFailed = !scheduler.isShutdown();
-      ProfilerFlareLogger.getInstance()
-          .log(
-              "Datadog Profiling was enabled on an unsupported JVM, will not profile application. "
-                  + "(OS: {}, JVM: lang={}, runtime={}, vendor={}) See {} for more details about supported JVMs.",
-              isLinux() ? "Linux" : isWindows() ? "Windows" : isMacOs() ? "MacOS" : "Other",
-              JavaVirtualMachine.getLangVersion(),
-              JavaVirtualMachine.getRuntimeVersion(),
-              JavaVirtualMachine.getRuntimeVendor(),
-              "https://docs.datadoghq.com/profiler/enabling/java/?tab=commandarguments#requirements",
-              unsupported);
+      ProfilerFlareLogger
+        .getInstance()
+        .log(
+            "Datadog Profiling was enabled on an unsupported JVM, will not profile application. "
+            + "(OS: {}, JVM: lang={}, runtime={}, vendor={}) See {} for more details about supported JVMs.",
+            isLinux() ? "Linux" : isWindows() ? "Windows" : isMacOs() ? "MacOS" : "Other",
+            JavaVirtualMachine.getLangVersion(),
+            JavaVirtualMachine.getRuntimeVersion(),
+            JavaVirtualMachine.getRuntimeVendor(),
+            "https://docs.datadoghq.com/profiler/enabling/java/?tab=commandarguments#requirements",
+            unsupported
+        );
     } catch (Throwable t) {
       startFailed = !scheduler.isShutdown();
       if (t instanceof RuntimeException) {
@@ -430,7 +435,11 @@ public final class ProfilingSystem {
           if (msg != null && msg.contains("com.oracle.jrockit:type=FlightRecorder")) {
             // Yes, the commercial JFR is not enabled
             String logMsg =
-                "You're running Oracle JDK 8. Datadog Continuous Profiler for Java depends on Java Flight Recorder, which requires a paid license in Oracle JDK 8. If you have one, please add the following `java` command line args: ‘-XX:+UnlockCommercialFeatures -XX:+FlightRecorder’. Alternatively, you can use a different Java 8 distribution like OpenJDK, where Java Flight Recorder is free.";
+                "You're running Oracle JDK 8. Datadog Continuous Profiler for Java depends on "
+                + "Java Flight Recorder, which requires a paid license in Oracle JDK 8. If you have "
+                + "one, please add the following `java` command line args: ‘-XX:"
+                + "+UnlockCommercialFeatures -XX:+FlightRecorder’. Alternatively, you can use a "
+                + "different Java 8 distribution like OpenJDK, where Java Flight Recorder is free.";
             ProfilerFlareLogger.getInstance().log(logMsg, t);
             log.warn(logMsg);
             // Do not log the underlying exception
@@ -543,7 +552,6 @@ public final class ProfilingSystem {
     final long deadline =
         System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(terminationTimeoutMillis);
     scheduler.shutdown(terminationTimeoutMillis, TimeUnit.MILLISECONDS);
-
     // the scheduler is shut down, so after this the scheduler thread can't publish a recording,
     // even if it didn't terminate in time
     final SnapshotRecording snapshotRecording;
@@ -570,7 +578,9 @@ public final class ProfilingSystem {
       // synchronously either way, but only tagged as a shutdown one when the JVM is going away,
       // not for a restart
       snapshotRecording.snapshot(
-          restartable ? ProfilingSnapshot.Kind.PERIODIC : ProfilingSnapshot.Kind.ON_SHUTDOWN, true);
+          restartable ? ProfilingSnapshot.Kind.PERIODIC : ProfilingSnapshot.Kind.ON_SHUTDOWN,
+          true
+      );
     }
 
     final OngoingRecording recording = this.recording;
@@ -649,9 +659,9 @@ public final class ProfilingSystem {
     if (!reportsProfilerChanges) {
       return;
     }
-    ProductChangeCollector.get()
-        .update(
-            new ProductChange().productType(ProductChange.ProductType.PROFILER).enabled(enabled));
+    ProductChangeCollector
+      .get()
+      .update(new ProductChange().productType(ProductChange.ProductType.PROFILER).enabled(enabled));
   }
 
   /**
@@ -664,7 +674,8 @@ public final class ProfilingSystem {
     if (!creation.await(deadline, null)) {
       log.debug(
           "Profiling recording still being created or stopped after {}ms, not waiting for it",
-          terminationTimeoutMillis);
+          terminationTimeoutMillis
+      );
       return false;
     }
     return true;
@@ -722,8 +733,7 @@ public final class ProfilingSystem {
    */
   public static final class PreviousRecordingStillStoppingException extends IllegalStateException {
     public PreviousRecordingStillStoppingException() {
-      super(
-          "Profiling system can't be reconfigured: the previous recording is still being stopped");
+      super("Profiling system can't be reconfigured: the previous recording is still being stopped");
     }
   }
 
@@ -769,8 +779,8 @@ public final class ProfilingSystem {
       controller.reconfigure(configProvider, modeOverrides);
       // refresh the context, e.g. so JFR knows which events the Datadog profiler now takes over
       final ControllerContext controllerContext = new ControllerContext();
-      controllerContext.setDatadogProfilerUnavailableReason(
-          context.getDatadogProfilerUnavailableReason());
+      controllerContext.setDatadogProfilerUnavailableReason(context.getDatadogProfilerUnavailableReason()
+      );
       controller.configure(controllerContext);
       context = controllerContext.snapshot();
       log.debug("Profiling system reconfigured");
@@ -793,8 +803,7 @@ public final class ProfilingSystem {
     lock.lock();
     try {
       if (scheduler != null) {
-        throw new IllegalStateException(
-            "Profiling system upload period can't change while running");
+        throw new IllegalStateException("Profiling system upload period can't change while running");
       }
       this.uploadPeriod = uploadPeriod != null ? uploadPeriod : localUploadPeriod;
     } finally {
@@ -802,7 +811,9 @@ public final class ProfilingSystem {
     }
   }
 
-  /** Whether the system was started and not stopped since, even if not recording yet. */
+  /**
+   * Whether the system was started and not stopped since, even if not recording yet.
+   */
   public boolean isRunning() {
     lock.lock();
     try {
@@ -812,12 +823,16 @@ public final class ProfilingSystem {
     }
   }
 
-  /** Whether the startup delay, counted from the creation of the system, is over. */
+  /**
+   * Whether the startup delay, counted from the creation of the system, is over.
+   */
   public boolean isPastStartupDelay() {
     return System.nanoTime() - startupDeadlineNanos >= 0;
   }
 
-  /** Whether a recording is in progress. */
+  /**
+   * Whether a recording is in progress.
+   */
   public boolean isStarted() {
     return started;
   }
@@ -836,7 +851,10 @@ public final class ProfilingSystem {
   }
 
   private static Duration randomizeDuration(
-      final ThreadLocalRandom random, final Duration duration, final Duration range) {
+      final ThreadLocalRandom random,
+      final Duration duration,
+      final Duration range
+  ) {
     return duration.plus(Duration.ofMillis(random.nextLong(range.toMillis())));
   }
 
@@ -847,9 +865,7 @@ public final class ProfilingSystem {
    */
   final class SnapshotRecording {
     private final Duration ONE_NANO = Duration.ofNanos(1);
-
     private final OngoingRecording recording;
-
     private Instant lastSnapshot;
 
     SnapshotRecording(final OngoingRecording recording, final Instant startTime) {

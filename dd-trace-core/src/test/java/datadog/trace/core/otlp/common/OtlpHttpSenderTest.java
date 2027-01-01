@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
-
 import datadog.communication.http.OkHttpUtils;
 import datadog.trace.api.config.OtlpConfig.Compression;
 import datadog.trace.common.writer.RemoteApi;
@@ -38,10 +37,13 @@ import org.mockito.MockedStatic;
 import org.tabletest.junit.TableTest;
 
 class OtlpHttpSenderTest {
-
-  private final OtlpHttpSender sender =
-      new OtlpHttpSender(
-          "http://localhost:4318/v1/traces", "/v1/traces", emptyMap(), 5_000, Compression.NONE);
+  private final OtlpHttpSender sender = new OtlpHttpSender(
+      "http://localhost:4318/v1/traces",
+      "/v1/traces",
+      emptyMap(),
+      5_000,
+      Compression.NONE
+  );
 
   @AfterEach
   void shutdown() {
@@ -60,13 +62,13 @@ class OtlpHttpSenderTest {
 
   @Test
   void destinationIsNullOverUnixDomainSocket() {
-    OtlpHttpSender unixSender =
-        new OtlpHttpSender(
-            "unix:///var/run/otel-collector.sock",
-            "/v1/traces",
-            emptyMap(),
-            5_000,
-            Compression.NONE);
+    OtlpHttpSender unixSender = new OtlpHttpSender(
+        "unix:///var/run/otel-collector.sock",
+        "/v1/traces",
+        emptyMap(),
+        5_000,
+        Compression.NONE
+    );
     try {
       assertNull(unixSender.destination());
     } finally {
@@ -94,7 +96,9 @@ class OtlpHttpSenderTest {
   void ioExceptionIsReturnedAsFailure() {
     IOException exception = new IOException("boom");
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
-      okHttpUtils.when(() -> OkHttpUtils.sendWithRetries(any(), any(), any())).thenThrow(exception);
+      okHttpUtils
+        .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
+        .thenThrow(exception);
 
       RemoteApi.Response result = sender.send(payload());
 
@@ -105,12 +109,10 @@ class OtlpHttpSenderTest {
 
   @Test
   void grpcStatusIsIgnored() {
-    RemoteApi.Response result =
-        send(request ->
-            responseBuilder(request, 200)
-                .header("grpc-status", "14")
-                .header("grpc-message", "down")
-                .build());
+    RemoteApi.Response result = send(request -> responseBuilder(request, 200)
+      .header("grpc-status", "14")
+      .header("grpc-message", "down")
+      .build());
 
     assertTrue(result.success());
     assertEquals(200, result.status().getAsInt());
@@ -128,11 +130,10 @@ class OtlpHttpSenderTest {
 
   @Test
   void jsonPartialSuccessCarriesTheRejectedCount() {
-    RemoteApi.Response result =
-        send(
-            "{\"partialSuccess\":{\"rejectedSpans\":\"9\",\"errorMessage\":\"bad\"}}"
-                .getBytes(UTF_8),
-            JSON_CONTENT_TYPE);
+    RemoteApi.Response result = send(
+        "{\"partialSuccess\":{\"rejectedSpans\":\"9\",\"errorMessage\":\"bad\"}}".getBytes(UTF_8),
+        JSON_CONTENT_TYPE
+    );
 
     assertTrue(result.success());
     assertEquals(9, result.rejected());
@@ -156,23 +157,22 @@ class OtlpHttpSenderTest {
     "other OTLP type      | application/json       | application/x-protobuf            | 0       "
   })
   void responseOfAnotherContentTypeIsNotDecoded(
-      String requestType, String responseType, long rejected) {
-    byte[] body =
-        JSON_CONTENT_TYPE.equals(requestType)
-            ? "{\"partialSuccess\":{\"rejectedSpans\":\"3\"}}".getBytes(UTF_8)
-            : OtlpPartialSuccessTest.protoResponse(3, null);
+      String requestType,
+      String responseType,
+      long rejected
+  ) {
+    byte[] body = JSON_CONTENT_TYPE.equals(requestType)
+        ? "{\"partialSuccess\":{\"rejectedSpans\":\"3\"}}".getBytes(UTF_8)
+        : OtlpPartialSuccessTest.protoResponse(3, null);
 
-    RemoteApi.Response result =
-        send(
-            request -> {
-              Response.Builder response =
-                  responseBuilder(request, 200).body(ResponseBody.create(null, body));
-              if (responseType != null) {
-                response.header("Content-Type", responseType);
-              }
-              return response.build();
-            },
-            requestType);
+    RemoteApi.Response result = send(request -> {
+      Response.Builder response =
+          responseBuilder(request, 200).body(ResponseBody.create(null, body));
+      if (responseType != null) {
+        response.header("Content-Type", responseType);
+      }
+      return response.build();
+    }, requestType);
 
     assertTrue(result.success());
     assertEquals(rejected, result.rejected());
@@ -180,14 +180,13 @@ class OtlpHttpSenderTest {
 
   @Test
   void gzipResponseSentAnywayIsNotDecoded() throws Exception {
-    MockResponse gzip =
-        new MockResponse()
-            .addHeader("Content-Encoding", "gzip")
-            .setBody(
-                new Buffer()
-                    .write(
-                        OtlpPartialSuccessTest.gzip(
-                            "{\"partialSuccess\":{\"rejectedSpans\":\"2\"}}".getBytes(UTF_8))));
+    MockResponse gzip = new MockResponse()
+      .addHeader("Content-Encoding", "gzip")
+      .setBody(new Buffer()
+        .write(OtlpPartialSuccessTest.gzip("{\"partialSuccess\":{\"rejectedSpans\":\"2\"}}"
+          .getBytes(UTF_8)
+        ))
+      );
 
     RemoteApi.Response result = sendToServer(gzip);
 
@@ -198,10 +197,9 @@ class OtlpHttpSenderTest {
   @Test
   void tricklingBodyIsCutOffAtTheReadTimeout() throws Exception {
     // a byte every 100 ms keeps each read under the 1 s read timeout, for 50 s in all
-    MockResponse trickle =
-        new MockResponse()
-            .setBody(new Buffer().write(new byte[500]))
-            .throttleBody(1, 100, TimeUnit.MILLISECONDS);
+    MockResponse trickle = new MockResponse()
+      .setBody(new Buffer().write(new byte[500]))
+      .throttleBody(1, 100, TimeUnit.MILLISECONDS);
 
     long start = System.nanoTime();
     RemoteApi.Response result = sendToServer(trickle, emptyMap(), 1_000);
@@ -217,7 +215,8 @@ class OtlpHttpSenderTest {
   }
 
   private static RemoteApi.Response sendToServer(MockResponse mockResponse)
-      throws IOException, InterruptedException {
+      throws IOException,
+      InterruptedException {
     return sendToServer(mockResponse, emptyMap(), 5_000);
   }
 
@@ -226,18 +225,20 @@ class OtlpHttpSenderTest {
    * response, and checks the request asked only for an uncompressed response.
    */
   private static RemoteApi.Response sendToServer(
-      MockResponse mockResponse, Map<String, String> headers, int timeoutMillis)
-      throws IOException, InterruptedException {
+      MockResponse mockResponse,
+      Map<String, String> headers,
+      int timeoutMillis
+  ) throws IOException, InterruptedException {
     try (MockWebServer server = new MockWebServer()) {
       server.enqueue(mockResponse);
       server.start();
-      OtlpHttpSender realSender =
-          new OtlpHttpSender(
-              server.url("/v1/traces").toString(),
-              "/v1/traces",
-              headers,
-              timeoutMillis,
-              Compression.NONE);
+      OtlpHttpSender realSender = new OtlpHttpSender(
+          server.url("/v1/traces").toString(),
+          "/v1/traces",
+          headers,
+          timeoutMillis,
+          Compression.NONE
+      );
       try {
         RemoteApi.Response response = realSender.send(payload(JSON_CONTENT_TYPE));
         RecordedRequest request = server.takeRequest(5, TimeUnit.SECONDS);
@@ -250,15 +251,18 @@ class OtlpHttpSenderTest {
     }
   }
 
-  /** Sends a payload of the given content type, answering it with a 200 of that type and body. */
+  /**
+   * Sends a payload of the given content type, answering it with a 200 of that type and body.
+   */
   private RemoteApi.Response send(byte[] body, String contentType) {
     return send(
-        request ->
-            responseBuilder(request, 200)
-                .header("Content-Type", contentType) // as a compliant collector answers
-                .body(ResponseBody.create(MediaType.get(contentType), body))
-                .build(),
-        contentType);
+        request -> responseBuilder(request, 200)
+          .header("Content-Type", contentType)
+          // as a compliant collector answers
+          .body(ResponseBody.create(MediaType.get(contentType), body))
+          .build(),
+        contentType
+    );
   }
 
   private RemoteApi.Response send(Function<Request, Response> responder) {
@@ -268,8 +272,8 @@ class OtlpHttpSenderTest {
   private RemoteApi.Response send(Function<Request, Response> responder, String contentType) {
     try (MockedStatic<OkHttpUtils> okHttpUtils = mockStatic(OkHttpUtils.class)) {
       okHttpUtils
-          .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
-          .thenAnswer(invocation -> responder.apply(invocation.getArgument(2)));
+        .when(() -> OkHttpUtils.sendWithRetries(any(), any(), any()))
+        .thenAnswer(invocation -> responder.apply(invocation.getArgument(2)));
       return sender.send(payload(contentType));
     }
   }
@@ -284,10 +288,10 @@ class OtlpHttpSenderTest {
 
   private static Response.Builder responseBuilder(Request request, int code) {
     return new Response.Builder()
-        .request(request)
-        .protocol(Protocol.HTTP_1_1)
-        .code(code)
-        .message(code == 200 ? "OK" : "Server Error")
-        .body(ResponseBody.create(MediaType.get("text/plain"), ""));
+      .request(request)
+      .protocol(Protocol.HTTP_1_1)
+      .code(code)
+      .message(code == 200 ? "OK" : "Server Error")
+      .body(ResponseBody.create(MediaType.get("text/plain"), ""));
   }
 }

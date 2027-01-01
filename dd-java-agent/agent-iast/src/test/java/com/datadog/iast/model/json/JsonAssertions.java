@@ -2,17 +2,18 @@ package com.datadog.iast.model.json;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import org.json.JSONException;
 import org.skyscreamer.jsonassert.JSONAssert;
 
-/** JSON assertions against documents stored as test resources. */
+/**
+ * JSON assertions against documents stored as test resources.
+ */
 public final class JsonAssertions {
-
-  private JsonAssertions() {}
+  private JsonAssertions() {
+  }
 
   /**
    * Strictly compares {@code actual} with the JSON document stored in the resource {@code name},
@@ -27,7 +28,8 @@ public final class JsonAssertions {
    * resolved relative to the package of {@code anchor}.
    */
   public static void assertJsonResource(Class<?> anchor, String name, String actual)
-      throws IOException, JSONException {
+      throws IOException,
+      JSONException {
     JSONAssert.assertEquals(readResource(anchor, name), actual, true);
   }
 

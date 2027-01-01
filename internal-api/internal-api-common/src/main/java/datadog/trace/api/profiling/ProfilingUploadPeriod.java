@@ -9,22 +9,26 @@ import java.util.List;
  * The samplers that limit the events of each profile follow it, see {@link #addListener}.
  */
 public final class ProfilingUploadPeriod {
-
-  /** Notified when the upload period changes. */
+  /**
+   * Notified when the upload period changes.
+   */
   @FunctionalInterface
   public interface Listener {
     void onUploadPeriodChanged(long seconds);
   }
 
   private static final Object LOCK = new Object();
-
-  /** Guarded by {@link #LOCK}. */
+  /**
+   * Guarded by {@link #LOCK}.
+   */
   private static final List<Listener> LISTENERS = new ArrayList<>();
-
-  /** 0 until the profiler sets it. Guarded by {@link #LOCK}. */
+  /**
+   * 0 until the profiler sets it. Guarded by {@link #LOCK}.
+   */
   private static long seconds;
 
-  private ProfilingUploadPeriod() {}
+  private ProfilingUploadPeriod() {
+  }
 
   /**
    * Sets the upload period of the recording that starts, and notifies the listeners if it changed.
@@ -42,7 +46,9 @@ public final class ProfilingUploadPeriod {
     }
   }
 
-  /** Adds a listener, and notifies it of the upload period right away if the profiler set it. */
+  /**
+   * Adds a listener, and notifies it of the upload period right away if the profiler set it.
+   */
   public static void addListener(Listener listener) {
     synchronized (LOCK) {
       LISTENERS.add(listener);

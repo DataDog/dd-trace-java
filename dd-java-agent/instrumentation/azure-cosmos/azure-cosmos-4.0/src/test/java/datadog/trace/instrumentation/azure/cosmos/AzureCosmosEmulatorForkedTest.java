@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import com.azure.cosmos.ConsistencyLevel;
 import com.azure.cosmos.CosmosAsyncClient;
 import com.azure.cosmos.CosmosAsyncContainer;
@@ -68,7 +67,8 @@ import org.testcontainers.utility.DockerImageName;
  */
 @DisabledIf(
     value = "datadog.environment.JavaVirtualMachine#isIbm8",
-    disabledReason = "the Cosmos SDK can't build a client on IBM8, with or without the agent")
+    disabledReason = "the Cosmos SDK can't build a client on IBM8, with or without the agent"
+)
 class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
   private static final String CONTAINER = "container";
   private static final String OPERATION_NAME = "cosmosdb.query";
@@ -76,27 +76,24 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
   private static final AtomicInteger DATABASE_COUNTER = new AtomicInteger();
   private static final int EMULATOR_PORT = 8081;
   private static final int HEALTH_PORT = 8080;
-
-  @TempDir static Path tempDir;
-
+  @TempDir
+  static Path tempDir;
   private static CosmosDBEmulatorContainer emulator;
   private static Path keyStoreFile;
   private static LocalForwarder forwarder;
 
   @BeforeAll
   static void startEmulator() throws Exception {
-    DockerImageName image =
-        DockerImageName.parse(System.getProperty("test.cosmosdb.image"))
-            .asCompatibleSubstituteFor("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator");
+    DockerImageName image = DockerImageName
+      .parse(System.getProperty("test.cosmosdb.image"))
+      .asCompatibleSubstituteFor("mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator");
     // the Java SDK needs HTTPS, which the emulator doesn't serve by default
-    emulator =
-        new CosmosDBEmulatorContainer(image)
-            .withCommand("--protocol", "https")
-            .withExposedPorts(EMULATOR_PORT, HEALTH_PORT)
-            .waitingFor(Wait.forHttp("/ready").forPort(HEALTH_PORT))
-            .withStartupTimeout(Duration.ofMinutes(5));
+    emulator = new CosmosDBEmulatorContainer(image)
+      .withCommand("--protocol", "https")
+      .withExposedPorts(EMULATOR_PORT, HEALTH_PORT)
+      .waitingFor(Wait.forHttp("/ready").forPort(HEALTH_PORT))
+      .withStartupTimeout(Duration.ofMinutes(5));
     emulator.start();
-
     // the emulator serves a self-signed certificate
     keyStoreFile = tempDir.resolve("azure-cosmos-emulator.keystore");
     try (OutputStream out = Files.newOutputStream(keyStoreFile)) {
@@ -136,33 +133,31 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     String coll = "/dbs/" + db + "/colls/" + CONTAINER;
     long parentId;
     try (TestClient client = client(api)) {
-      parentId =
-          runUnderParent(() -> {
-            client.createDatabase(db);
-            client.createContainer(db);
-            client.createItem(db, new Item("item1", "created"));
-            client.readItem(db, "item1");
-            client.upsertItem(db, new Item("item1", "upserted"));
-            client.queryItems(db);
-            client.deleteItem(db, "item1");
-            client.deleteDatabase(db);
-          });
+      parentId = runUnderParent(() -> {
+        client.createDatabase(db);
+        client.createContainer(db);
+        client.createItem(db, new Item("item1", "created"));
+        client.readItem(db, "item1");
+        client.upsertItem(db, new Item("item1", "upserted"));
+        client.queryItems(db);
+        client.deleteItem(db, "item1");
+        client.deleteDatabase(db);
+      });
     }
 
     List<DDSpan> cosmosSpans = cosmosSpans(traceOf(parentId));
-    List<DDSpan> scenario =
-        findInOrder(
-            cosmosSpans,
-            exact("Create /dbs"),
-            exact("Create /dbs/" + db + "/colls"),
-            exact("Create " + coll + "/docs"),
-            exact("Read " + coll + "/docs/?"),
-            exact("Upsert " + coll + "/docs"),
-            // the Java SDK names the operation of SQL queries Query, dd-trace-py sees SqlQuery
-            Pattern.compile("(Sql)?Query " + Pattern.quote(coll + "/docs")),
-            exact("Delete " + coll + "/docs/?"),
-            exact("Delete /dbs/" + db));
-
+    List<DDSpan> scenario = findInOrder(
+        cosmosSpans,
+        exact("Create /dbs"),
+        exact("Create /dbs/" + db + "/colls"),
+        exact("Create " + coll + "/docs"),
+        exact("Read " + coll + "/docs/?"),
+        exact("Upsert " + coll + "/docs"),
+        // the Java SDK names the operation of SQL queries Query, dd-trace-py sees SqlQuery
+        Pattern.compile("(Sql)?Query " + Pattern.quote(coll + "/docs")),
+        exact("Delete " + coll + "/docs/?"),
+        exact("Delete /dbs/" + db)
+    );
     // status codes of: create db, create container, create, read, upsert (existing), query, delete
     // item, delete db
     String[] statusCodes = {"201", "201", "201", "200", "200", "200", "204", "204"};
@@ -172,7 +167,8 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
       assertEquals(
           statusCodes[i],
           span.getTag(AzureCosmosDecorator.STATUS_CODE),
-          "status of " + resource(span));
+          "status of " + resource(span)
+      );
     }
     for (DDSpan span : cosmosSpans) {
       assertCommonTags(span, db);
@@ -186,8 +182,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
       // 304 answers the SDK's own change feed reads of partition key ranges
       assertTrue(
           statusCode != null
-              && (statusCode.toString().startsWith("2") || "304".equals(statusCode.toString())),
-          "status of " + resource(span) + ": " + statusCode);
+          && (statusCode.toString().startsWith("2") || "304".equals(statusCode.toString())),
+          "status of " + resource(span) + ": " + statusCode
+      );
     }
     assertNoDatabaseAccountSpans();
   }
@@ -202,38 +199,36 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
       try {
         client.createContainer(db);
         client.upsertItem(db, new Item("item1", "upserted"));
-        parentId =
-            runUnderParent(() -> {
-              CosmosException thrown =
-                  assertThrows(
-                      CosmosException.class,
-                      () -> client.createItem(db, new Item("item1", "duplicate")));
-              assertEquals(409, thrown.getStatusCode());
-            });
+        parentId = runUnderParent(() -> {
+          CosmosException thrown = assertThrows(CosmosException.class, () -> client.createItem(
+              db,
+              new Item("item1", "duplicate")
+          ));
+          assertEquals(409, thrown.getStatusCode());
+        });
       } finally {
         client.deleteDatabase(db);
       }
     }
 
-    List<DDSpan> spans =
-        findInOrder(
-            cosmosSpans(traceOf(parentId)),
-            exact("Create /dbs/" + db + "/colls/" + CONTAINER + "/docs"));
+    List<DDSpan> spans = findInOrder(
+        cosmosSpans(traceOf(parentId)),
+        exact("Create /dbs/" + db + "/colls/" + CONTAINER + "/docs")
+    );
     DDSpan span = spans.get(0);
     assertCommonTags(span, db);
-    assertAll(
-        () -> assertEquals(parentId, span.getParentId()),
-        () -> assertTrue(span.isError(), "span should be marked as error"),
-        () -> assertEquals("409", span.getTag(AzureCosmosDecorator.STATUS_CODE)),
-        () -> assertNull(span.getTag(AzureCosmosDecorator.SUB_STATUS_CODE)),
-        () -> assertNotNull(span.getTag(DDTags.ERROR_MSG)),
-        () -> {
-          Object errorType = span.getTag(DDTags.ERROR_TYPE);
-          assertNotNull(errorType);
-          Class<?> type =
-              Class.forName(errorType.toString(), false, CosmosException.class.getClassLoader());
-          assertTrue(CosmosException.class.isAssignableFrom(type), errorType.toString());
-        });
+    assertAll(() -> assertEquals(parentId, span.getParentId()), () -> assertTrue(
+        span.isError(),
+        "span should be marked as error"
+    ), () -> assertEquals("409", span.getTag(AzureCosmosDecorator.STATUS_CODE)), () -> assertNull(span.getTag(
+        AzureCosmosDecorator.SUB_STATUS_CODE
+    )), () -> assertNotNull(span.getTag(DDTags.ERROR_MSG)), () -> {
+      Object errorType = span.getTag(DDTags.ERROR_TYPE);
+      assertNotNull(errorType);
+      Class<?> type =
+          Class.forName(errorType.toString(), false, CosmosException.class.getClassLoader());
+      assertTrue(CosmosException.class.isAssignableFrom(type), errorType.toString());
+    });
   }
 
   @ParameterizedTest
@@ -245,29 +240,28 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
       client.createDatabase(db);
       try {
         client.createContainer(db);
-        parentId =
-            runUnderParent(() -> {
-              CosmosException thrown =
-                  assertThrows(CosmosException.class, () -> client.readItem(db, "missing"));
-              assertEquals(404, thrown.getStatusCode());
-            });
+        parentId = runUnderParent(() -> {
+          CosmosException thrown =
+              assertThrows(CosmosException.class, () -> client.readItem(db, "missing"));
+          assertEquals(404, thrown.getStatusCode());
+        });
       } finally {
         client.deleteDatabase(db);
       }
     }
 
-    List<DDSpan> spans =
-        findInOrder(
-            cosmosSpans(traceOf(parentId)),
-            exact("Read /dbs/" + db + "/colls/" + CONTAINER + "/docs/?"));
+    List<DDSpan> spans = findInOrder(
+        cosmosSpans(traceOf(parentId)),
+        exact("Read /dbs/" + db + "/colls/" + CONTAINER + "/docs/?")
+    );
     DDSpan span = spans.get(0);
     assertCommonTags(span, db);
-    assertAll(
-        () -> assertEquals(parentId, span.getParentId()),
-        () -> assertTrue(!span.isError(), "span should not be marked as error"),
-        () -> assertEquals("404", span.getTag(AzureCosmosDecorator.STATUS_CODE)),
-        () -> assertNull(span.getTag(DDTags.ERROR_MSG)),
-        () -> assertNull(span.getTag(DDTags.ERROR_TYPE)));
+    assertAll(() -> assertEquals(parentId, span.getParentId()), () -> assertTrue(
+        !span.isError(),
+        "span should not be marked as error"
+    ), () -> assertEquals("404", span.getTag(AzureCosmosDecorator.STATUS_CODE)), () -> assertNull(span.getTag(
+        DDTags.ERROR_MSG
+    )), () -> assertNull(span.getTag(DDTags.ERROR_TYPE)));
   }
 
   @ParameterizedTest
@@ -276,11 +270,10 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     String db = newDatabaseName(api);
     long parentId;
     try (TestClient client = client(api)) {
-      parentId =
-          runUnderParent(() -> {
-            client.createDatabase(db);
-            client.deleteDatabase(db);
-          });
+      parentId = runUnderParent(() -> {
+        client.createDatabase(db);
+        client.deleteDatabase(db);
+      });
     }
 
     List<DDSpan> trace = traceOf(parentId);
@@ -355,7 +348,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     assertTrue(late.isEmpty(), "spans started after the parent finished, in its trace: " + late);
   }
 
-  /** The HTTP request of a database account read, which targets the account root. */
+  /**
+   * The HTTP request of a database account read, which targets the account root.
+   */
   private static boolean isAccountRead(DDSpan span) {
     return HTTP_CLIENT_OPERATION_NAME.contentEquals(span.getOperationName())
         && "GET /".contentEquals(span.getResourceName());
@@ -364,33 +359,35 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
   private static void assertCommonTags(DDSpan span, String db) {
     String resource = resource(span);
     // the SDK's own metadata requests addressed by resource id don't carry the database name
-    String database =
-        resource.equals("Create /dbs")
-                || resource.contains("/dbs/" + db + "/")
-                || resource.endsWith("/dbs/" + db)
-            ? db
-            : null;
-    assertAll(
-        resource,
-        () -> assertEquals("cosmosdb", span.getSpanType()),
-        () -> assertEquals("azure-cosmos", String.valueOf(span.getTag(Tags.COMPONENT))),
-        () -> assertEquals(Tags.SPAN_KIND_CLIENT, span.getTag(Tags.SPAN_KIND)),
-        () -> assertEquals("cosmosdb", span.getTag(Tags.DB_TYPE)),
-        () -> assertEquals(database, span.getTag(Tags.DB_INSTANCE)),
-        () -> assertEquals("localhost", span.getTag(Tags.PEER_HOSTNAME)),
-        () -> assertEquals("gateway", span.getTag(AzureCosmosDecorator.CONNECTION_MODE)),
-        () -> {
-          Object userAgent = span.getTag(Tags.HTTP_USER_AGENT);
-          assertNotNull(userAgent);
-          // early 4.x versions identify as cosmosdb-java-sdk, after the OS and JRE versions
-          assertTrue(
+    String database = resource.equals("Create /dbs")
+        || resource.contains("/dbs/" + db + "/")
+        || resource.endsWith("/dbs/" + db)
+        ? db
+        : null;
+    assertAll(resource, () -> assertEquals("cosmosdb", span.getSpanType()), () -> assertEquals(
+        "azure-cosmos",
+        String.valueOf(span.getTag(Tags.COMPONENT))
+    ), () -> assertEquals(Tags.SPAN_KIND_CLIENT, span.getTag(Tags.SPAN_KIND)), () -> assertEquals(
+        "cosmosdb",
+        span.getTag(Tags.DB_TYPE)
+    ), () -> assertEquals(database, span.getTag(Tags.DB_INSTANCE)), () -> assertEquals(
+        "localhost",
+        span.getTag(Tags.PEER_HOSTNAME)
+    ), () -> assertEquals("gateway", span.getTag(AzureCosmosDecorator.CONNECTION_MODE)), () -> {
+      Object userAgent = span.getTag(Tags.HTTP_USER_AGENT);
+      assertNotNull(userAgent);
+      // early 4.x versions identify as cosmosdb-java-sdk, after the OS and JRE versions
+      assertTrue(
               userAgent.toString().contains("azsdk-java-cosmos/")
-                  || userAgent.toString().contains("cosmosdb-java-sdk/"),
-              userAgent.toString());
-        });
+          || userAgent.toString().contains("cosmosdb-java-sdk/"),
+          userAgent.toString()
+      );
+    });
   }
 
-  /** The SDK's own account discovery requests ({@code DatabaseAccount}) must not be traced. */
+  /**
+   * The SDK's own account discovery requests ({@code DatabaseAccount}) must not be traced.
+   */
   private void assertNoDatabaseAccountSpans() {
     for (List<DDSpan> trace : writer) {
       for (DDSpan span : cosmosSpans(trace)) {
@@ -401,7 +398,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Runs the body under a new parent span and returns the id of that span. */
+  /**
+   * Runs the body under a new parent span and returns the id of that span.
+   */
   private static long runUnderParent(Runnable body) {
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope ignored = activateSpan(parent)) {
@@ -429,10 +428,11 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
   }
 
   private static List<DDSpan> cosmosSpans(List<DDSpan> trace) {
-    return trace.stream()
-        .filter(span -> OPERATION_NAME.contentEquals(span.getOperationName()))
-        .sorted((a, b) -> Long.compare(a.getStartTime(), b.getStartTime()))
-        .collect(toList());
+    return trace
+      .stream()
+      .filter(span -> OPERATION_NAME.contentEquals(span.getOperationName()))
+      .sorted((a, b) -> Long.compare(a.getStartTime(), b.getStartTime()))
+      .collect(toList());
   }
 
   /**
@@ -446,9 +446,15 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     int next = 0;
     for (Pattern expected : resources) {
       long expectedCount =
-          Arrays.stream(resources).filter(p -> p.pattern().equals(expected.pattern())).count();
+          Arrays
+        .stream(resources)
+        .filter(p -> p.pattern().equals(expected.pattern()))
+        .count();
       long actualCount =
-          spans.stream().filter(span -> expected.matcher(resource(span)).matches()).count();
+          spans
+        .stream()
+        .filter(span -> expected.matcher(resource(span)).matches())
+        .count();
       assertEquals(expectedCount, actualCount, "spans with resource " + expected);
       DDSpan match = null;
       while (next < spans.size() && match == null) {
@@ -460,9 +466,10 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
       if (match == null) {
         fail(
             "no span with resource "
-                + expected
-                + " in order, spans were: "
-                + spans.stream().map(AzureCosmosEmulatorForkedTest::resource).collect(toList()));
+            + expected
+            + " in order, spans were: "
+            + spans.stream().map(AzureCosmosEmulatorForkedTest::resource).collect(toList())
+        );
       }
       found.add(match);
     }
@@ -473,7 +480,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     return Pattern.compile(Pattern.quote(resource));
   }
 
-  /** The span resource, without a trailing slash, which the SDK may or may not send. */
+  /**
+   * The span resource, without a trailing slash, which the SDK may or may not send.
+   */
   private static String resource(DDSpan span) {
     String resource = String.valueOf(span.getResourceName());
     return resource.endsWith("/") ? resource.substring(0, resource.length() - 1) : resource;
@@ -485,11 +494,11 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
 
   private static CosmosClientBuilder clientBuilder() {
     return new CosmosClientBuilder()
-        .endpoint("https://localhost:" + forwarder.port() + "/")
-        .key(emulator.getEmulatorKey())
-        .gatewayMode()
-        .endpointDiscoveryEnabled(false)
-        .consistencyLevel(ConsistencyLevel.SESSION);
+      .endpoint("https://localhost:" + forwarder.port() + "/")
+      .key(emulator.getEmulatorKey())
+      .gatewayMode()
+      .endpointDiscoveryEnabled(false)
+      .consistencyLevel(ConsistencyLevel.SESSION);
   }
 
   private static TestClient client(String api) {
@@ -502,27 +511,26 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
         : new SyncTestClient(builder.buildClient());
   }
 
-  /** Relays connections accepted on localhost to the emulator. */
+  /**
+   * Relays connections accepted on localhost to the emulator.
+   */
   private static final class LocalForwarder implements AutoCloseable {
     private final ServerSocket server;
 
     LocalForwarder(String host, int port) throws IOException {
       server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
-      Thread acceptor =
-          new Thread(
-              () -> {
-                while (!server.isClosed()) {
-                  try {
-                    Socket client = server.accept();
-                    Socket emulator = new Socket(host, port);
-                    pipe(client, emulator);
-                    pipe(emulator, client);
-                  } catch (IOException e) {
-                    // the forwarder is closed
-                  }
-                }
-              },
-              "cosmos-emulator-forwarder");
+      Thread acceptor = new Thread(() -> {
+        while (!server.isClosed()) {
+          try {
+            Socket client = server.accept();
+            Socket emulator = new Socket(host, port);
+            pipe(client, emulator);
+            pipe(emulator, client);
+          } catch (IOException e) {
+            // the forwarder is closed
+          }
+        }
+      }, "cosmos-emulator-forwarder");
       acceptor.setDaemon(true);
       acceptor.start();
     }
@@ -532,25 +540,23 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     }
 
     private static void pipe(Socket from, Socket to) {
-      Thread pipe =
-          new Thread(
-              () -> {
-                byte[] buffer = new byte[8192];
-                try (InputStream in = from.getInputStream();
-                    OutputStream out = to.getOutputStream()) {
-                  int read;
-                  while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
-                    out.flush();
-                  }
-                } catch (IOException e) {
-                  // one side closed the connection
-                } finally {
-                  closeQuietly(from);
-                  closeQuietly(to);
-                }
-              },
-              "cosmos-emulator-pipe");
+      Thread pipe = new Thread(() -> {
+        byte[] buffer = new byte[8192];
+        try (InputStream in = from.getInputStream();
+            OutputStream out = to.getOutputStream()
+        ) {
+          int read;
+          while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+            out.flush();
+          }
+        } catch (IOException e) {
+          // one side closed the connection
+        } finally {
+          closeQuietly(from);
+          closeQuietly(to);
+        }
+      }, "cosmos-emulator-pipe");
       pipe.setDaemon(true);
       pipe.start();
     }
@@ -569,12 +575,15 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** A document stored by the tests. */
+  /**
+   * A document stored by the tests.
+   */
   public static class Item {
     public String id;
     public String value;
 
-    public Item() {}
+    public Item() {
+    }
 
     Item(String id, String value) {
       this.id = id;
@@ -582,7 +591,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** The scenario steps, run with either the sync or the async Cosmos client. */
+  /**
+   * The scenario steps, run with either the sync or the async Cosmos client.
+   */
   private interface TestClient extends AutoCloseable {
     void createDatabase(String db);
 
@@ -643,8 +654,8 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     @Override
     public void queryItems(String db) {
       container(db)
-          .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
-          .forEach(item -> {});
+        .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
+        .forEach(item -> {});
     }
 
     @Override
@@ -681,10 +692,7 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
 
     @Override
     public void createContainer(String db) {
-      client
-          .getDatabase(db)
-          .createContainer(new CosmosContainerProperties(CONTAINER, "/id"))
-          .block();
+      client.getDatabase(db).createContainer(new CosmosContainerProperties(CONTAINER, "/id")).block();
     }
 
     @Override
@@ -705,9 +713,9 @@ class AzureCosmosEmulatorForkedTest extends AbstractInstrumentationTest {
     @Override
     public void queryItems(String db) {
       container(db)
-          .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
-          .collectList()
-          .block();
+        .queryItems("SELECT * FROM c", new CosmosQueryRequestOptions(), Item.class)
+        .collectList()
+        .block();
     }
 
     @Override

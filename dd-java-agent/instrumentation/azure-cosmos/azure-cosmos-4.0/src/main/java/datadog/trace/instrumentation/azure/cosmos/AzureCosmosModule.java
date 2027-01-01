@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.azure.cosmos;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonMap;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -18,8 +17,8 @@ import java.util.Map;
  */
 @AutoService(InstrumenterModule.class)
 public final class AzureCosmosModule extends InstrumenterModule.Tracing
-    implements JavaModuleOpenProvider {
-
+    implements JavaModuleOpenProvider
+{
   public AzureCosmosModule() {
     super("azure-cosmos");
   }
@@ -29,13 +28,16 @@ public final class AzureCosmosModule extends InstrumenterModule.Tracing
     return asList(
         new DocumentClientInstrumentation(),
         new StoreModelInstrumentation(),
-        new GlobalEndpointManagerInstrumentation());
+        new GlobalEndpointManagerInstrumentation()
+    );
   }
 
   @Override
   public Map<String, String> contextStore() {
     return singletonMap(
-        "com.azure.cosmos.implementation.RxStoreModel", packageName + ".CosmosClientInfo");
+        "com.azure.cosmos.implementation.RxStoreModel",
+        packageName + ".CosmosClientInfo"
+    );
   }
 
   @Override

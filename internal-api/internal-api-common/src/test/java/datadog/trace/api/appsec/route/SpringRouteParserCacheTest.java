@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,7 +11,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class SpringRouteParserCacheTest {
-
   @Test
   void samePatternReturnsCachedInstance() {
     RouteTemplate first = SpringRouteParser.cached("/users/{id}");
@@ -55,11 +53,10 @@ class SpringRouteParserCacheTest {
   void parserRuntimeExceptionIsCachedAsNotExpressible() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
     AtomicInteger calls = new AtomicInteger();
-    Function<String, RouteTemplate> producer =
-        SpringRouteParser.safely(pattern -> {
-          calls.incrementAndGet();
-          throw new IllegalStateException("parser bug");
-        });
+    Function<String, RouteTemplate> producer = SpringRouteParser.safely(pattern -> {
+      calls.incrementAndGet();
+      throw new IllegalStateException("parser bug");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, SpringRouteParser.cached(cache, "/a", producer));
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, SpringRouteParser.cached(cache, "/a", producer));
@@ -70,10 +67,9 @@ class SpringRouteParserCacheTest {
   @Test
   void parserErrorIsNotCached() {
     DDCache<String, RouteTemplate> cache = DDCaches.newFixedSizeCache(4);
-    Function<String, RouteTemplate> failing =
-        SpringRouteParser.safely(pattern -> {
-          throw new StackOverflowError("transient");
-        });
+    Function<String, RouteTemplate> failing = SpringRouteParser.safely(pattern -> {
+      throw new StackOverflowError("transient");
+    });
 
     assertSame(RouteTemplate.NOT_EXPRESSIBLE, SpringRouteParser.cached(cache, "/a/{id}", failing));
     assertEquals(0, size(cache));

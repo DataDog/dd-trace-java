@@ -11,7 +11,6 @@ import static datadog.trace.common.writer.ddagent.TraceMapper.THREAD_ID;
 import static datadog.trace.common.writer.ddagent.TraceMapper.THREAD_NAME;
 import static java.util.Collections.emptySet;
 import static java.util.Collections.singleton;
-
 import datadog.communication.serialization.GrowableBuffer;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
 import datadog.trace.api.Config;
@@ -38,47 +37,40 @@ import org.slf4j.LoggerFactory;
  */
 final class OtlpSpanAttributes {
   private static final Logger log = LoggerFactory.getLogger(OtlpSpanAttributes.class);
-
   static final UTF8BytesString RESOURCE_NAME = UTF8BytesString.create("resource.name");
   static final UTF8BytesString OPERATION_NAME = UTF8BytesString.create("operation.name");
   static final UTF8BytesString SPAN_TYPE = UTF8BytesString.create("span.type");
-
   /*
    * Span fields and intercepted Metadata fields bypass TagMap entry projection. Resolve their
    * keys through the registry here so OpenTelemetry names stay consistent with entry tags.
    */
   static final UTF8BytesString SERVICE_NAME_KEY = otelKey(KnownTags.SERVICE);
-
   static final UTF8BytesString HTTP_STATUS_CODE_KEY = otelKey(KnownTags.HTTP_STATUS_CODE);
-
   static final UTF8BytesString HTTP_STATUS_CODE_KEY_DD =
       UTF8BytesString.create(KnownTags.HTTP_STATUS_CODE_NAME);
-
   /**
    * Keys that baggage must not export as attributes: the attributes the writers emit directly from
    * span fields and intercepted Metadata fields (the span's own value wins), plus _dd.p.tid, whose
    * upper 64 bits the OTLP traceId already carries.
    */
-  static final Set<String> SKIPPED_BAGGAGE_KEYS =
-      new HashSet<>(
-          Arrays.asList(
-              "_dd.p.tid",
-              SERVICE_NAME_KEY.toString(),
-              RESOURCE_NAME.toString(),
-              OPERATION_NAME.toString(),
-              SPAN_TYPE.toString(),
-              SAMPLING_PRIORITY_KEY.toString(),
-              DD_MEASURED.toString(),
-              DD_TOP_LEVEL.toString(),
-              DD_PARTIAL_VERSION.toString(),
-              DD_WAS_LONG_RUNNING.toString(),
-              THREAD_ID.toString(),
-              THREAD_NAME.toString(),
-              HTTP_STATUS_CODE_KEY.toString(),
-              HTTP_STATUS_CODE_KEY_DD.toString(),
-              ORIGIN_KEY.toString(),
-              PROCESS_TAGS_KEY.toString()));
-
+  static final Set<String> SKIPPED_BAGGAGE_KEYS = new HashSet<>(Arrays.asList(
+      "_dd.p.tid",
+      SERVICE_NAME_KEY.toString(),
+      RESOURCE_NAME.toString(),
+      OPERATION_NAME.toString(),
+      SPAN_TYPE.toString(),
+      SAMPLING_PRIORITY_KEY.toString(),
+      DD_MEASURED.toString(),
+      DD_TOP_LEVEL.toString(),
+      DD_PARTIAL_VERSION.toString(),
+      DD_WAS_LONG_RUNNING.toString(),
+      THREAD_ID.toString(),
+      THREAD_NAME.toString(),
+      HTTP_STATUS_CODE_KEY.toString(),
+      HTTP_STATUS_CODE_KEY_DD.toString(),
+      ORIGIN_KEY.toString(),
+      PROCESS_TAGS_KEY.toString()
+  ));
   /**
    * Tag keys not exported as attributes under OTel semantics, because the OTLP span carries them in
    * its own fields: span.kind is the span's kind.
@@ -104,17 +96,25 @@ final class OtlpSpanAttributes {
   }
 
   private static boolean exportsAs(
-      TagMap.Entry entry, String key, int direction, boolean otelSemantics) {
+      TagMap.Entry entry,
+      String key,
+      int direction,
+      boolean otelSemantics
+  ) {
     return entry != null
         && key.equals(otelSemantics ? entry.openTelemetryTag(direction) : entry.tag());
   }
 
-  /** The OpenTelemetry-namespace key for a known tag, as named by the registry. */
+  /**
+   * The OpenTelemetry-namespace key for a known tag, as named by the registry.
+   */
   private static UTF8BytesString otelKey(long tagId) {
     return UTF8BytesString.create(KnownTagCodec.openTelemetryTagOf(tagId));
   }
 
-  /** Encodes a report like native export, or returns null when that report cannot be serialized. */
+  /**
+   * Encodes a report like native export, or returns null when that report cannot be serialized.
+   */
   @Nullable
   static byte[] encodeMetaStruct(Object value, MsgPackWriter writer, GrowableBuffer buffer) {
     try {
@@ -151,7 +151,6 @@ final class OtlpSpanAttributes {
     private final TriConsumer<T, Integer, TagMap.EntryReader> tagWriter;
     private final Set<String> skippedKeys;
     private final boolean otelSemantics;
-
     // per-span state
     private Integer direction;
     private TagMap spanTags;
@@ -166,7 +165,9 @@ final class OtlpSpanAttributes {
       this.skippedKeys = otelSemantics ? OTEL_SPAN_FIELD_KEYS : emptySet();
     }
 
-    /** Writes the span's attribute tags, naming them for the span's {@code direction}. */
+    /**
+     * Writes the span's attribute tags, naming them for the span's {@code direction}.
+     */
     void write(Metadata metadata, Integer direction, Set<String> structuredKeys) {
       this.direction = direction;
       this.spanTags = metadata.getTags();
@@ -208,10 +209,12 @@ final class OtlpSpanAttributes {
     private boolean isSkipped(TagMap.EntryReader entry) {
       return (!skippedKeys.isEmpty() && skippedKeys.contains(entry.tag()))
           || (!structuredKeys.isEmpty()
-              && structuredKeys.contains(
-                  otelSemantics ? entry.openTelemetryTag(direction) : entry.tag()));
+          && structuredKeys.contains(
+              otelSemantics ? entry.openTelemetryTag(direction) : entry.tag()
+          ));
     }
   }
 
-  private OtlpSpanAttributes() {}
+  private OtlpSpanAttributes() {
+  }
 }

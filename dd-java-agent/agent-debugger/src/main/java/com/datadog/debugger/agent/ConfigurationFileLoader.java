@@ -5,7 +5,6 @@ import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserialize
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeSpanDecorationProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeSpanProbe;
 import static com.datadog.debugger.probe.ProbeDefinitionDeserializer.deserializeTriggerProbe;
-
 import com.datadog.debugger.probe.LogProbe;
 import com.datadog.debugger.probe.ProbeDefinition;
 import com.squareup.moshi.JsonAdapter;
@@ -36,7 +35,10 @@ public class ConfigurationFileLoader {
    *     other probes of the file are still loaded
    */
   public static Configuration from(
-      Path probeFilePath, long maxPayloadSize, BiConsumer<ProbeId, Exception> probeErrorHandler) {
+      Path probeFilePath,
+      long maxPayloadSize,
+      BiConsumer<ProbeId, Exception> probeErrorHandler
+  ) {
     LOGGER.debug("try to load from file...");
     try (InputStream inputStream =
         new SizeCheckedInputStream(new FileInputStream(probeFilePath.toFile()), maxPayloadSize)) {
@@ -51,9 +53,9 @@ public class ConfigurationFileLoader {
       } while (bytesRead > -1);
       byte[] configContent = outputStream.toByteArray();
       JsonAdapter<List<ProbeDefinition>> adapter = new ProbeFileAdapter(probeErrorHandler);
-      List<ProbeDefinition> probeDefinitions =
-          adapter.fromJson(
-              JsonReader.of(Okio.buffer(Okio.source(new ByteArrayInputStream(configContent)))));
+      List<ProbeDefinition> probeDefinitions = adapter.fromJson(JsonReader.of(Okio.buffer(Okio.source(
+          new ByteArrayInputStream(configContent)
+      ))));
       return new Configuration(null, probeDefinitions);
     } catch (IOException ex) {
       LOGGER.error("Unable to load config file {}: {}", probeFilePath, ex);
@@ -111,7 +113,9 @@ public class ConfigurationFileLoader {
       return probeDefinitions;
     }
 
-    /** Rejects only this probe when its definition is invalid (e.g. a wrong budget). */
+    /**
+     * Rejects only this probe when its definition is invalid (e.g. a wrong budget).
+     */
     private void addLogProbe(List<ProbeDefinition> probeDefinitions, LogProbe logProbe) {
       try {
         logProbe.initSamplers();

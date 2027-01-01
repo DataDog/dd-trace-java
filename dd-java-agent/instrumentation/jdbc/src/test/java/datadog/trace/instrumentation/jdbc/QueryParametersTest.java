@@ -3,13 +3,13 @@ package datadog.trace.instrumentation.jdbc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.math.BigInteger;
 import org.junit.jupiter.api.Test;
 
 class QueryParametersTest {
-
-  /** A mutable value, turned into a string when bound. */
+  /**
+   * A mutable value, turned into a string when bound.
+   */
   static final class CountingValue {
     int conversions;
 
@@ -20,7 +20,9 @@ class QueryParametersTest {
     }
   }
 
-  /** A number whose digits are written out only when asked. */
+  /**
+   * A number whose digits are written out only when asked.
+   */
   static final class CountingBigInteger extends BigInteger {
     int conversions;
 
@@ -35,7 +37,9 @@ class QueryParametersTest {
     }
   }
 
-  /** A long text rendered in full on each read, like a Groovy GString. */
+  /**
+   * A long text rendered in full on each read, like a Groovy GString.
+   */
   static final class RenderingText implements CharSequence {
     int renders;
 

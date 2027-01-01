@@ -19,7 +19,6 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static okhttp3.internal.http2.ErrorCode.REFUSED_STREAM;
 import static okhttp3.internal.http2.Settings.DEFAULT_INITIAL_WINDOW_SIZE;
 import static okhttp3.internal.platform.Platform.INFO;
-
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Closeable;
 import java.io.IOException;
@@ -68,15 +67,15 @@ import okio.Okio;
  */
 @SuppressFBWarnings(
     value = {
-      "AT_NONATOMIC_64BIT_PRIMITIVE",
-      "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
-      "USO_UNSAFE_OBJECT_SYNCHRONIZATION"
+    "AT_NONATOMIC_64BIT_PRIMITIVE",
+    "AT_STALE_THREAD_WRITE_OF_PRIMITIVE",
+    "USO_UNSAFE_OBJECT_SYNCHRONIZATION"
     },
     justification =
-        "Vendored OkHttp intentionally shares connection/writer monitors; synthetic counter"
-            + " accessors are called with the connection lock held.")
+    "Vendored OkHttp intentionally shares connection/writer monitors; synthetic counter"
+    + " accessors are called with the connection lock held."
+)
 public final class PatchHttp2Connection implements Closeable {
-
   // Internal state of this connection is guarded by 'this'. No blocking
   // operations may be performed while holding this lock!
   //
@@ -88,51 +87,50 @@ public final class PatchHttp2Connection implements Closeable {
   // frameWriter (to do blocking I/O) and this (to create streams). Such
   // operations must synchronize on 'this' last. This ensures that we never
   // wait for a blocking operation while holding 'this'.
-
   static final int OKHTTP_CLIENT_WINDOW_SIZE = 16 * 1024 * 1024;
-
   static final int INTERVAL_PING = 1;
   static final int DEGRADED_PING = 2;
   static final int AWAIT_PING = 3;
-  static final long DEGRADED_PONG_TIMEOUT_NS = 1_000_000_000L; // 1 second.
-
+  // 1 second.
+  static final long DEGRADED_PONG_TIMEOUT_NS = 1_000_000_000L;
   /**
    * Shared executor to send notifications of incoming streams. This executor requires multiple
    * threads because listeners are not required to return promptly.
    */
-  private static final ExecutorService listenerExecutor =
-      new ThreadPoolExecutor(
-          0,
-          Integer.MAX_VALUE,
-          60,
-          TimeUnit.SECONDS,
-          new SynchronousQueue<Runnable>(),
-          Util.threadFactory("OkHttp Http2Connection", true));
-
-  /** True if this peer initiated the connection. */
+  private static final ExecutorService listenerExecutor = new ThreadPoolExecutor(
+      0,
+      Integer.MAX_VALUE,
+      60,
+      TimeUnit.SECONDS,
+      new SynchronousQueue<Runnable>(),
+      Util.threadFactory("OkHttp Http2Connection", true)
+  );
+  /**
+   * True if this peer initiated the connection.
+   */
   final boolean client;
-
   /**
    * User code to run in response to incoming streams or settings. Calls to this are always invoked
    * on {@link #listenerExecutor}.
    */
   final Listener listener;
-
   final Map<Integer, Http2Stream> streams = new LinkedHashMap<>();
   final String hostname;
   int lastGoodStreamId;
   int nextStreamId;
   private boolean shutdown;
-
-  /** Asynchronously writes frames to the outgoing socket. */
+  /**
+   * Asynchronously writes frames to the outgoing socket.
+   */
   private final ScheduledExecutorService writerExecutor;
-
-  /** Ensures push promise callbacks events are sent in order per stream. */
+  /**
+   * Ensures push promise callbacks events are sent in order per stream.
+   */
   private final ExecutorService pushExecutor;
-
-  /** User code to run in response to push promise events. */
+  /**
+   * User code to run in response to push promise events.
+   */
   final PushObserver pushObserver;
-
   // Total number of pings send and received of the corresponding types. All guarded by this.
   private long intervalPingsSent = 0L;
   private long intervalPongsReceived = 0L;
@@ -140,31 +138,32 @@ public final class PatchHttp2Connection implements Closeable {
   private long degradedPongsReceived = 0L;
   private long awaitPingsSent = 0L;
   private long awaitPongsReceived = 0L;
-
-  /** Consider this connection to be unhealthy if a degraded pong isn't received by this time. */
+  /**
+   * Consider this connection to be unhealthy if a degraded pong isn't received by this time.
+   */
   private long degradedPongDeadlineNs = 0L;
-
   /**
    * The total number of bytes consumed by the application, but not yet acknowledged by sending a
    * {@code WINDOW_UPDATE} frame on this connection.
    */
   // Visible for testing
   long unacknowledgedBytesRead = 0;
-
-  /** Count of bytes that can be written on the connection before receiving a window update. */
+  /**
+   * Count of bytes that can be written on the connection before receiving a window update.
+   */
   // Visible for testing
   long bytesLeftInWriteWindow;
-
-  /** Settings we communicate to the peer. */
+  /**
+   * Settings we communicate to the peer.
+   */
   Settings okHttpSettings = new Settings();
-
-  /** Settings we receive from the peer. */
+  /**
+   * Settings we receive from the peer.
+   */
   // TODO: MWS will need to guard on this setting before attempting to push.
   final Settings peerSettings = new Settings();
-
   final Socket socket;
   final Http2Writer writer;
-
   // Visible for testing
   final ReaderRunnable readerRunnable;
 
@@ -175,9 +174,9 @@ public final class PatchHttp2Connection implements Closeable {
     // http://tools.ietf.org/html/draft-ietf-httpbis-http2-17#section-5.1.1
     nextStreamId = builder.client ? 1 : 2;
     if (builder.client) {
-      nextStreamId += 2; // In HTTP/2, 1 on client is reserved for Upgrade.
+      // In HTTP/2, 1 on client is reserved for Upgrade.
+      nextStreamId += 2;
     }
-
     // Flow control was designed more for servers, or proxies than edge clients.
     // If we are a client, set the flow control window to 16MiB.  This avoids
     // thrashing window updates every 64KiB, yet small enough to avoid blowing
@@ -188,26 +187,27 @@ public final class PatchHttp2Connection implements Closeable {
 
     hostname = builder.hostname;
 
-    writerExecutor =
-        new ScheduledThreadPoolExecutor(
-            1, Util.threadFactory(Util.format("OkHttp %s Writer", hostname), false));
+    writerExecutor = new ScheduledThreadPoolExecutor(
+        1,
+        Util.threadFactory(Util.format("OkHttp %s Writer", hostname), false)
+    );
     if (builder.pingIntervalMillis != 0) {
       writerExecutor.scheduleAtFixedRate(
           new IntervalPingRunnable(),
           builder.pingIntervalMillis,
           builder.pingIntervalMillis,
-          MILLISECONDS);
+          MILLISECONDS
+      );
     }
-
     // Like newSingleThreadExecutor, except lazy creates the thread.
-    pushExecutor =
-        new ThreadPoolExecutor(
-            0,
-            1,
-            60,
-            TimeUnit.SECONDS,
-            new LinkedBlockingQueue<Runnable>(),
-            Util.threadFactory(Util.format("OkHttp %s Push Observer", hostname), true));
+    pushExecutor = new ThreadPoolExecutor(
+        0,
+        1,
+        60,
+        TimeUnit.SECONDS,
+        new LinkedBlockingQueue<Runnable>(),
+        Util.threadFactory(Util.format("OkHttp %s Push Observer", hostname), true)
+    );
     peerSettings.set(Settings.INITIAL_WINDOW_SIZE, DEFAULT_INITIAL_WINDOW_SIZE);
     peerSettings.set(Settings.MAX_FRAME_SIZE, Http2.INITIAL_MAX_FRAME_SIZE);
     bytesLeftInWriteWindow = peerSettings.getInitialWindowSize();
@@ -217,12 +217,16 @@ public final class PatchHttp2Connection implements Closeable {
     readerRunnable = new ReaderRunnable(new Http2Reader(builder.source, client));
   }
 
-  /** The protocol as selected using ALPN. */
+  /**
+   * The protocol as selected using ALPN.
+   */
   public Protocol getProtocol() {
     return Protocol.HTTP_2;
   }
 
-  /** Returns the number of {@link Http2Stream#isOpen() open streams} on this connection. */
+  /**
+   * Returns the number of {@link Http2Stream#isOpen() open streams} on this connection.
+   */
   public synchronized int openStreamCount() {
     return streams.size();
   }
@@ -233,7 +237,8 @@ public final class PatchHttp2Connection implements Closeable {
 
   synchronized Http2Stream removeStream(int streamId) {
     Http2Stream stream = streams.remove(streamId);
-    notifyAll(); // The removed stream may be blocked on a connection-wide window update.
+    // The removed stream may be blocked on a connection-wide window update.
+    notifyAll();
     return stream;
   }
 
@@ -258,7 +263,9 @@ public final class PatchHttp2Connection implements Closeable {
    */
   public Http2Stream pushStream(int associatedStreamId, List<Header> requestHeaders, boolean out)
       throws IOException {
-    if (client) throw new IllegalStateException("Client cannot push requests.");
+    if (client) {
+      throw new IllegalStateException("Client cannot push requests.");
+    }
     return newStream(associatedStreamId, requestHeaders, out);
   }
 
@@ -274,7 +281,8 @@ public final class PatchHttp2Connection implements Closeable {
 
   @SuppressFBWarnings(
       value = "BC_IMPOSSIBLE_CAST",
-      justification = "Shadowing relocates Http2Connection to this class.")
+      justification = "Shadowing relocates Http2Connection to this class."
+  )
   private Http2Stream newStream(int associatedStreamId, List<Header> requestHeaders, boolean out)
       throws IOException {
     boolean outFinished = !out;
@@ -297,10 +305,16 @@ public final class PatchHttp2Connection implements Closeable {
         ----------------------------------------------
         | stream = new Http2Stream(streamId, this, outFinished, inFinished, null);
         ---------------------------------------------- */
-        stream =
-            new Http2Stream(
-                streamId, (Http2Connection) (Object) this, outFinished, inFinished, null);
-        flushHeaders = !out || bytesLeftInWriteWindow == 0L || stream.bytesLeftInWriteWindow == 0L;
+        stream = new Http2Stream(
+            streamId,
+            (Http2Connection) (Object) this,
+            outFinished,
+            inFinished,
+            null
+        );
+        flushHeaders = !out
+            || bytesLeftInWriteWindow == 0L
+            || stream.bytesLeftInWriteWindow == 0L;
         if (stream.isOpen()) {
           streams.put(streamId, stream);
         }
@@ -309,7 +323,8 @@ public final class PatchHttp2Connection implements Closeable {
         writer.synStream(outFinished, streamId, associatedStreamId, requestHeaders);
       } else if (client) {
         throw new IllegalArgumentException("client streams shouldn't have associated stream IDs");
-      } else { // HTTP/2 has a PUSH_PROMISE frame.
+      } else {
+        // HTTP/2 has a PUSH_PROMISE frame.
         writer.pushPromise(associatedStreamId, streamId, requestHeaders);
       }
     }
@@ -321,8 +336,7 @@ public final class PatchHttp2Connection implements Closeable {
     return stream;
   }
 
-  void writeSynReply(int streamId, boolean outFinished, List<Header> alternating)
-      throws IOException {
+  void writeSynReply(int streamId, boolean outFinished, List<Header> alternating) throws IOException {
     writer.synReply(outFinished, streamId, alternating);
   }
 
@@ -340,7 +354,8 @@ public final class PatchHttp2Connection implements Closeable {
    */
   public void writeData(int streamId, boolean outFinished, Buffer buffer, long byteCount)
       throws IOException {
-    if (byteCount == 0) { // Empty data frames are not flow-controlled.
+    if (byteCount == 0) {
+      // Empty data frames are not flow-controlled.
       writer.data(outFinished, streamId, buffer, 0);
       return;
     }
@@ -355,10 +370,12 @@ public final class PatchHttp2Connection implements Closeable {
             if (!streams.containsKey(streamId)) {
               throw new IOException("stream closed");
             }
-            PatchHttp2Connection.this.wait(); // Wait until we receive a WINDOW_UPDATE.
+            // Wait until we receive a WINDOW_UPDATE.
+            PatchHttp2Connection.this.wait();
           }
         } catch (InterruptedException e) {
-          Thread.currentThread().interrupt(); // Retain interrupted status.
+          // Retain interrupted status.
+          Thread.currentThread().interrupt();
           throw new InterruptedIOException();
         }
 
@@ -374,17 +391,16 @@ public final class PatchHttp2Connection implements Closeable {
 
   void writeSynResetLater(final int streamId, final ErrorCode errorCode) {
     try {
-      writerExecutor.execute(
-          new NamedRunnable("OkHttp %s stream %d", hostname, streamId) {
-            @Override
-            public void execute() {
-              try {
-                writeSynReset(streamId, errorCode);
-              } catch (IOException e) {
-                failConnection();
-              }
-            }
-          });
+      writerExecutor.execute(new NamedRunnable("OkHttp %s stream %d", hostname, streamId) {
+        @Override
+        public void execute() {
+          try {
+            writeSynReset(streamId, errorCode);
+          } catch (IOException e) {
+            failConnection();
+          }
+        }
+      });
     } catch (RejectedExecutionException ignored) {
       // This connection has been closed.
     }
@@ -406,7 +422,8 @@ public final class PatchHttp2Connection implements Closeable {
                 failConnection();
               }
             }
-          });
+          }
+      );
     } catch (RejectedExecutionException ignored) {
       // This connection has been closed.
     }
@@ -462,13 +479,17 @@ public final class PatchHttp2Connection implements Closeable {
     }
   }
 
-  /** For testing: sends a ping and waits for a pong. */
+  /**
+   * For testing: sends a ping and waits for a pong.
+   */
   void writePingAndAwaitPong() throws InterruptedException {
     writePing();
     awaitPong();
   }
 
-  /** For testing: sends a ping to be awaited with {@link #awaitPong}. */
+  /**
+   * For testing: sends a ping to be awaited with {@link #awaitPong}.
+   */
   void writePing() {
     synchronized (this) {
       awaitPingsSent++;
@@ -476,7 +497,9 @@ public final class PatchHttp2Connection implements Closeable {
     writePing(false, AWAIT_PING, 0x4f4b6f6b /* "OKok" */);
   }
 
-  /** For testing: awaits a pong. */
+  /**
+   * For testing: awaits a pong.
+   */
   synchronized void awaitPong() throws InterruptedException {
     while (awaitPongsReceived < awaitPingsSent) {
       wait();
@@ -539,30 +562,33 @@ public final class PatchHttp2Connection implements Closeable {
         try {
           stream.close(streamCode);
         } catch (IOException e) {
-          if (thrown != null) thrown = e;
+          if (thrown != null) {
+            thrown = e;
+          }
         }
       }
     }
-
     // Close the writer to release its resources (such as deflaters).
     try {
       writer.close();
     } catch (IOException e) {
-      if (thrown == null) thrown = e;
+      if (thrown == null) {
+        thrown = e;
+      }
     }
-
     // Close the socket to break out the reader thread, which will clean up after itself.
     try {
       socket.close();
     } catch (IOException e) {
       thrown = e;
     }
-
     // Release the threads.
     writerExecutor.shutdown();
     pushExecutor.shutdown();
 
-    if (thrown != null) throw thrown;
+    if (thrown != null) {
+      throw thrown;
+    }
   }
 
   private void failConnection() {
@@ -600,7 +626,9 @@ public final class PatchHttp2Connection implements Closeable {
     Util.threadFactory("OkHttp " + hostname, true).newThread(readerRunnable).start();
   }
 
-  /** Merges {@code settings} into this peer's settings and sends them to the remote peer. */
+  /**
+   * Merges {@code settings} into this peer's settings and sends them to the remote peer.
+   */
   public void setSettings(Settings settings) throws IOException {
     synchronized (writer) {
       synchronized (this) {
@@ -614,10 +642,13 @@ public final class PatchHttp2Connection implements Closeable {
   }
 
   public synchronized boolean isHealthy(long nowNs) {
-    if (shutdown) return false;
-
+    if (shutdown) {
+      return false;
+    }
     // A degraded pong is overdue.
-    if (degradedPongsReceived < degradedPingsSent && nowNs >= degradedPongDeadlineNs) return false;
+    if (degradedPongsReceived < degradedPingsSent && nowNs >= degradedPongDeadlineNs) {
+      return false;
+    }
 
     return true;
   }
@@ -639,18 +670,20 @@ public final class PatchHttp2Connection implements Closeable {
    */
   void sendDegradedPingLater() {
     synchronized (this) {
-      if (degradedPongsReceived < degradedPingsSent) return; // Already awaiting a degraded pong.
+      if (degradedPongsReceived < degradedPingsSent) {
+        // Already awaiting a degraded pong.
+        return;
+      }
       degradedPingsSent++;
       degradedPongDeadlineNs = System.nanoTime() + DEGRADED_PONG_TIMEOUT_NS;
     }
     try {
-      writerExecutor.execute(
-          new NamedRunnable("OkHttp %s ping", hostname) {
-            @Override
-            public void execute() {
-              writePing(false, DEGRADED_PING, 0);
-            }
-          });
+      writerExecutor.execute(new NamedRunnable("OkHttp %s ping", hostname) {
+        @Override
+        public void execute() {
+          writePing(false, DEGRADED_PING, 0);
+        }
+      });
     } catch (RejectedExecutionException ignored) {
       // This connection has been closed.
     }
@@ -679,11 +712,11 @@ public final class PatchHttp2Connection implements Closeable {
           socket,
           ((InetSocketAddress) socket.getRemoteSocketAddress()).getHostName(),
           Okio.buffer(Okio.source(socket)),
-          Okio.buffer(Okio.sink(socket)));
+          Okio.buffer(Okio.sink(socket))
+      );
     }
 
-    public Builder socket(
-        Socket socket, String hostname, BufferedSource source, BufferedSink sink) {
+    public Builder socket(Socket socket, String hostname, BufferedSource source, BufferedSink sink) {
       this.socket = socket;
       this.hostname = hostname;
       this.source = source;
@@ -729,7 +762,8 @@ public final class PatchHttp2Connection implements Closeable {
       ErrorCode streamErrorCode = ErrorCode.INTERNAL_ERROR;
       try {
         reader.readConnectionPreface(this);
-        while (reader.nextFrame(false, this)) {}
+        while (reader.nextFrame(false, this)) {
+        }
         connectionErrorCode = ErrorCode.NO_ERROR;
         streamErrorCode = ErrorCode.CANCEL;
       } catch (IOException e) {
@@ -767,9 +801,14 @@ public final class PatchHttp2Connection implements Closeable {
     @Override
     @SuppressFBWarnings(
         value = "BC_IMPOSSIBLE_CAST",
-        justification = "Shadowing relocates Http2Connection to PatchHttp2Connection.")
+        justification = "Shadowing relocates Http2Connection to PatchHttp2Connection."
+    )
     public void headers(
-        boolean inFinished, int streamId, int associatedStreamId, List<Header> headerBlock) {
+        boolean inFinished,
+        int streamId,
+        int associatedStreamId,
+        List<Header> headerBlock
+    ) {
       if (pushedStream(streamId)) {
         pushHeadersLater(streamId, headerBlock, inFinished);
         return;
@@ -780,14 +819,17 @@ public final class PatchHttp2Connection implements Closeable {
 
         if (stream == null) {
           // If we're shutdown, don't bother with this stream.
-          if (shutdown) return;
-
+          if (shutdown) {
+            return;
+          }
           // If the stream ID is less than the last created ID, assume it's already closed.
-          if (streamId <= lastGoodStreamId) return;
-
+          if (streamId <= lastGoodStreamId) {
+            return;
+          }
           // If the stream ID is in the client's namespace, assume it's already closed.
-          if (streamId % 2 == nextStreamId % 2) return;
-
+          if (streamId % 2 == nextStreamId % 2) {
+            return;
+          }
           // Create a stream.
           Headers headers = Util.toHeaders(headerBlock);
           /* Cast for compilation; shadowing relocates Http2Connection to this class.
@@ -795,37 +837,37 @@ public final class PatchHttp2Connection implements Closeable {
           | final Http2Stream newStream = new Http2Stream(streamId, Http2Connection.this,
           |     false, inFinished, headers);
           ---------------------------------------------- */
-          final Http2Stream newStream =
-              new Http2Stream(
-                  streamId,
-                  (Http2Connection) (Object) PatchHttp2Connection.this,
-                  false,
-                  inFinished,
-                  headers);
+          final Http2Stream newStream = new Http2Stream(
+              streamId,
+              (Http2Connection) (Object) PatchHttp2Connection.this,
+              false,
+              inFinished,
+              headers
+          );
           lastGoodStreamId = streamId;
           streams.put(streamId, newStream);
-          listenerExecutor.execute(
-              new NamedRunnable("OkHttp %s stream %d", hostname, streamId) {
-                @Override
-                public void execute() {
-                  try {
-                    listener.onStream(newStream);
-                  } catch (IOException e) {
-                    Platform.get().log(INFO, "Http2Connection.Listener failure for " + hostname, e);
-                    try {
-                      newStream.close(ErrorCode.PROTOCOL_ERROR);
-                    } catch (IOException ignored) {
-                    }
-                  }
+          listenerExecutor.execute(new NamedRunnable("OkHttp %s stream %d", hostname, streamId) {
+            @Override
+            public void execute() {
+              try {
+                listener.onStream(newStream);
+              } catch (IOException e) {
+                Platform.get().log(INFO, "Http2Connection.Listener failure for " + hostname, e);
+                try {
+                  newStream.close(ErrorCode.PROTOCOL_ERROR);
+                } catch (IOException ignored) {
                 }
-              });
+              }
+            }
+          });
           return;
         }
       }
-
       // Update an existing stream.
       stream.receiveHeaders(headerBlock);
-      if (inFinished) stream.receiveFin();
+      if (inFinished) {
+        stream.receiveFin();
+      }
     }
 
     @Override
@@ -843,13 +885,12 @@ public final class PatchHttp2Connection implements Closeable {
     @Override
     public void settings(final boolean clearPrevious, final Settings settings) {
       try {
-        writerExecutor.execute(
-            new NamedRunnable("OkHttp %s ACK Settings", hostname) {
-              @Override
-              public void execute() {
-                applyAndAckSettings(clearPrevious, settings);
-              }
-            });
+        writerExecutor.execute(new NamedRunnable("OkHttp %s ACK Settings", hostname) {
+          @Override
+          public void execute() {
+            applyAndAckSettings(clearPrevious, settings);
+          }
+        });
       } catch (RejectedExecutionException ignored) {
         // This connection has been closed.
       }
@@ -861,15 +902,16 @@ public final class PatchHttp2Connection implements Closeable {
       synchronized (writer) {
         synchronized (PatchHttp2Connection.this) {
           int priorWriteWindowSize = peerSettings.getInitialWindowSize();
-          if (clearPrevious) peerSettings.clear();
+          if (clearPrevious) {
+            peerSettings.clear();
+          }
           peerSettings.merge(settings);
           int peerInitialWindowSize = peerSettings.getInitialWindowSize();
           if (peerInitialWindowSize != -1 && peerInitialWindowSize != priorWriteWindowSize) {
             delta = peerInitialWindowSize - priorWriteWindowSize;
-            streamsToNotify =
-                !streams.isEmpty()
-                    ? streams.values().toArray(new Http2Stream[streams.size()])
-                    : null;
+            streamsToNotify = !streams.isEmpty()
+                ? streams.values().toArray(new Http2Stream[streams.size()])
+                : null;
           }
         }
         try {
@@ -885,13 +927,12 @@ public final class PatchHttp2Connection implements Closeable {
           }
         }
       }
-      listenerExecutor.execute(
-          new NamedRunnable("OkHttp %s settings", hostname) {
-            @Override
-            public void execute() {
-              listener.onSettings(PatchHttp2Connection.this);
-            }
-          });
+      listenerExecutor.execute(new NamedRunnable("OkHttp %s settings", hostname) {
+        @Override
+        public void execute() {
+          listener.onSettings(PatchHttp2Connection.this);
+        }
+      });
     }
 
     @Override
@@ -924,16 +965,15 @@ public final class PatchHttp2Connection implements Closeable {
 
     @Override
     public void goAway(int lastGoodStreamId, ErrorCode errorCode, ByteString debugData) {
-      if (debugData.size() > 0) { // TODO: log the debugData
+      if (debugData.size() > 0) {
+        // TODO: log the debugData
       }
-
       // Copy the streams first. We don't want to hold a lock when we call receiveRstStream().
       Http2Stream[] streamsCopy;
       synchronized (PatchHttp2Connection.this) {
         streamsCopy = streams.values().toArray(new Http2Stream[streams.size()]);
         shutdown = true;
       }
-
       // Fail all streams created after the last good stream ID.
       for (Http2Stream http2Stream : streamsCopy) {
         if (http2Stream.getId() > lastGoodStreamId && http2Stream.isLocallyInitiated()) {
@@ -972,12 +1012,20 @@ public final class PatchHttp2Connection implements Closeable {
 
     @Override
     public void alternateService(
-        int streamId, String origin, ByteString protocol, String host, int port, long maxAge) {
+        int streamId,
+        String origin,
+        ByteString protocol,
+        String host,
+        int port,
+        long maxAge
+    ) {
       // TODO: register alternate service.
     }
   }
 
-  /** Even, positive numbered streams are pushed streams in HTTP/2. */
+  /**
+   * Even, positive numbered streams are pushed streams in HTTP/2.
+   */
   boolean pushedStream(int streamId) {
     return streamId != 0 && (streamId & 1) == 0;
   }
@@ -994,46 +1042,49 @@ public final class PatchHttp2Connection implements Closeable {
       currentPushRequests.add(streamId);
     }
     try {
-      pushExecutorExecute(
-          new NamedRunnable("OkHttp %s Push Request[%s]", hostname, streamId) {
-            @Override
-            public void execute() {
-              boolean cancel = pushObserver.onRequest(streamId, requestHeaders);
-              try {
-                if (cancel) {
-                  writer.rstStream(streamId, ErrorCode.CANCEL);
-                  synchronized (PatchHttp2Connection.this) {
-                    currentPushRequests.remove(streamId);
-                  }
-                }
-              } catch (IOException ignored) {
+      pushExecutorExecute(new NamedRunnable("OkHttp %s Push Request[%s]", hostname, streamId) {
+        @Override
+        public void execute() {
+          boolean cancel = pushObserver.onRequest(streamId, requestHeaders);
+          try {
+            if (cancel) {
+              writer.rstStream(streamId, ErrorCode.CANCEL);
+              synchronized (PatchHttp2Connection.this) {
+                currentPushRequests.remove(streamId);
               }
             }
-          });
+          } catch (IOException ignored) {
+          }
+        }
+      });
     } catch (RejectedExecutionException ignored) {
       // This connection has been closed.
     }
   }
 
   void pushHeadersLater(
-      final int streamId, final List<Header> requestHeaders, final boolean inFinished) {
+      final int streamId,
+      final List<Header> requestHeaders,
+      final boolean inFinished
+  ) {
     try {
-      pushExecutorExecute(
-          new NamedRunnable("OkHttp %s Push Headers[%s]", hostname, streamId) {
-            @Override
-            public void execute() {
-              boolean cancel = pushObserver.onHeaders(streamId, requestHeaders, inFinished);
-              try {
-                if (cancel) writer.rstStream(streamId, ErrorCode.CANCEL);
-                if (cancel || inFinished) {
-                  synchronized (PatchHttp2Connection.this) {
-                    currentPushRequests.remove(streamId);
-                  }
-                }
-              } catch (IOException ignored) {
+      pushExecutorExecute(new NamedRunnable("OkHttp %s Push Headers[%s]", hostname, streamId) {
+        @Override
+        public void execute() {
+          boolean cancel = pushObserver.onHeaders(streamId, requestHeaders, inFinished);
+          try {
+            if (cancel) {
+              writer.rstStream(streamId, ErrorCode.CANCEL);
+            }
+            if (cancel || inFinished) {
+              synchronized (PatchHttp2Connection.this) {
+                currentPushRequests.remove(streamId);
               }
             }
-          });
+          } catch (IOException ignored) {
+          }
+        }
+      });
     } catch (RejectedExecutionException ignored) {
       // This connection has been closed.
     }
@@ -1047,41 +1098,44 @@ public final class PatchHttp2Connection implements Closeable {
       final int streamId,
       final BufferedSource source,
       final int byteCount,
-      final boolean inFinished)
-      throws IOException {
+      final boolean inFinished
+  ) throws IOException {
     final Buffer buffer = new Buffer();
-    source.require(byteCount); // Eagerly read the frame before firing client thread.
+    // Eagerly read the frame before firing client thread.
+    source.require(byteCount);
     source.read(buffer, byteCount);
-    if (buffer.size() != byteCount) throw new IOException(buffer.size() + " != " + byteCount);
-    pushExecutorExecute(
-        new NamedRunnable("OkHttp %s Push Data[%s]", hostname, streamId) {
-          @Override
-          public void execute() {
-            try {
-              boolean cancel = pushObserver.onData(streamId, buffer, byteCount, inFinished);
-              if (cancel) writer.rstStream(streamId, ErrorCode.CANCEL);
-              if (cancel || inFinished) {
-                synchronized (PatchHttp2Connection.this) {
-                  currentPushRequests.remove(streamId);
-                }
-              }
-            } catch (IOException ignored) {
-            }
+    if (buffer.size() != byteCount) {
+      throw new IOException(buffer.size() + " != " + byteCount);
+    }
+    pushExecutorExecute(new NamedRunnable("OkHttp %s Push Data[%s]", hostname, streamId) {
+      @Override
+      public void execute() {
+        try {
+          boolean cancel = pushObserver.onData(streamId, buffer, byteCount, inFinished);
+          if (cancel) {
+            writer.rstStream(streamId, ErrorCode.CANCEL);
           }
-        });
-  }
-
-  void pushResetLater(final int streamId, final ErrorCode errorCode) {
-    pushExecutorExecute(
-        new NamedRunnable("OkHttp %s Push Reset[%s]", hostname, streamId) {
-          @Override
-          public void execute() {
-            pushObserver.onReset(streamId, errorCode);
+          if (cancel || inFinished) {
             synchronized (PatchHttp2Connection.this) {
               currentPushRequests.remove(streamId);
             }
           }
-        });
+        } catch (IOException ignored) {
+        }
+      }
+    });
+  }
+
+  void pushResetLater(final int streamId, final ErrorCode errorCode) {
+    pushExecutorExecute(new NamedRunnable("OkHttp %s Push Reset[%s]", hostname, streamId) {
+      @Override
+      public void execute() {
+        pushObserver.onReset(streamId, errorCode);
+        synchronized (PatchHttp2Connection.this) {
+          currentPushRequests.remove(streamId);
+        }
+      }
+    });
   }
 
   private synchronized void pushExecutorExecute(NamedRunnable namedRunnable) {
@@ -1090,15 +1144,16 @@ public final class PatchHttp2Connection implements Closeable {
     }
   }
 
-  /** Listener of streams and settings initiated by the peer. */
+  /**
+   * Listener of streams and settings initiated by the peer.
+   */
   public abstract static class Listener {
-    public static final Listener REFUSE_INCOMING_STREAMS =
-        new Listener() {
-          @Override
-          public void onStream(Http2Stream stream) throws IOException {
-            stream.close(REFUSED_STREAM);
-          }
-        };
+    public static final Listener REFUSE_INCOMING_STREAMS = new Listener() {
+      @Override
+      public void onStream(Http2Stream stream) throws IOException {
+        stream.close(REFUSED_STREAM);
+      }
+    };
 
     /**
      * Handle a new stream from this connection's peer. Implementations should respond by either

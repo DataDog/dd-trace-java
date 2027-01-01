@@ -13,7 +13,6 @@ import static datadog.trace.api.KnownTags.DD_INSTRUMENTATION_TIME_MS;
 import static datadog.trace.api.KnownTags.DD_PROPAGATED_HASH;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.context.ContextScope;
 import datadog.trace.api.BaseHash;
 import datadog.trace.api.Config;
@@ -51,18 +50,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
-
   private static final Logger log = LoggerFactory.getLogger(JDBCDecorator.class);
-
-  /** Old drivers and pool proxies may not implement getClientInfo at all. */
+  /**
+   * Old drivers and pool proxies may not implement getClientInfo at all.
+   */
   private static final ClassLatch<Connection, Properties, SQLException> CLIENT_INFO_LATCH =
       new ClassLatch<Connection, Properties, SQLException>() {
-        @Override
-        protected Properties apply(Connection connection) throws SQLException {
-          return handleAbstractMethod(connection, "getClientInfo", Connection::getClientInfo);
-        }
-      };
-
+    @Override
+    protected Properties apply(Connection connection) throws SQLException {
+      return handleAbstractMethod(connection, "getClientInfo", Connection::getClientInfo);
+    }
+  };
   public static final JDBCDecorator DECORATE = new JDBCDecorator();
   public static final CharSequence JAVA_JDBC = UTF8BytesString.create("java-jdbc");
   public static final CharSequence DATABASE_QUERY = UTF8BytesString.create("database.query");
@@ -73,25 +71,25 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       UTF8BytesString.create("java-jdbc-prepared_statement");
   private static final String DEFAULT_SERVICE_NAME =
       SpanNaming.instance().namingSchema().database().service("jdbc");
-
   public static final String DD_INSTRUMENTATION_PREFIX = "_DD_";
   public static final String DD_ORACLE_SERVICE_HASH_PREFIX = "_DD_DDSH:";
   private static final String ORACLE_ACTION_CLIENT_INFO = "OCSID.ACTION";
-
   public static final String DBM_PROPAGATION_MODE = Config.get().getDbmPropagationMode();
   private static final boolean DBM_INJECT_SQL_BASE_HASH = Config.get().isDbmInjectSqlBaseHash();
   private static final boolean PROPAGATE_PROCESS_TAGS =
       Config.get().isExperimentalPropagateProcessTagsEnabled();
-  public static final boolean INJECT_COMMENT =
-      DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_FULL)
-          || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_STATIC)
-          || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_DYNAMIC_SERVICE);
+  public static final boolean INJECT_COMMENT = DBM_PROPAGATION_MODE.equals(
+          DBM_PROPAGATION_MODE_FULL
+      )
+      || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_STATIC)
+      || DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_DYNAMIC_SERVICE);
   private static final boolean INJECT_TRACE_CONTEXT =
       DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_FULL);
-  private static final boolean INJECT_ORACLE_SERVICE_HASH_ACTION =
-      DBM_PROPAGATION_MODE.equals(DBM_PROPAGATION_MODE_DYNAMIC_SERVICE)
-          && PROPAGATE_PROCESS_TAGS
-          && Config.get().isDbmPropagationOracleActionOnlyEnabled();
+  private static final boolean INJECT_ORACLE_SERVICE_HASH_ACTION = DBM_PROPAGATION_MODE.equals(
+          DBM_PROPAGATION_MODE_DYNAMIC_SERVICE
+      )
+      && PROPAGATE_PROCESS_TAGS
+      && Config.get().isDbmPropagationOracleActionOnlyEnabled();
   public static final boolean DBM_TRACE_PREPARED_STATEMENTS =
       Config.get().isDbmTracePreparedStatements();
   public static final boolean DBM_ALWAYS_APPEND_SQL_COMMENT =
@@ -100,8 +98,8 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       Config.get().isDbMetadataFetchingOnConnectEnabled();
   private static final boolean FETCH_DB_METADATA_ON_QUERY =
       Config.get().isDbMetadataFetchingOnQueryEnabled();
-
-  private volatile boolean warnedAboutDBMPropagationMode = false; // to log a warning only once
+  // to log a warning only once
+  private volatile boolean warnedAboutDBMPropagationMode = false;
   private volatile boolean loggedInjectionError = false;
 
   public static void logMissingQueryInfo(Statement statement) throws SQLException {
@@ -109,18 +107,23 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       log.debug(
           "No query info in {} with {}",
           statement.getClass(),
-          statement.getConnection().getClass());
+          statement.getConnection().getClass()
+      );
     }
   }
 
   public static void logQueryInfoInjection(
-      Connection connection, Statement statement, DBQueryInfo info) {
+      Connection connection,
+      Statement statement,
+      DBQueryInfo info
+  ) {
     if (log.isDebugEnabled()) {
       log.debug(
           "injected {} into {} from {}",
           info.getSql(),
           statement.getClass(),
-          connection.getClass());
+          connection.getClass()
+      );
     }
   }
 
@@ -137,12 +140,14 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
   @Override
   protected String service() {
-    return DEFAULT_SERVICE_NAME; // Overridden by onConnection
+    // Overridden by onConnection
+    return DEFAULT_SERVICE_NAME;
   }
 
   @Override
   protected CharSequence component() {
-    return JAVA_JDBC; // Overridden by onStatement and onPreparedStatement
+    // Overridden by onStatement and onPreparedStatement
+    return JAVA_JDBC;
   }
 
   @Override
@@ -194,7 +199,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   }
 
   public static JDBCConnectionContext parseConnectionContext(
-      final Connection connection, ContextStore<Connection, JDBCConnectionContext> contextStore) {
+      final Connection connection,
+      ContextStore<Connection, JDBCConnectionContext> contextStore
+  ) {
     if (connection == null) {
       return JDBCConnectionContext.DEFAULT;
     }
@@ -317,7 +324,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     withQueryInfo(span, dbQueryInfo, JDBC_PREPARED_STATEMENT);
   }
 
-  /** Whether the span was started for a prepared statement execution. */
+  /**
+   * Whether the span was started for a prepared statement execution.
+   */
   public static boolean isPreparedStatementSpan(AgentSpan span) {
     return JDBC_PREPARED_STATEMENT.equals(span.spanContext().getIntegrationName());
   }
@@ -372,8 +381,7 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
    *
    * @return the hash in ACTION, or {@code null} if ACTION propagation is disabled or failed
    */
-  public String setServiceHashAction(
-      Connection connection, JDBCConnectionContext connectionContext) {
+  public String setServiceHashAction(Connection connection, JDBCConnectionContext connectionContext) {
     if (!usesOracleServiceHashAction(connectionContext.getDbInfo())) {
       return null;
     }
@@ -396,7 +404,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       }
       try {
         connection.setClientInfo(
-            ORACLE_ACTION_CLIENT_INFO, DD_ORACLE_SERVICE_HASH_PREFIX + baseHash);
+            ORACLE_ACTION_CLIENT_INFO,
+            DD_ORACLE_SERVICE_HASH_PREFIX + baseHash
+        );
         connectionContext.markOracleServiceHashSet(baseHash);
         return baseHash;
       } catch (Throwable e) {
@@ -416,8 +426,10 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     if (error instanceof SQLClientInfoException) {
       final SQLClientInfoException clientInfoException = (SQLClientInfoException) error;
       return clientInfoException.getFailedProperties() != null
-          && ClientInfoStatus.REASON_UNKNOWN_PROPERTY.equals(
-              clientInfoException.getFailedProperties().get(ORACLE_ACTION_CLIENT_INFO));
+          && ClientInfoStatus.REASON_UNKNOWN_PROPERTY.equals(clientInfoException
+            .getFailedProperties()
+            .get(ORACLE_ACTION_CLIENT_INFO)
+          );
     }
     return false;
   }
@@ -432,7 +444,6 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
    */
   public void setAction(AgentSpan span, Connection connection) {
     try {
-
       Integer priority = span.forceSamplingDecision();
       if (priority == null) {
         return;
@@ -466,11 +477,11 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
     final byte VERSION = 0;
     final long spanID = Config.get().getIdGenerationStrategy().generateSpanId();
     // potentially get build span like here
-    AgentSpan instrumentationSpan =
-        AgentTracer.get()
-            .singleSpanBuilder("java-jdbc", "set context_info")
-            .withTag("dd.instrumentation", true)
-            .start();
+    AgentSpan instrumentationSpan = AgentTracer
+      .get()
+      .singleSpanBuilder("java-jdbc", "set context_info")
+      .withTag("dd.instrumentation", true)
+      .start();
     DECORATE.afterStart(instrumentationSpan);
     DECORATE.onConnection(instrumentationSpan, connectionContext);
     try (ContextScope scope = activateSpan(instrumentationSpan)) {
@@ -522,7 +533,6 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   public void setApplicationName(AgentSpan span, Connection connection) {
     final long startTime = System.currentTimeMillis();
     try {
-
       Integer priority = span.forceSamplingDecision();
       if (priority == null) {
         return;
@@ -543,7 +553,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
 
   @Override
   protected void postProcessServiceAndOperationName(
-      AgentSpan span, DatabaseClientDecorator.NamingEntry namingEntry) {
+      AgentSpan span,
+      DatabaseClientDecorator.NamingEntry namingEntry
+  ) {
     if (namingEntry.getService() != null) {
       span.setServiceName(namingEntry.getService(), component());
     }
@@ -555,8 +567,9 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
       if (!warnedAboutDBMPropagationMode) {
         log.warn(
             "Using DBM_PROPAGATION_MODE in 'full' mode is not supported for {}. "
-                + "See https://docs.datadoghq.com/database_monitoring/connect_dbm_and_apm/ for more info.",
-            dbInfo.getType());
+            + "See https://docs.datadoghq.com/database_monitoring/connect_dbm_and_apm/ for more info.",
+            dbInfo.getType()
+        );
         warnedAboutDBMPropagationMode = true;
       }
       return false;
@@ -567,14 +580,16 @@ public class JDBCDecorator extends DatabaseClientDecorator<DBInfo> {
   private void logInjectionErrorOnce(String vessel, Throwable t) {
     if (!loggedInjectionError) {
       loggedInjectionError = true;
-      log.warn(
-          LogCollector.EXCLUDE_TELEMETRY, // nothing we can do on our side about this
-          "Failed to set extra DBM data in {}. "
-              + "To disable this behavior, set trace_prepared_statements to 'false'. "
-              + "See https://docs.datadoghq.com/database_monitoring/connect_dbm_and_apm/ for more info. "
-              + "Will not log again for this kind of error.\n{}",
-          vessel,
-          t);
+      log
+        .warn(
+            LogCollector.EXCLUDE_TELEMETRY, // nothing we can do on our side about this
+            "Failed to set extra DBM data in {}. "
+            + "To disable this behavior, set trace_prepared_statements to 'false'. "
+            + "See https://docs.datadoghq.com/database_monitoring/connect_dbm_and_apm/ for more info. "
+            + "Will not log again for this kind of error.\n{}",
+            vessel,
+            t
+        );
     }
   }
 }

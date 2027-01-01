@@ -1,11 +1,12 @@
 package datadog.smoketest.jmx;
 
 import static java.lang.management.ManagementFactory.getPlatformMBeanServer;
-
 import javax.management.ObjectName;
 import javax.management.StandardMBean;
 
-/** Reproduces the build-time MXBean registration performed by Oracle JDBC. */
+/**
+ * Reproduces the build-time MXBean registration performed by Oracle JDBC.
+ */
 public class JmxApplication {
   public static void main(String[] args) {
     if (!BuildTimeRegistration.INITIALIZED) {
@@ -20,9 +21,10 @@ public class JmxApplication {
     static {
       try {
         getPlatformMBeanServer()
-            .registerMBean(
-                new StandardMBean(new Diagnostics(), DiagnosticsMXBean.class, true),
-                new ObjectName("datadog.reproducer:type=Diagnostics"));
+          .registerMBean(
+              new StandardMBean(new Diagnostics(), DiagnosticsMXBean.class, true),
+              new ObjectName("datadog.reproducer:type=Diagnostics")
+          );
         System.out.println("Build-time MXBean registered");
         INITIALIZED = true;
       } catch (Exception e) {

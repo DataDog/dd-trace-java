@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-
 import io.micronaut.http.HttpResponse;
 import org.tabletest.junit.TableTest;
 
 class MicronautDecoratorTest {
-
-  /** Codes outside the HttpStatus enum make HttpResponse.getStatus() throw. */
+  /**
+   * Codes outside the HttpStatus enum make HttpResponse.getStatus() throw.
+   */
   @TableTest({
     "scenario          | code",
     "standard          | 200 ",

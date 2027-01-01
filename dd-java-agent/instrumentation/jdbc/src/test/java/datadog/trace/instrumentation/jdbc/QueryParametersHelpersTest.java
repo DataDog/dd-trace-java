@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jdbc;
 
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.tooling.InstrumenterModule;
 import java.util.List;
 import java.util.stream.Stream;
@@ -15,12 +14,12 @@ import org.junit.jupiter.params.provider.MethodSource;
  * capture fails when it is on in an application class loader.
  */
 class QueryParametersHelpersTest {
-
   static Stream<InstrumenterModule> captureInstrumentations() {
     return Stream.of(
         new PreparedStatementQueryParametersInstrumentation(),
         new DB2PreparedStatementQueryParametersInstrumentation(),
-        new StatementQueryParametersInstrumentation());
+        new StatementQueryParametersInstrumentation()
+    );
   }
 
   @ParameterizedTest
@@ -28,8 +27,8 @@ class QueryParametersHelpersTest {
   void captureClassesAreInjected(InstrumenterModule module) {
     List<String> helpers = asList(module.helperClassNames());
     assertTrue(helpers.contains(QueryParameters.class.getName()), () -> "helpers: " + helpers);
-    assertTrue(
-        helpers.contains(QueryParameters.class.getName() + "$NamedParameter"),
-        () -> "helpers: " + helpers);
+    assertTrue(helpers.contains(QueryParameters.class.getName() + "$NamedParameter"), () ->
+        "helpers: "
+        + helpers);
   }
 }

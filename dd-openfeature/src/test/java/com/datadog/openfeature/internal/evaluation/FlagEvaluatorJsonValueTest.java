@@ -6,7 +6,6 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import dev.openfeature.sdk.MutableContext;
@@ -19,12 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** JSON variants keep exact integers, and other flag types keep doubles. */
+/**
+ * JSON variants keep exact integers, and other flag types keep doubles.
+ */
 class FlagEvaluatorJsonValueTest {
   private static final String VARIANT =
       "{\"name\":\"blue\",\"count\":5,\"big\":9007199254740993,\"ratio\":1.5,\"on\":true,"
-          + "\"none\":null,\"tags\":[\"a\",\"b\"],\"nested\":{\"items\":[1,{\"n\":2}]}}";
-
+      + "\"none\":null,\"tags\":[\"a\",\"b\"],\"nested\":{\"items\":[1,{\"n\":2}]}}";
   private final FlagEvaluator evaluator = new FlagEvaluator(false, (f, s, a, v, id) -> false);
 
   @Test
@@ -75,10 +75,12 @@ class FlagEvaluatorJsonValueTest {
 
     assertEquals(
         new ArrayList<>(Value.objectToValue(source).asStructure().asObjectMap().keySet()),
-        new ArrayList<>(value.asStructure().asObjectMap().keySet()));
+        new ArrayList<>(value.asStructure().asObjectMap().keySet())
+    );
     assertEquals(
         new ArrayList<>(Value.objectToValue(source).asStructure().keySet()),
-        new ArrayList<>(value.asStructure().keySet()));
+        new ArrayList<>(value.asStructure().keySet())
+    );
   }
 
   @Test
@@ -92,14 +94,14 @@ class FlagEvaluatorJsonValueTest {
 
   @Test
   void keepsDoublesOutsideVariantValues() throws Exception {
-    final ServerConfiguration config =
-        UniversalFlagConfigParser.parse(
-            ("{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"JSON\","
-                    + "\"variations\":{\"on\":{\"key\":\"on\",\"value\":{\"n\":1}}},"
-                    + "\"allocations\":[{\"key\":\"a\",\"doLog\":true,\"rules\":[{\"conditions\":["
-                    + "{\"attribute\":\"age\",\"operator\":\"GTE\",\"value\":18}]}],"
-                    + "\"splits\":[{\"variationKey\":\"on\",\"shards\":[]}]}]}}}")
-                .getBytes(UTF_8));
+    final ServerConfiguration config = UniversalFlagConfigParser.parse((
+        "{\"flags\":{\"f\":{\"key\":\"f\",\"enabled\":true,\"variationType\":\"JSON\","
+        + "\"variations\":{\"on\":{\"key\":\"on\",\"value\":{\"n\":1}}},"
+        + "\"allocations\":[{\"key\":\"a\",\"doLog\":true,\"rules\":[{\"conditions\":["
+        + "{\"attribute\":\"age\",\"operator\":\"GTE\",\"value\":18}]}],"
+        + "\"splits\":[{\"variationKey\":\"on\",\"shards\":[]}]}]}}}")
+      .getBytes(UTF_8)
+    );
 
     final Object conditionValue =
         config.flags.get("f").allocations.get(0).rules.get(0).conditions.get(0).value;
@@ -111,27 +113,28 @@ class FlagEvaluatorJsonValueTest {
   void keepsIntegersExactForAFlagKeyedVariations() throws Exception {
     final ServerConfiguration config = config("variations", "JSON", "{\"n\":5}");
 
-    final Value value =
-        evaluator
-            .evaluate(config, Value.class, "variations", new Value(), new MutableContext("user"))
-            .getValue();
+    final Value value = evaluator
+      .evaluate(config, Value.class, "variations", new Value(), new MutableContext("user"))
+      .getValue();
 
     assertEquals(5, value.asStructure().asObjectMap().get("n"));
   }
 
   @Test
   void keepsIntegersExactInTheJsonApiEnvelope() throws Exception {
-    final ServerConfiguration config =
-        UniversalFlagConfigParser.parseJsonApi(
-            ("{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
-                    + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\","
-                    + "\"environment\":{\"name\":\"Test\"},"
-                    + flags("f", "JSON", "{\"big\":9007199254740993}")
-                    + "}}}")
-                .getBytes(UTF_8));
+    final ServerConfiguration config = UniversalFlagConfigParser.parseJsonApi((
+        "{\"data\":{\"type\":\"universal-flag-configuration\",\"attributes\":"
+        + "{\"createdAt\":\"2024-04-17T19:40:53.716Z\","
+        + "\"environment\":{\"name\":\"Test\"},"
+        + flags("f", "JSON", "{\"big\":9007199254740993}")
+        + "}}}")
+      .getBytes(UTF_8)
+    );
 
     assertEquals(
-        9007199254740993L, evaluate(config).getValue().asStructure().getValue("big").asObject());
+        9007199254740993L,
+        evaluate(config).getValue().asStructure().getValue("big").asObject()
+    );
   }
 
   @Test
@@ -141,7 +144,9 @@ class FlagEvaluatorJsonValueTest {
 
     assertEquals(5.0, integer.flags.get("f").variations.get("on").value);
     assertEquals(
-        "{n=5.0, l=[1.0]}", String.valueOf(string.flags.get("f").variations.get("on").value));
+        "{n=5.0, l=[1.0]}",
+        String.valueOf(string.flags.get("f").variations.get("on").value)
+    );
     assertFalse(string.flags.get("f").variations.get("on").value instanceof Value);
   }
 
@@ -161,9 +166,13 @@ class FlagEvaluatorJsonValueTest {
   }
 
   private static ServerConfiguration config(
-      final String key, final String type, final String variantValue) throws Exception {
-    return UniversalFlagConfigParser.parse(
-        ("{" + flags(key, type, variantValue) + "}").getBytes(UTF_8));
+      final String key,
+      final String type,
+      final String variantValue
+  ) throws Exception {
+    return UniversalFlagConfigParser.parse(("{" + flags(key, type, variantValue) + "}")
+      .getBytes(UTF_8)
+    );
   }
 
   private static String flags(final String key, final String type, final String variantValue) {

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -22,7 +21,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class LdapInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private LdapInjectionModule module;
 
   @BeforeEach
@@ -32,25 +30,59 @@ class LdapInjectionModuleTest extends IastModuleImplJavaTestBase {
 
   // in args, 'null' stands for a null element and '23L' for the Long 23
   @TableTest({
-    "scenario                     | name       | filter                                 | args               | mark                | expected                                                         ",
-    "marked for LDAP injection    | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [a==>r<==g1, arg2] | LDAP_INJECTION_MARK |                                                                  ",
-    "empty values                 | ''         | ''                                     | []                 | NOT_MARKED          |                                                                  ",
-    "untainted values             | name       | '(&(uid={0})(userPassword={1}))'       | [arg1, arg2]       | NOT_MARKED          |                                                                  ",
-    "null name                    |            | '(&(uid={0})(userPassword={1}))'       | [arg1, arg2]       | NOT_MARKED          |                                                                  ",
-    "null filter                  | name       |                                        | [arg1, arg2]       | NOT_MARKED          |                                                                  ",
-    "null args                    | name       | '(&(uid=arg1)(userPassword=arg2))'     |                    | NOT_MARKED          |                                                                  ",
-    "null arg element             | name       | '(&(uid={0})(userPassword={1}))'       | [arg1, null]       | NOT_MARKED          |                                                                  ",
-    "fully tainted name           | ==>name<== | '(&(uid={0})(userPassword={1}))'       | [arg1, arg2]       | NOT_MARKED          | '==>name<== (&(uid={0})(userPassword={1})) arg1 arg2'            ",
-    "partially tainted name       | na==>m<==e | '(&(uid={0})(userPassword={1}))'       | [arg1, arg2]       | NOT_MARKED          | 'na==>m<==e (&(uid={0})(userPassword={1})) arg1 arg2'            ",
-    "tainted name and filter      | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [arg1, arg2]       | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})(userPassword={1})) arg1 arg2'      ",
-    "tainted name, filter and arg | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [a==>r<==g1, arg2] | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})(userPassword={1})) a==>r<==g1 arg2'",
-    "non-string arg               | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [23L, a==>r<==g2]  | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})(userPassword={1})) 23 a==>r<==g2'  ",
-    "non-string and null args     | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [23L, null]        | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})(userPassword={1})) 23'             ",
-    "marked for SQL injection     | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))' | [a==>r<==g1, arg2] | SQL_INJECTION_MARK  | 'na==>m<==e (&(==>uid<==={0})(userPassword={1})) a==>r<==g1 arg2'"
+      "scenario                     | name       | filter                                "
+      + " | args               | mark                | expected                            "
+      + "                             ",
+      "marked for LDAP injection    | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [a==>r<==g1, arg2] | LDAP_INJECTION_MARK |                                    "
+      + "                              ",
+      "empty values                 | ''         | ''                                    "
+      + " | []                 | NOT_MARKED          |                                     "
+      + "                             ",
+      "untainted values             | name       | '(&(uid={0})(userPassword={1}))'      "
+      + " | [arg1, arg2]       | NOT_MARKED          |                                     "
+      + "                             ",
+      "null name                    |            | '(&(uid={0})(userPassword={1}))'      "
+      + " | [arg1, arg2]       | NOT_MARKED          |                                     "
+      + "                             ",
+      "null filter                  | name       |                                       "
+      + " | [arg1, arg2]       | NOT_MARKED          |                                     "
+      + "                             ",
+      "null args                    | name       | '(&(uid=arg1)(userPassword=arg2))'    "
+      + " |                    | NOT_MARKED          |                                     "
+      + "                             ",
+      "null arg element             | name       | '(&(uid={0})(userPassword={1}))'      "
+      + " | [arg1, null]       | NOT_MARKED          |                                     "
+      + "                             ",
+      "fully tainted name           | ==>name<== | '(&(uid={0})(userPassword={1}))'      "
+      + " | [arg1, arg2]       | NOT_MARKED          | '==>name<== (&(uid={0})"
+      + "(userPassword={1})) arg1 arg2'            ",
+      "partially tainted name       | na==>m<==e | '(&(uid={0})(userPassword={1}))'      "
+      + " | [arg1, arg2]       | NOT_MARKED          | 'na==>m<==e (&(uid={0})"
+      + "(userPassword={1})) arg1 arg2'            ",
+      "tainted name and filter      | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [arg1, arg2]       | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})"
+      + "(userPassword={1})) arg1 arg2'      ",
+      "tainted name, filter and arg | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [a==>r<==g1, arg2] | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})"
+      + "(userPassword={1})) a==>r<==g1 arg2'",
+      "non-string arg               | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [23L, a==>r<==g2]  | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})"
+      + "(userPassword={1})) 23 a==>r<==g2'  ",
+      "non-string and null args     | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [23L, null]        | NOT_MARKED          | 'na==>m<==e (&(==>uid<==={0})"
+      + "(userPassword={1})) 23'             ",
+      "marked for SQL injection     | na==>m<==e | '(&(==>uid<==={0})(userPassword={1}))"
+      + "' | [a==>r<==g1, arg2] | SQL_INJECTION_MARK  | 'na==>m<==e (&(==>uid<==={0})"
+      + "(userPassword={1})) a==>r<==g1 arg2'"
   })
   void iastModuleDetectLdapInjectionOnSearch(
-      String name, String filter, List<String> args, String mark, String expected)
-      throws ReflectiveOperationException {
+      String name,
+      String filter,
+      List<String> args,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     int markValue = vulnerabilityMark(mark);
     String taintedName = addFromTaintFormat(ctx.getTaintedObjects(), name, markValue);
@@ -58,10 +90,8 @@ class LdapInjectionModuleTest extends IastModuleImplJavaTestBase {
     String taintedFilter = addFromTaintFormat(ctx.getTaintedObjects(), filter, markValue);
     objectHolder.add(taintedFilter);
     Object[] mappedArgs = mapTaintedElements(args, markValue);
-
     // when
     module.onDirContextSearch(taintedName, taintedFilter, mappedArgs);
-
     // then
     if (expected != null) {
       ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
@@ -70,17 +100,17 @@ class LdapInjectionModuleTest extends IastModuleImplJavaTestBase {
     } else {
       verify(reporter, never()).report(any(), any());
     }
-
     // when
     clearInvocations(reporter);
     when(tracer.activeSpan()).thenReturn(null);
     module.onDirContextSearch(taintedName, taintedFilter, mappedArgs);
-
     // then
     verify(reporter, never()).report(any(), any());
   }
 
-  /** Mirrors Groovy's {@code null.collect {}}, which yields an empty list for a null input. */
+  /**
+   * Mirrors Groovy's {@code null.collect {}}, which yields an empty list for a null input.
+   */
   private Object[] mapTaintedElements(List<String> elements, int mark) {
     if (elements == null) {
       return new Object[0];

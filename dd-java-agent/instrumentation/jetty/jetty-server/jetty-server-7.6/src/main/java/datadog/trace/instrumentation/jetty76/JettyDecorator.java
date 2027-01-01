@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.jetty76;
 
 import static datadog.trace.api.KnownTags.USER_PRINCIPAL;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.gateway.BlockResponseFunction;
 import datadog.trace.bootstrap.instrumentation.api.AgentPropagation;

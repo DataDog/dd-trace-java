@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.openai.core.http.Headers;
 import com.openai.core.http.HttpResponseFor;
 import com.openai.core.http.StreamResponse;
@@ -43,17 +42,19 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
   })
   @SuppressWarnings("unchecked")
   void wrapperKeepsHeaderCaptureButSkipsErrorCapture(
-      String kind, boolean completed, boolean failure) throws Exception {
+      String kind,
+      boolean completed,
+      boolean failure
+  ) throws Exception {
     CompletableFuture<HttpResponseFor<StreamResponse<String>>> source = new CompletableFuture<>();
     IllegalArgumentException cause = new IllegalArgumentException("request failed");
     Headers responseHeaders = Headers.builder().put("openai-organization", "test-org").build();
     AtomicReference<AgentSpan> headerParent = new AtomicReference<>();
     HttpResponseFor<StreamResponse<String>> response = mock(HttpResponseFor.class);
-    when(response.headers())
-        .thenAnswer(ignored -> {
-          headerParent.set(activeSpan());
-          return responseHeaders;
-        });
+    when(response.headers()).thenAnswer(ignored -> {
+      headerParent.set(activeSpan());
+      return responseHeaders;
+    });
     if (completed) {
       complete(source, response, failure ? cause : null);
     }
@@ -63,10 +64,9 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
     ContextScope scope = activateSpan(span);
     int before = captures();
     try {
-      CompletableFuture<HttpResponseFor<StreamResponse<String>>> dependent =
-          kind.equals("response")
-              ? HttpResponseWrapper.wrapFuture(source, span, new NoopDecorator<>())
-              : HttpStreamResponseWrapper.wrapFuture(source, span, new NoopDecorator<>());
+      CompletableFuture<HttpResponseFor<StreamResponse<String>>> dependent = kind.equals("response")
+          ? HttpResponseWrapper.wrapFuture(source, span, new NoopDecorator<>())
+          : HttpStreamResponseWrapper.wrapFuture(source, span, new NoopDecorator<>());
       int wrapperCaptures = captures() - before;
       scope.close();
       scope = activateSpan(application);
@@ -83,7 +83,9 @@ class OpenAiCallbackExclusionTest extends AbstractInstrumentationTest {
       assertEquals(1, callback.calls);
       assertSame(application, callback.parent);
       assertEquals(
-          application.getSpanId(), assertInstanceOf(DDSpan.class, callback.child).getParentId());
+          application.getSpanId(),
+          assertInstanceOf(DDSpan.class, callback.child).getParentId()
+      );
       if (failure) {
         CompletionException expected = assertThrows(CompletionException.class, downstream::join);
         assertSame(cause, expected.getCause());

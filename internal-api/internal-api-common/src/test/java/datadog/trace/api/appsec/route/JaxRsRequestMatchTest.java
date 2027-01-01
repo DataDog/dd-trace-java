@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class JaxRsRequestMatchTest {
-
   @TableTest({
     "Scenario               | Raw base path              | Prefix        ",
     "null                   |                            |               ",
@@ -81,7 +79,6 @@ class JaxRsRequestMatchTest {
     Map<String, Object> raw = new HashMap<>();
     raw.put("path", new ArrayList<>(asList("a/b", "c")));
     JaxRsRequestMatch match = JaxRsRequestMatch.of("/", raw);
-
     // the first element of a List value counts
     assertEquals("/files/{path}", template.render(null, match.presenceFor(template)));
     // values are read when presence is resolved, not when the match is created
@@ -115,7 +112,9 @@ class JaxRsRequestMatchTest {
 
     assertSame(PresenceResolver.UNKNOWN, JaxRsRequestMatch.of("/", null).presenceFor(catchAll));
     assertSame(
-        PresenceResolver.UNKNOWN, JaxRsRequestMatch.of("/", emptyMap()).presenceFor(catchAll));
+        PresenceResolver.UNKNOWN,
+        JaxRsRequestMatch.of("/", emptyMap()).presenceFor(catchAll)
+    );
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(plain));
     assertSame(PresenceResolver.UNKNOWN, match.presenceFor(null));
   }
@@ -157,7 +156,6 @@ class JaxRsRequestMatchTest {
     Method onInterface = method(Api.class, "get", String.class);
     Method onBase = method(Base.class, "get", String.class);
     Method onImpl = method(Impl.class, "get", String.class);
-
     // the framework reports the interface or superclass method, the decorator sees the concrete one
     assertTrue(JaxRsRequestMatch.of("/", null, onInterface).isFor(onImpl));
     assertTrue(JaxRsRequestMatch.of("/", null, onBase).isFor(onImpl));

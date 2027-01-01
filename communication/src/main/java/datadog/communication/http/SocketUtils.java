@@ -1,7 +1,6 @@
 package datadog.communication.http;
 
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_AGENT_SOCKET_PATH;
-
 import datadog.common.filesystem.Files;
 import datadog.environment.OperatingSystem;
 import datadog.environment.SystemProperties;
@@ -30,7 +29,8 @@ public final class SocketUtils {
         log.warn(
             "{} setting not supported on {}. Reverting to the default.",
             TracerConfig.AGENT_UNIX_DOMAIN_SOCKET,
-            SystemProperties.get("os.name"));
+            SystemProperties.get("os.name")
+        );
         unixDomainSocket = null;
       }
     }

@@ -23,7 +23,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.taint.TaintedObjects;
 import datadog.trace.api.gateway.CallbackProvider;
 import datadog.trace.api.gateway.Events;
@@ -60,17 +59,16 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class IastSystemTest extends DDJavaSpecification {
-
-  private static final List<Class<? extends IastModule>> OPT_OUT_MODULES =
-      asList(
-          HttpResponseHeaderModule.class,
-          InsecureCookieModule.class,
-          NoHttpOnlyCookieModule.class,
-          NoSameSiteCookieModule.class,
-          HstsMissingHeaderModule.class,
-          XContentTypeModule.class,
-          ApplicationModule.class,
-          StacktraceLeakModule.class);
+  private static final List<Class<? extends IastModule>> OPT_OUT_MODULES = asList(
+      HttpResponseHeaderModule.class,
+      InsecureCookieModule.class,
+      NoHttpOnlyCookieModule.class,
+      NoSameSiteCookieModule.class,
+      HstsMissingHeaderModule.class,
+      XContentTypeModule.class,
+      ApplicationModule.class,
+      StacktraceLeakModule.class
+  );
 
   @BeforeEach
   void setup() {
@@ -96,10 +94,8 @@ class IastSystemTest extends DDJavaSpecification {
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     when(reqCtx.getData(IAST)).thenReturn(iastContext);
     IGSpanInfo igSpanInfo = mock(IGSpanInfo.class);
-
     // when
     IastSystem.start(ss);
-
     // then
     verify(ss).registerCallback(eq(Events.get().requestStarted()), any());
     verify(ss).registerCallback(eq(Events.get().requestEnded()), any());
@@ -107,26 +103,24 @@ class IastSystemTest extends DDJavaSpecification {
     verify(ss).registerCallback(eq(Events.get().httpRoute()), any());
     verify(ss).registerCallback(eq(Events.get().grpcServerRequestMessage()), any());
     verifyNoMoreInteractions(ss, traceSegment, iastContext, igSpanInfo);
-    assertTrue(
-        TestLogCollector.drainCapturedLogs().stream()
-            .anyMatch(log -> log.message.contains("IAST is starting")));
-
+    assertTrue(TestLogCollector
+      .drainCapturedLogs()
+      .stream()
+      .anyMatch(log -> log.message.contains("IAST is starting"))
+    );
     // when
     Supplier<Flow<Object>> startCallback = cbp.getCallback(Events.get().requestStarted());
     BiFunction<RequestContext, IGSpanInfo, Flow<Void>> endCallback =
         cbp.getCallback(Events.get().requestEnded());
-
     // then
     assertNotNull(startCallback);
     assertNotNull(endCallback);
     verifyNoMoreInteractions(ss, traceSegment, iastContext, igSpanInfo);
-
     // when
     doReturn("nosniff").when(iastContext).getxContentTypeOptions();
     doReturn("max-age=35660").when(iastContext).getStrictTransportSecurity();
     startCallback.get();
     endCallback.apply(reqCtx, igSpanInfo);
-
     // then
     verify(iastContext).getTaintedObjects();
     verify(iastContext).setTaintedObjects(any());
@@ -143,10 +137,8 @@ class IastSystemTest extends DDJavaSpecification {
   void startDisabled() {
     // setup
     SubscriptionService ss = mock(SubscriptionService.class);
-
     // when
     IastSystem.start(ss);
-
     // then
     verifyNoInteractions(ss);
   }
@@ -162,10 +154,8 @@ class IastSystemTest extends DDJavaSpecification {
     WithConfigExtension.injectSysConfig(IAST_CONTEXT_MODE, mode.name());
     InstrumentationGateway ig = new InstrumentationGateway();
     SubscriptionService ss = spy(ig.getSubscriptionService(IAST));
-
     // when
     IastSystem.start(ss);
-
     // then
     assertInstanceOf(providerClass, registeredContextProvider());
   }
@@ -197,13 +187,10 @@ class IastSystemTest extends DDJavaSpecification {
       boolean iastEnabled = isAgentFeatureEnabled("IAST");
       setAgentField("iastEnabled", iastEnabled);
       setAgentField("iastFullyDisabled", isIastFullyDisabled(appSecEnabled));
-
       // and
       clearIastModules();
-
       // when
       invokeAgentMethod("maybeStartIast", new Class<?>[] {Instrumentation.class}, (Object) null);
-
       // then
       for (Class<? extends IastModule> moduleType : getIastModules()) {
         IastModule module = getIastModule(moduleType);
@@ -211,7 +198,10 @@ class IastSystemTest extends DDJavaSpecification {
           assertNotNull(module, "All modules should be started if IAST is enabled");
         } else if (optOut) {
           assertEquals(
-              shouldBeOptOut(moduleType), module != null, "Only opt out modules should be enabled");
+              shouldBeOptOut(moduleType),
+              module != null,
+              "Only opt out modules should be enabled"
+          );
         } else {
           assertNull(module, "No modules should be started if IAST is disabled");
         }
@@ -233,10 +223,14 @@ class IastSystemTest extends DDJavaSpecification {
   }
 
   private static boolean shouldBeOptOut(Class<?> target) {
-    return OPT_OUT_MODULES.stream().anyMatch(optOutModule -> optOutModule.isAssignableFrom(target));
+    return OPT_OUT_MODULES
+      .stream()
+      .anyMatch(optOutModule -> optOutModule.isAssignableFrom(target));
   }
 
-  /** The registered provider is only reachable through its private static field. */
+  /**
+   * The registered provider is only reachable through its private static field.
+   */
   private static IastContext.Provider registeredContextProvider()
       throws ReflectiveOperationException {
     Field instance = IastContext.Provider.class.getDeclaredField("INSTANCE");
@@ -245,7 +239,6 @@ class IastSystemTest extends DDJavaSpecification {
   }
 
   // Agent keeps its IAST startup state and logic private: reach it through reflection
-
   private static Object getAgentField(String name) throws ReflectiveOperationException {
     Field field = Agent.class.getDeclaredField(name);
     field.setAccessible(true);
@@ -263,15 +256,20 @@ class IastSystemTest extends DDJavaSpecification {
     Class<?> featureClass = Class.forName(Agent.class.getName() + "$AgentFeature");
     Field featureField = featureClass.getDeclaredField(featureName);
     featureField.setAccessible(true);
-    return (boolean)
-        invokeAgentMethod(
-            "isFeatureEnabled", new Class<?>[] {featureClass}, featureField.get(null));
+    return (boolean) invokeAgentMethod(
+        "isFeatureEnabled",
+        new Class<?>[] {featureClass},
+        featureField.get(null)
+    );
   }
 
   private static boolean isIastFullyDisabled(boolean appSecEnabled)
       throws ReflectiveOperationException {
-    return (boolean)
-        invokeAgentMethod("isIastFullyDisabled", new Class<?>[] {boolean.class}, appSecEnabled);
+    return (boolean) invokeAgentMethod(
+        "isIastFullyDisabled",
+        new Class<?>[] {boolean.class},
+        appSecEnabled
+    );
   }
 
   private static Object invokeAgentMethod(String name, Class<?>[] parameterTypes, Object... args)

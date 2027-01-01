@@ -7,7 +7,6 @@ import static net.bytebuddy.matcher.ElementMatchers.none;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.tooling.bytebuddy.SharedTypePools;
 import datadog.trace.agent.tooling.bytebuddy.memoize.MemoizedMatchers;
 import datadog.trace.agent.tooling.bytebuddy.outline.TypePoolFacade;
@@ -52,12 +51,12 @@ class HasKnownHierarchyForkedTest {
     MemoizedMatchers.registerAsSupplier();
     InstrumenterIndex index = InstrumenterIndex.readIndex();
     InstrumenterState.initialize(index.instrumentationCount());
-    CombiningTransformerBuilder builder =
-        new CombiningTransformerBuilder(
-            new AgentBuilder.Default().disableClassFormatChanges().ignore(none()),
-            index,
-            EnumSet.of(InstrumenterModule.TargetSystem.TRACING),
-            false);
+    CombiningTransformerBuilder builder = new CombiningTransformerBuilder(
+        new AgentBuilder.Default().disableClassFormatChanges().ignore(none()),
+        index,
+        EnumSet.of(InstrumenterModule.TargetSystem.TRACING),
+        false
+    );
     builder.applyInstrumentation(new TestModule(member));
     InstrumenterState.resetDefaultState();
     ClassFileTransformer transformer = builder.installOn(instrumentation);
@@ -78,22 +77,23 @@ class HasKnownHierarchyForkedTest {
     if (hierarchy) {
       builder = builder.implement(HierarchyMarker.class);
     }
-    Class<?> target =
-        builder
-            .defineMethod("instrumented", boolean.class, Visibility.PUBLIC, Ownership.STATIC)
-            .intercept(FixedValue.value(false))
-            .make()
-            .load(loader, ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
+    Class<?> target = builder
+      .defineMethod("instrumented", boolean.class, Visibility.PUBLIC, Ownership.STATIC)
+      .intercept(FixedValue.value(false))
+      .make()
+      .load(loader, ClassLoadingStrategy.Default.WRAPPER)
+      .getLoaded();
     return (boolean) target.getMethod("instrumented").invoke(null);
   }
 
-  public interface HierarchyMarker {}
+  public interface HierarchyMarker {
+  }
 
   private abstract static class MatchingInstrumenter
       implements Instrumenter.ForKnownTypes,
-          Instrumenter.ForTypeHierarchy,
-          Instrumenter.HasTypeAdvice {
+      Instrumenter.ForTypeHierarchy,
+      Instrumenter.HasTypeAdvice
+  {
     @Override
     public String[] knownMatchingTypes() {
       return new String[] {KNOWN_TYPE, BOTH_TYPE};
@@ -111,13 +111,15 @@ class HasKnownHierarchyForkedTest {
 
     @Override
     public void typeAdvice(TypeTransformer transformer) {
-      transformer.applyAdvice((builder, type, loader, module, domain) ->
-          builder.method(named("instrumented")).intercept(FixedValue.value(true)));
+      transformer.applyAdvice((builder, type, loader, module, domain) -> builder
+        .method(named("instrumented"))
+        .intercept(FixedValue.value(true)));
     }
   }
 
   private static final class KnownHierarchy extends MatchingInstrumenter
-      implements Instrumenter.HasKnownHierarchy {
+      implements Instrumenter.HasKnownHierarchy
+  {
     private final boolean markerAvailable;
 
     private KnownHierarchy(boolean markerAvailable) {
@@ -131,7 +133,8 @@ class HasKnownHierarchyForkedTest {
   }
 
   private static final class ShortcutHierarchy extends MatchingInstrumenter
-      implements Instrumenter.CanShortcutTypeMatching {
+      implements Instrumenter.CanShortcutTypeMatching
+  {
     private final boolean onlyKnownTypes;
 
     private ShortcutHierarchy(boolean onlyKnownTypes) {

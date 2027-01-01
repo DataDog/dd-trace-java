@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.amazonaws.AmazonWebServiceRequest;
 import com.amazonaws.DefaultRequest;
 import com.amazonaws.Response;
@@ -26,18 +25,27 @@ import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
-/** The aws_account tag on SDK v1 spans: DynamoDB table ARNs and S3 expected bucket owners. */
+/**
+ * The aws_account tag on SDK v1 spans: DynamoDB table ARNs and S3 expected bucket owners.
+ */
 class AwsAccountTagTest {
-
   @TableTest({
-    "Scenario   | Table Name                                            | Table Arn | Account     ",
-    "Table      | arn:aws:dynamodb:us-east-1:123456789012:table/orders  | true      | 123456789012",
-    "Name       | orders                                                | false     |             ",
-    "Non-table  | arn:aws:dynamodb:us-east-1:123456789012:backup/orders | false     |             ",
-    "Empty name | arn:aws:dynamodb:us-east-1:123456789012:table/        | false     |             ",
-    "Short acct | arn:aws:dynamodb:us-east-1:1234:table/orders          | false     |             ",
-    "SNS ARN    | arn:aws:sns:us-east-1:123456789012:table/orders       | false     |             ",
-    "S3 ARN     | arn:aws:s3:::my-bucket                                | false     |             "
+      "Scenario   | Table Name                                            | Table Arn | "
+      + "Account     ",
+      "Table      | arn:aws:dynamodb:us-east-1:123456789012:table/orders  | true      | "
+      + "123456789012",
+      "Name       | orders                                                | false     |  "
+      + "           ",
+      "Non-table  | arn:aws:dynamodb:us-east-1:123456789012:backup/orders | false     |  "
+      + "           ",
+      "Empty name | arn:aws:dynamodb:us-east-1:123456789012:table/        | false     |  "
+      + "           ",
+      "Short acct | arn:aws:dynamodb:us-east-1:1234:table/orders          | false     |  "
+      + "           ",
+      "SNS ARN    | arn:aws:sns:us-east-1:123456789012:table/orders       | false     |  "
+      + "           ",
+      "S3 ARN     | arn:aws:s3:::my-bucket                                | false     |  "
+      + "           "
   })
   void tagsTheAccountOnlyOfTableArns(String tableName, boolean tableArn, String account) {
     AgentSpan span = mock(AgentSpan.class, RETURNS_SELF);
@@ -120,7 +128,9 @@ class AwsAccountTagTest {
     verify(span).finish();
   }
 
-  /** Exposes the newer request getter while compiling against the SDK 1.11 baseline. */
+  /**
+   * Exposes the newer request getter while compiling against the SDK 1.11 baseline.
+   */
   public static class BucketRequest extends AmazonWebServiceRequest {
     private final String owner;
 

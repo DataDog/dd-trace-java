@@ -1,7 +1,6 @@
 package completablefuture;
 
 import static java.util.Collections.emptyList;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -67,22 +66,31 @@ public class CallbackExclusionTestInstrumentation extends InstrumenterModule.Tra
     }
   }
 
-  public static class Excluded extends Unary implements SkipCompletableFutureContextCapture {}
+  public static class Excluded extends Unary implements SkipCompletableFutureContextCapture {
+  }
 
-  public static class ExcludedBinary extends Binary
-      implements SkipCompletableFutureContextCapture {}
+  public static class ExcludedBinary extends Binary implements SkipCompletableFutureContextCapture {
+  }
 
-  public static class UnlistedBinarySubclass extends ExcludedBinary {}
+  public static class UnlistedBinarySubclass extends ExcludedBinary {
+  }
 
-  public static class UnlistedBinarySibling extends Binary {}
+  public static class UnlistedBinarySibling extends Binary {
+  }
 
-  public static class UnlistedSubclass extends Excluded {}
+  public static class UnlistedSubclass extends Excluded {
+  }
 
-  public static class UnlistedSibling extends Unary {}
+  public static class UnlistedSibling extends Unary {
+  }
 
   @SuppressWarnings({"rawtypes", "unchecked"})
   public static CompletableFuture<?> register(
-      String operation, CompletableFuture source, CompletableFuture other, Callback callback) {
+      String operation,
+      CompletableFuture source,
+      CompletableFuture other,
+      Callback callback
+  ) {
     switch (operation) {
       case "apply":
         return source.thenApply((Function) callback);

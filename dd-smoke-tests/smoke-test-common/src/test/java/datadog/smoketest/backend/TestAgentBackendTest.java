@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.server.http.JavaTestHttpServer;
 import datadog.trace.common.writer.DDAgentWriter;
 import datadog.trace.core.CoreTracer;
@@ -30,24 +29,21 @@ import org.junit.jupiter.params.provider.ValueSource;
  * TestAgentBackendContainerTest}.
  */
 class TestAgentBackendTest {
-
   @Test
   void jobPortReceivesTracesFromTheConfiguredBackend() {
     AtomicReference<byte[]> payload = new AtomicReference<>();
     try (JavaTestHttpServer agent =
-        JavaTestHttpServer.httpServer(server ->
-            server.handlers(handlers -> {
-              handlers.prefix(
-                  "/info",
-                  api -> api.getResponse().status(200).send("{\"endpoints\":[\"/v0.4/traces\"]}"));
-              handlers.prefix(
-                  "/v0.4/traces",
-                  api -> {
-                    payload.set(api.getRequest().getBody());
-                    api.getResponse().status(200).send("{}");
-                  });
-              handlers.all(api -> api.getResponse().status(200).send());
-            }))) {
+        JavaTestHttpServer.httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/info", api -> api
+        .getResponse()
+        .status(200)
+        .send("{\"endpoints\":[\"/v0.4/traces\"]}"));
+      handlers.prefix("/v0.4/traces", api -> {
+        payload.set(api.getRequest().getBody());
+        api.getResponse().status(200).send("{}");
+      });
+      handlers.all(api -> api.getResponse().status(200).send());
+    }))) {
       Map<String, String> environment = new HashMap<>();
       environment.put("CI_AGENT_HOST", agent.getAddress().getHost());
       environment.put("CI_TEST_AGENT_PORT", Integer.toString(agent.getAddress().getPort()));
@@ -55,14 +51,15 @@ class TestAgentBackendTest {
       backend.start();
       try {
         assertEquals(agent.getAddress().getPort(), backend.port());
-        CoreTracer tracer =
-            CoreTracer.builder()
-                .writer(
-                    DDAgentWriter.builder()
-                        .agentHost(backend.url().getHost())
-                        .traceAgentPort(backend.port())
-                        .build())
-                .build();
+        CoreTracer tracer = CoreTracer
+          .builder()
+          .writer(DDAgentWriter
+            .builder()
+            .agentHost(backend.url().getHost())
+            .traceAgentPort(backend.port())
+            .build()
+          )
+          .build();
         try {
           tracer.startSpan("test", "configured-port").finish();
           tracer.flush();
@@ -72,7 +69,8 @@ class TestAgentBackendTest {
         assertNotNull(payload.get(), "trace reached the configured job port");
         assertEquals(
             "configured-port",
-            Decoder.decodeV04(payload.get()).getTraces().get(0).getSpans().get(0).getName());
+            Decoder.decodeV04(payload.get()).getTraces().get(0).getSpans().get(0).getName()
+        );
       } finally {
         backend.close();
       }
@@ -95,8 +93,10 @@ class TestAgentBackendTest {
     environment.put("CI_TEST_AGENT_PORT", "invalid");
     environment.put("DATADOG_SMOKETEST_TESTAGENT_IMAGE", "test-agent:local");
     assertDoesNotThrow(() -> new TestAgentBackend.Builder(environment).build());
-    assertDoesNotThrow(
-        () -> new TestAgentBackend.Builder(singletonMap("CI_TEST_AGENT_PORT", "invalid")).build());
+    assertDoesNotThrow(() -> new TestAgentBackend.Builder(
+        singletonMap("CI_TEST_AGENT_PORT", "invalid")
+    )
+      .build());
   }
 
   @Test
@@ -113,7 +113,8 @@ class TestAgentBackendTest {
     assertEquals(
         "fixed-token",
         AgentBackend.testAgentBuilder().sessionToken("fixed-token").build().sessionToken(),
-        "explicit token wins over the auto-generated one");
+        "explicit token wins over the auto-generated one"
+    );
   }
 
   @Test
@@ -123,10 +124,10 @@ class TestAgentBackendTest {
     // drive the external lifecycle without Docker; beforeAll(...) is what JUnit calls for a
     // registered extension.
     try (JavaTestHttpServer agent = stubAgent(200, "")) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
       assertFalse(backend.isShared(), "not shared until registered as an extension");
       backend.beforeAll(null);
       try {
@@ -149,13 +150,14 @@ class TestAgentBackendTest {
     // A stub agent for /test/session/* and /test/trace_check/failures verifies the check logic
     // without Docker; HTTP 200 from the failures endpoint means all checks passed.
     try (JavaTestHttpServer agent = stubAgent(200, "")) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
       backend.start();
       try {
-        backend.assertNoInvariantFailures(); // HTTP 200 => no failures => no throw
+        // HTTP 200 => no failures => no throw
+        backend.assertNoInvariantFailures();
       } finally {
         backend.close();
       }
@@ -165,10 +167,10 @@ class TestAgentBackendTest {
   @Test
   void assertNoInvariantFailuresThrowsWhenAgentReportsFailures() {
     try (JavaTestHttpServer agent = stubAgent(400, "span_count check failed")) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
       backend.start();
       try {
         AssertionError error =
@@ -186,26 +188,22 @@ class TestAgentBackendTest {
     // the agent builds the signed RC envelope; capture that request against a stub agent.
     AtomicReference<String> captured = new AtomicReference<>();
     try (JavaTestHttpServer agent =
-        JavaTestHttpServer.httpServer(server ->
-            server.handlers(handlers -> {
-              handlers.prefix(
-                  "/test/session/responses/config/path",
-                  api -> {
-                    captured.set(new String(api.getRequest().getBody(), UTF_8));
-                    api.getResponse().status(202).send();
-                  });
-              handlers.all(api -> api.getResponse().status(200).send());
-            }))) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
+        JavaTestHttpServer.httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/test/session/responses/config/path", api -> {
+        captured.set(new String(api.getRequest().getBody(), UTF_8));
+        api.getResponse().status(202).send();
+      });
+      handlers.all(api -> api.getResponse().status(200).send());
+    }))) {
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
       backend.start();
       try {
         backend
-            .remoteConfig()
-            .setConfig(
-                "datadog/2/APM_TRACING/config_overrides/config", "{\"lib_config\":{\"x\":1}}");
+          .remoteConfig()
+          .setConfig("datadog/2/APM_TRACING/config_overrides/config", "{\"lib_config\":{\"x\":1}}");
       } finally {
         backend.close();
       }
@@ -224,31 +222,30 @@ class TestAgentBackendTest {
     String pollBody =
         "{\"client\":{\"products\":[\"APM_TRACING\",\"ASM_FEATURES\"],\"capabilities\":[2]}}";
     String encoded = Base64.getEncoder().encodeToString(pollBody.getBytes(UTF_8));
-    String requestsJson =
-        "[{\"url\":\"http://agent/v0.7/config\",\"method\":\"POST\",\"body\":\""
-            + encoded
-            + "\"},{\"url\":\"http://agent/v0.6/stats\",\"method\":\"POST\",\"body\":\"\"}]";
+    String requestsJson = "[{\"url\":\"http://agent/v0.7/config\",\"method\":\"POST\",\"body\":\""
+        + encoded
+        + "\"},{\"url\":\"http://agent/v0.6/stats\",\"method\":\"POST\",\"body\":\"\"}]";
     try (JavaTestHttpServer agent =
-        JavaTestHttpServer.httpServer(server ->
-            server.handlers(handlers -> {
-              handlers.prefix(
-                  "/test/session/requests",
-                  api -> api.getResponse().status(200).send(requestsJson));
-              handlers.all(api -> api.getResponse().status(200).send());
-            }))) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
+        JavaTestHttpServer.httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/test/session/requests", api -> api
+        .getResponse()
+        .status(200)
+        .send(requestsJson));
+      handlers.all(api -> api.getResponse().status(200).send());
+    }))) {
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
       backend.start();
       try {
         List<Map<String, Object>> polls = backend.remoteConfig().requests();
         assertEquals(1, polls.size(), "only /v0.7/config polls are returned");
         assertTrue(
             RemoteConfig.products(polls.get(0)).contains("ASM_FEATURES"),
-            "products decoded from the poll body");
-        assertEquals(
-            2L, RemoteConfig.capabilities(polls.get(0)), "capabilities decoded big-endian");
+            "products decoded from the poll body"
+        );
+        assertEquals(2L, RemoteConfig.capabilities(polls.get(0)), "capabilities decoded big-endian");
       } finally {
         backend.close();
       }
@@ -263,28 +260,24 @@ class TestAgentBackendTest {
     AtomicReference<String> captured = new AtomicReference<>();
     List<String> calls = new CopyOnWriteArrayList<>();
     try (JavaTestHttpServer agent =
-        JavaTestHttpServer.httpServer(server ->
-            server.handlers(handlers -> {
-              handlers.prefix(
-                  "/test/session/responses/config",
-                  api -> {
-                    captured.set(new String(api.getRequest().getBody(), UTF_8));
-                    calls.add("reset");
-                    api.getResponse().status(202).send();
-                  });
-              handlers.prefix(
-                  "/test/session/start",
-                  api -> {
-                    calls.add("start");
-                    api.getResponse().status(200).send();
-                  });
-              handlers.all(api -> api.getResponse().status(200).send());
-            }))) {
-      TestAgentBackend backend =
-          AgentBackend.testAgentBuilder()
-              .external(agent.getAddress().getHost(), agent.getAddress().getPort())
-              .build();
-      backend.start(); // start() opens the first session via clear()
+        JavaTestHttpServer.httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/test/session/responses/config", api -> {
+        captured.set(new String(api.getRequest().getBody(), UTF_8));
+        calls.add("reset");
+        api.getResponse().status(202).send();
+      });
+      handlers.prefix("/test/session/start", api -> {
+        calls.add("start");
+        api.getResponse().status(200).send();
+      });
+      handlers.all(api -> api.getResponse().status(200).send());
+    }))) {
+      TestAgentBackend backend = AgentBackend
+        .testAgentBuilder()
+        .external(agent.getAddress().getHost(), agent.getAddress().getPort())
+        .build();
+      // start() opens the first session via clear()
+      backend.start();
       try {
         assertEquals("{}", captured.get(), "clear() resets the RC response to the empty default");
         assertEquals(asList("reset", "start"), calls, "RC reset precedes the session start");
@@ -294,21 +287,20 @@ class TestAgentBackendTest {
     }
   }
 
-  /** A stub test agent: 200 on {@code /test/session/start}, {@code failuresStatus} on failures. */
+  /**
+   * A stub test agent: 200 on {@code /test/session/start}, {@code failuresStatus} on failures.
+   */
   private static JavaTestHttpServer stubAgent(int failuresStatus, String failuresBody) {
-    return JavaTestHttpServer.httpServer(server ->
-        server.handlers(handlers -> {
-          handlers.prefix("/test/session/start", api -> api.getResponse().status(200).send());
-          handlers.prefix(
-              "/test/trace_check/failures",
-              api -> {
-                if (failuresBody.isEmpty()) {
-                  api.getResponse().status(failuresStatus).send();
-                } else {
-                  api.getResponse().status(failuresStatus).send(failuresBody);
-                }
-              });
-          handlers.all(api -> api.getResponse().status(200).send());
-        }));
+    return JavaTestHttpServer.httpServer(server -> server.handlers(handlers -> {
+      handlers.prefix("/test/session/start", api -> api.getResponse().status(200).send());
+      handlers.prefix("/test/trace_check/failures", api -> {
+        if (failuresBody.isEmpty()) {
+          api.getResponse().status(failuresStatus).send();
+        } else {
+          api.getResponse().status(failuresStatus).send(failuresBody);
+        }
+      });
+      handlers.all(api -> api.getResponse().status(200).send());
+    }));
   }
 }

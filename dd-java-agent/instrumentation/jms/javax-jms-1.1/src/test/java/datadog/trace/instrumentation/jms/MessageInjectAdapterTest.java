@@ -4,7 +4,6 @@ import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
 import static datadog.trace.instrumentation.jms.MessageInjectAdapter.SETTER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -43,9 +42,11 @@ class MessageInjectAdapterTest {
   void readOnlyMessageIsNotReportedToTelemetry() {
     ActiveMQTextMessage message = new ActiveMQTextMessage();
     message.setReadOnlyProperties(true);
-    MessageProducerState producerState =
-        new MessageProducerState(
-            new SessionState(Session.AUTO_ACKNOWLEDGE, true), "Produced for Queue test", false);
+    MessageProducerState producerState = new MessageProducerState(
+        new SessionState(Session.AUTO_ACKNOWLEDGE, true),
+        "Produced for Queue test",
+        false
+    );
 
     SETTER.set(message, "x-datadog-trace-id", "1");
     SETTER.injectTimeInQueue(message, producerState);
@@ -58,13 +59,12 @@ class MessageInjectAdapterTest {
 
   @Test
   void otherFailuresAreStillReportedToTelemetry() {
-    ActiveMQTextMessage message =
-        new ActiveMQTextMessage() {
-          @Override
-          public void setStringProperty(String name, String value) throws JMSException {
-            throw new MessageFormatException("rejected");
-          }
-        };
+    ActiveMQTextMessage message = new ActiveMQTextMessage() {
+      @Override
+      public void setStringProperty(String name, String value) throws JMSException {
+        throw new MessageFormatException("rejected");
+      }
+    };
 
     SETTER.set(message, "x-datadog-trace-id", "1");
 

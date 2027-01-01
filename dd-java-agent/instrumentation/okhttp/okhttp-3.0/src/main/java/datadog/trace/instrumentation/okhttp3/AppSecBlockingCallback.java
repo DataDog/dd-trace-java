@@ -14,16 +14,16 @@ import org.slf4j.LoggerFactory;
  * the dispatcher thread still completes the callback with {@link #onFailure}, exactly once.
  */
 public final class AppSecBlockingCallback implements Callback {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(AppSecBlockingCallback.class);
-
   private final Call call;
   private final Callback delegate;
-
-  /** Thread running {@code enqueue} for this call, only while that {@code enqueue} is running. */
+  /**
+   * Thread running {@code enqueue} for this call, only while that {@code enqueue} is running.
+   */
   private volatile Thread enqueueThread;
-
-  /** Set once OkHttp or {@link #onBlocked} has signalled the delegate. */
+  /**
+   * Set once OkHttp or {@link #onBlocked} has signalled the delegate.
+   */
   private final AtomicBoolean signalled = new AtomicBoolean();
 
   public AppSecBlockingCallback(final Call call, final Callback delegate) {
@@ -31,12 +31,16 @@ public final class AppSecBlockingCallback implements Callback {
     this.delegate = delegate;
   }
 
-  /** Marks the start of {@code enqueue} for this call on the current thread. */
+  /**
+   * Marks the start of {@code enqueue} for this call on the current thread.
+   */
   public void enterEnqueue() {
     enqueueThread = Thread.currentThread();
   }
 
-  /** Marks the end of {@code enqueue} for this call, whether it returned or threw. */
+  /**
+   * Marks the end of {@code enqueue} for this call, whether it returned or threw.
+   */
   public void exitEnqueue() {
     enqueueThread = null;
   }

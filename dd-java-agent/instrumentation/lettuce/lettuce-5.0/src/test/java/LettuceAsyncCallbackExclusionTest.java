@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -84,7 +83,8 @@ class LettuceAsyncCallbackExclusionTest extends AbstractInstrumentationTest {
       assertEquals("error".equals(outcome), clientSpan.isError());
       assertEquals(
           "cancel".equals(outcome) ? Boolean.TRUE : null,
-          clientSpan.getTag("db.command.cancelled"));
+          clientSpan.getTag("db.command.cancelled")
+      );
     } finally {
       if (clientScope != null) {
         clientScope.close();
@@ -105,7 +105,10 @@ class LettuceAsyncCallbackExclusionTest extends AbstractInstrumentationTest {
   }
 
   private static void complete(
-      AsyncCommand<String, String, String> source, String outcome, Throwable error) {
+      AsyncCommand<String, String, String> source,
+      String outcome,
+      Throwable error
+  ) {
     if (source.isDone()) {
       return;
     }

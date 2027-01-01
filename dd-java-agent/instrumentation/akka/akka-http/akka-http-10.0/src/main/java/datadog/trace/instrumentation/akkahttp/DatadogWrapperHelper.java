@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.akkahttp;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.instrumentation.akkahttp.AkkaHttpServerDecorator.DECORATE;
 import static java.util.Collections.singletonList;
-
 import akka.http.scaladsl.model.HttpRequest;
 import akka.http.scaladsl.model.HttpResponse;
 import datadog.context.Context;
@@ -14,13 +13,14 @@ import datadog.trace.api.InstrumenterConfig;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 
 public class DatadogWrapperHelper {
-  private static final boolean ROUTE_CAPTURE_ENABLED =
-      InstrumenterConfig.get()
-          .isIntegrationEnabled(
-              singletonList("akka-http-route"),
-              InstrumenterConfig.get().isIntegrationsEnabled()
-                  && Config.get().isTraceOtelSemanticsEnabled());
-
+  private static final boolean ROUTE_CAPTURE_ENABLED = InstrumenterConfig
+    .get()
+    .isIntegrationEnabled(
+        singletonList("akka-http-route"),
+        InstrumenterConfig.get().isIntegrationsEnabled() && Config
+          .get()
+          .isTraceOtelSemanticsEnabled()
+    );
   private static final boolean LEGACY_CONTEXT_MANAGER_ENABLED =
       InstrumenterConfig.get().isLegacyContextManagerEnabled();
 

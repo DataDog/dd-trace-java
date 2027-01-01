@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.azure.cosmos;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSpan;
 import static datadog.trace.instrumentation.azure.cosmos.AzureCosmosDecorator.DECORATE;
-
 import com.azure.cosmos.implementation.RxDocumentServiceResponse;
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -18,10 +17,11 @@ import reactor.core.CoreSubscriber;
  * finished request span.
  */
 public final class TracingCosmosSubscriber
-    implements CoreSubscriber<RxDocumentServiceResponse>, Subscription {
+    implements CoreSubscriber<RxDocumentServiceResponse>,
+    Subscription
+{
   private static final AtomicIntegerFieldUpdater<TracingCosmosSubscriber> FINISHED =
       AtomicIntegerFieldUpdater.newUpdater(TracingCosmosSubscriber.class, "finished");
-
   private final CoreSubscriber<? super RxDocumentServiceResponse> actual;
   private final AgentSpan span;
   private final Context parentContext;
@@ -31,7 +31,8 @@ public final class TracingCosmosSubscriber
   TracingCosmosSubscriber(
       CoreSubscriber<? super RxDocumentServiceResponse> actual,
       AgentSpan span,
-      Context parentContext) {
+      Context parentContext
+  ) {
     this.actual = actual;
     this.span = span;
     this.parentContext = parentContext;

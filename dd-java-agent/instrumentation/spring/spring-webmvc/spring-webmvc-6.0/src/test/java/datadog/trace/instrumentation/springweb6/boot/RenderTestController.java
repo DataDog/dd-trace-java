@@ -43,7 +43,9 @@ public class RenderTestController {
     return new ModelAndView(REDIRECT_VIEW_NAME);
   }
 
-  /** Mapped to {@link RenderTestConfig#ERROR_VIEW} by the config's exception resolver. */
+  /**
+   * Mapped to {@link RenderTestConfig#ERROR_VIEW} by the config's exception resolver.
+   */
   public static class ErrorViewException extends RuntimeException {
     public ErrorViewException(final String message) {
       super(message);

@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.agent.tooling.muzzle.TestAdviceClasses.InDyAdvice;
 import datadog.trace.agent.tooling.muzzle.TestAdviceClasses.InstanceofAdvice;
 import datadog.trace.agent.tooling.muzzle.TestAdviceClasses.LdcAdvice;
@@ -21,7 +20,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ReferenceCreatorTest extends DDJavaSpecification {
-
   private static final String A_CLASS = MethodBodyAdvice.A.class.getName();
   private static final String B_CLASS = MethodBodyAdvice.B.class.getName();
   private static final String SOME_INTERFACE = MethodBodyAdvice.SomeInterface.class.getName();
@@ -38,15 +36,12 @@ class ReferenceCreatorTest extends DDJavaSpecification {
     assertNotNull(references.get(SOME_INTERFACE));
     assertNotNull(references.get(SOME_IMPLEMENTATION));
     assertEquals(4, references.size());
-
     // interface flags
     assertHasFlag(EXPECTS_NON_INTERFACE, references.get(B_CLASS).flags);
     assertHasFlag(EXPECTS_INTERFACE, references.get(SOME_INTERFACE).flags);
-
     // class access flags
     assertHasFlag(EXPECTS_NON_PRIVATE, references.get(A_CLASS).flags);
     assertHasFlag(EXPECTS_NON_PRIVATE, references.get(B_CLASS).flags);
-
     // method refs
     Reference.Method[] bMethods = references.get(B_CLASS).methods;
     Reference.Method aMethod =
@@ -56,11 +51,11 @@ class ReferenceCreatorTest extends DDJavaSpecification {
     assertNotNull(findMethod(bMethods, "aMethodWithPrimitives", "(Z)V"));
     assertNotNull(aStaticMethod);
     assertNotNull(
-        findMethod(bMethods, "aMethodWithArrays", "([Ljava/lang/String;)[Ljava/lang/Object;"));
+        findMethod(bMethods, "aMethodWithArrays", "([Ljava/lang/String;)[Ljava/lang/Object;")
+    );
 
     assertHasFlag(EXPECTS_NON_STATIC, aMethod.flags);
     assertHasFlag(EXPECTS_STATIC, aStaticMethod.flags);
-
     // field refs
     assertEquals(0, references.get(B_CLASS).fields.length);
     Reference.Field[] aFieldRefs = references.get(A_CLASS).fields;
@@ -86,13 +81,12 @@ class ReferenceCreatorTest extends DDJavaSpecification {
     // "invocations of java.lang.Object methods on interfaces in the classfile will use
     // invokeinterface referring to the interface, which is consistent with JLS 9.2. This will be
     // done regardless of whether the interface declares the method explicitly or not."
-
     Map<String, Reference> references =
         referencesFrom(CompiledWithInvokeinterfaceForObjectMethods.class);
 
-    assertNull(
-        references.get(
-            CompiledWithInvokeinterfaceForObjectMethods.DatadogInterface.class.getName()));
+    assertNull(references.get(CompiledWithInvokeinterfaceForObjectMethods.DatadogInterface.class
+      .getName()
+    ));
   }
 
   @Test
@@ -148,7 +142,10 @@ class ReferenceCreatorTest extends DDJavaSpecification {
   }
 
   private static Reference.Method findMethod(
-      Reference.Method[] methods, String methodName, String methodDesc) {
+      Reference.Method[] methods,
+      String methodName,
+      String methodDesc
+  ) {
     Reference.Method expected = new Reference.Method(new String[0], 0, methodName, methodDesc);
     for (Reference.Method method : methods) {
       if (method.equals(expected)) {

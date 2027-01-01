@@ -2,7 +2,6 @@ package com.datadog.openfeature;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import com.datadog.openfeature.internal.ufc.ServerConfiguration;
 import com.datadog.openfeature.internal.ufc.UniversalFlagConfigParser;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
@@ -42,10 +41,8 @@ import org.openjdk.jmh.annotations.Warmup;
 @OutputTimeUnit(MILLISECONDS)
 @Fork(value = 1)
 public class ScaleSuiteLoadBenchmark {
-
   @Param({"scale", "scale-json"})
   public String suite;
-
   private byte[] config;
 
   @Setup(Level.Trial)
@@ -65,14 +62,15 @@ public class ScaleSuiteLoadBenchmark {
     }
     System.out.println(
         "["
-            + suite
-            + "] config "
-            + config.length / 1024
-            + " KB, "
-            + retained.flags.size()
-            + " flags, retained heap about "
-            + retainedBytes / 1024
-            + " KB");
+        + suite
+        + "] config "
+        + config.length / 1024
+        + " KB, "
+        + retained.flags.size()
+        + " flags, retained heap about "
+        + retainedBytes / 1024
+        + " KB"
+    );
   }
 
   @Benchmark

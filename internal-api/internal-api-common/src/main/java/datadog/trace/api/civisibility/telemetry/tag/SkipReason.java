@@ -6,7 +6,6 @@ import java.util.Locale;
 public enum SkipReason implements TagValue {
   ITR("Skipped by Datadog Test Impact Analysis"),
   DISABLED("Flaky test is disabled by Datadog");
-
   private final String s;
   private final String description;
 

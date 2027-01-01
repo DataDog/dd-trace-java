@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextScope;
@@ -26,7 +25,6 @@ class ConcurrentStateTest {
   private static final int ITERATIONS = 100_000;
   private static final Throwable FAILURE = new IllegalStateException("entry failed");
   private static Field continuationField;
-
   private final ContextStore<ConcurrentState, ConcurrentState> contextStore =
       mock(ContextStore.class, withSettings().stubOnly().defaultAnswer(returnsFirstArg()));
 

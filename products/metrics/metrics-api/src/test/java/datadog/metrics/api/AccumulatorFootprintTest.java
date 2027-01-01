@@ -2,7 +2,6 @@ package datadog.metrics.api;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
-
 import datadog.environment.JavaVirtualMachine;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,7 +36,6 @@ import org.openjdk.jol.info.GraphLayout;
  * matter.
  */
 class AccumulatorFootprintTest {
-
   enum Counters {
     REQUESTS,
     ERRORS,
@@ -75,7 +73,10 @@ class AccumulatorFootprintTest {
 
     System.out.printf(
         "fresh:      %d LongAdders = %6d bytes, Accumulator = %6d bytes%n",
-        adders.length, adderBytes, accumulatorBytes);
+        adders.length,
+        adderBytes,
+        accumulatorBytes
+    );
   }
 
   /**
@@ -127,13 +128,18 @@ class AccumulatorFootprintTest {
 
     System.out.printf(
         "contended:  %d LongAdders = %6d bytes, Accumulator = %6d bytes%n",
-        adders.length, contendedAdderBytes, accumulatorBytes);
+        adders.length,
+        contendedAdderBytes,
+        accumulatorBytes
+    );
 
     assertTrue(
         contendedAdderBytes >= freshAdderBytes,
-        "contended LongAdder footprint should never shrink below the fresh footprint");
+        "contended LongAdder footprint should never shrink below the fresh footprint"
+    );
     assertTrue(
         accumulatorBytes < contendedAdderBytes,
-        "Accumulator's fixed footprint should be smaller than N contended LongAdders");
+        "Accumulator's fixed footprint should be smaller than N contended LongAdders"
+    );
   }
 }

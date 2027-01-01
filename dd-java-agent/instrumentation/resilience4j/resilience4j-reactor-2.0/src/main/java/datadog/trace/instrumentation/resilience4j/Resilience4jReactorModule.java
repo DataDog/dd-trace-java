@@ -15,15 +15,13 @@ import java.util.Map;
  */
 @AutoService(InstrumenterModule.class)
 public class Resilience4jReactorModule extends InstrumenterModule.Tracing {
-
   public Resilience4jReactorModule() {
     super("resilience4j-reactor");
   }
 
   @Override
   public Map<String, String> contextStore() {
-    return Collections.singletonMap(
-        "org.reactivestreams.Publisher", HandoffContext.class.getName());
+    return Collections.singletonMap("org.reactivestreams.Publisher", HandoffContext.class.getName());
   }
 
   @Override
@@ -31,6 +29,7 @@ public class Resilience4jReactorModule extends InstrumenterModule.Tracing {
     return Arrays.asList(
         new CircuitBreakerOperatorInstrumentation(),
         new FallbackOperatorInstrumentation(),
-        new RetryOperatorInstrumentation());
+        new RetryOperatorInstrumentation()
+    );
   }
 }

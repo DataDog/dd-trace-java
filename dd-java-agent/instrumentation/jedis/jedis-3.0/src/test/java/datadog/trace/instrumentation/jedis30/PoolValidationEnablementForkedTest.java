@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.jedis30;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import org.junit.jupiter.api.Test;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 // not that test carries a @WithConfig
 @ExtendWith(WithConfigExtension.class)
 class PoolValidationEnablementForkedTest {
-
   @Test
   void onByDefaultWithJedis() {
     assertTrue(new PoolValidationInstrumentation().isEnabled());
@@ -28,7 +26,9 @@ class PoolValidationEnablementForkedTest {
     assertFalse(new PoolValidationInstrumentation().isEnabled());
   }
 
-  /** The pool-specific opt-out holds even when jedis is enabled explicitly. */
+  /**
+   * The pool-specific opt-out holds even when jedis is enabled explicitly.
+   */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.jedis.enabled", value = "true")
@@ -37,7 +37,9 @@ class PoolValidationEnablementForkedTest {
     assertFalse(new PoolValidationInstrumentation().isEnabled());
   }
 
-  /** Unset, it follows jedis, including when jedis is the only integration enabled. */
+  /**
+   * Unset, it follows jedis, including when jedis is the only integration enabled.
+   */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.jedis.enabled", value = "true")

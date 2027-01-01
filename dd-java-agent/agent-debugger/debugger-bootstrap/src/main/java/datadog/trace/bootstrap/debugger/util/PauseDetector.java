@@ -2,7 +2,6 @@ package datadog.trace.bootstrap.debugger.util;
 
 import static datadog.trace.util.AgentThreadFactory.AgentThread.DEBUGGER_PAUSE_DETECTOR;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
-
 import datadog.trace.api.time.SystemTimeSource;
 import datadog.trace.api.time.TimeSource;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,18 +33,18 @@ import org.slf4j.LoggerFactory;
  */
 public class PauseDetector {
   private static final Logger LOGGER = LoggerFactory.getLogger(PauseDetector.class);
-
   static final long SLEEP_MS = 1;
   static final long SKEW_THRESHOLD_MS = 2;
 
-  /** Sleeps the detector thread, replaceable in tests to simulate pauses. */
+  /**
+   * Sleeps the detector thread, replaceable in tests to simulate pauses.
+   */
   interface Sleeper {
     void sleep(long millis) throws InterruptedException;
   }
 
   private static final AtomicBoolean STARTED = new AtomicBoolean();
   private static final AtomicReference<PauseDetector> INSTANCE = new AtomicReference<>();
-
   private final Sleeper sleeper;
   private final TimeSource timeSource;
   private final AtomicLong totalPauseMs = new AtomicLong();
@@ -104,7 +103,9 @@ public class PauseDetector {
     return INSTANCE.get();
   }
 
-  /** Stops and forgets the shared detector so that tests do not leak it to each other. */
+  /**
+   * Stops and forgets the shared detector so that tests do not leak it to each other.
+   */
   // visible for testing
   static void resetForTesting() {
     PauseDetector detector = INSTANCE.getAndSet(null);
@@ -117,7 +118,9 @@ public class PauseDetector {
     STARTED.set(false);
   }
 
-  /** Resumes pause detection: the detector thread starts sleeping and measuring again. */
+  /**
+   * Resumes pause detection: the detector thread starts sleeping and measuring again.
+   */
   public void resume() {
     LOGGER.debug("resume PauseDetector");
     suspended = false;
@@ -127,23 +130,31 @@ public class PauseDetector {
     }
   }
 
-  /** Suspends pause detection: the detector thread parks after its current sleep. */
+  /**
+   * Suspends pause detection: the detector thread parks after its current sleep.
+   */
   public void suspend() {
     suspended = true;
     LOGGER.debug("suspend PauseDetector");
   }
 
-  /** Returns whether pause detection is suspended. */
+  /**
+   * Returns whether pause detection is suspended.
+   */
   boolean isSuspended() {
     return suspended;
   }
 
-  /** Returns the accumulated pause time in milliseconds since the detector started. */
+  /**
+   * Returns the accumulated pause time in milliseconds since the detector started.
+   */
   public long getTotalPauseMs() {
     return totalPauseMs.get();
   }
 
-  /** Records one measured sleep, accumulating its skew when it is a hiccup. */
+  /**
+   * Records one measured sleep, accumulating its skew when it is a hiccup.
+   */
   void onSleep(long elapsedMs) {
     long skew = elapsedMs - SLEEP_MS;
     if (skew >= SKEW_THRESHOLD_MS) {

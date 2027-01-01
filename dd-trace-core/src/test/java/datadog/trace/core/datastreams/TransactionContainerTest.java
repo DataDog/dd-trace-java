@@ -4,7 +4,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-
 import datadog.trace.api.datastreams.TransactionInfo;
 import datadog.trace.api.datastreams.TransactionInfoTestBridge;
 import datadog.trace.core.DDCoreJavaSpecification;
@@ -14,7 +13,6 @@ import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 public class TransactionContainerTest extends DDCoreJavaSpecification {
-
   private static final byte[] EXPECTED_CONTAINER_DATA =
       new byte[] {1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 49, 2, 0, 0, 0, 0, 0, 0, 0, 2, 1, 50};
 

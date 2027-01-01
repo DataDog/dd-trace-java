@@ -6,7 +6,6 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 public class CoverageClassVisitor extends ClassVisitor {
-
   private final Predicate<String> instrumentationFilter;
   private final boolean excludeConstructors;
   private String className;
@@ -16,7 +15,10 @@ public class CoverageClassVisitor extends ClassVisitor {
   }
 
   protected CoverageClassVisitor(
-      ClassVisitor cv, Predicate<String> instrumentationFilter, boolean excludeConstructors) {
+      ClassVisitor cv,
+      Predicate<String> instrumentationFilter,
+      boolean excludeConstructors
+  ) {
     super(Opcodes.ASM9, cv);
     this.instrumentationFilter = instrumentationFilter;
     this.excludeConstructors = excludeConstructors;
@@ -29,14 +31,20 @@ public class CoverageClassVisitor extends ClassVisitor {
       String name,
       String signature,
       String superName,
-      String[] interfaces) {
+      String[] interfaces
+  ) {
     this.className = name;
     cv.visit(version, access, name, signature, superName, interfaces);
   }
 
   @Override
   public MethodVisitor visitMethod(
-      int access, String name, String descriptor, String signature, String[] exceptions) {
+      int access,
+      String name,
+      String descriptor,
+      String signature,
+      String[] exceptions
+  ) {
     MethodVisitor mv = cv.visitMethod(access, name, descriptor, signature, exceptions);
     if (mv == null) {
       return null;

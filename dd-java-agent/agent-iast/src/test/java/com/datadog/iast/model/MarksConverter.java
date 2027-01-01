@@ -2,7 +2,6 @@ package com.datadog.iast.model;
 
 import static datadog.trace.api.iast.VulnerabilityMarks.NOT_MARKED;
 import static java.util.Collections.singletonList;
-
 import datadog.trace.api.iast.VulnerabilityMarks;
 import java.util.Collection;
 import org.junit.jupiter.api.extension.ParameterContext;
@@ -15,8 +14,7 @@ import org.junit.jupiter.params.converter.ArgumentConverter;
  */
 public class MarksConverter implements ArgumentConverter {
   @Override
-  public Object convert(Object source, ParameterContext context)
-      throws ArgumentConversionException {
+  public Object convert(Object source, ParameterContext context) throws ArgumentConversionException {
     Collection<?> names =
         source instanceof Collection ? (Collection<?>) source : singletonList(source);
     int marks = NOT_MARKED;

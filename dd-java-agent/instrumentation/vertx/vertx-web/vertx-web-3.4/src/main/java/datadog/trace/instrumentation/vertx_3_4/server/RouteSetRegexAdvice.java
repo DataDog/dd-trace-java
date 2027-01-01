@@ -4,7 +4,9 @@ import datadog.trace.bootstrap.InstrumentationContext;
 import io.vertx.ext.web.Route;
 import net.bytebuddy.asm.Advice;
 
-/** A regex route has no declared path: drops any path stored by an earlier {@code path(..)}. */
+/**
+ * A regex route has no declared path: drops any path stored by an earlier {@code path(..)}.
+ */
 public class RouteSetRegexAdvice {
   @Advice.OnMethodExit(suppress = Throwable.class)
   public static void onExit(@Advice.This final Route route) {

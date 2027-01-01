@@ -3,7 +3,6 @@ package com.datadog.iast.taint;
 import static com.datadog.iast.taint.TaintedMap.POSITIVE_MASK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,12 +12,14 @@ import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
-/** Generate objects to test {@link TaintedMap}. */
+/**
+ * Generate objects to test {@link TaintedMap}.
+ */
 public class ObjectGen {
-
-  /** Accepts every bucket. */
+  /**
+   * Accepts every bucket.
+   */
   public static final IntPredicate TRUE = bucket -> true;
-
   private final int capacity;
   private final Map<Integer, List<Object>> pool;
   private final Supplier<Object> factory;
@@ -41,24 +42,26 @@ public class ObjectGen {
     return genBuckets(nBuckets, nObjects, TRUE);
   }
 
-  /** Generates {@code nBuckets} lists of {@code nObjects} objects, each list in its own bucket. */
+  /**
+   * Generates {@code nBuckets} lists of {@code nObjects} objects, each list in its own bucket.
+   */
   public List<List<Object>> genBuckets(int nBuckets, int nObjects, IntPredicate isValid) {
     assertTrue(nBuckets > 0);
     assertTrue(nObjects > 0);
     Set<Integer> excludedBuckets = new HashSet<>();
     List<List<Object>> buckets = new ArrayList<>(nBuckets);
     for (int index = 0; index < nBuckets; index++) {
-      List<Object> bucket =
-          genBucket(
-              nObjects,
-              candidate -> isValid.test(candidate) && !excludedBuckets.contains(candidate));
+      List<Object> bucket = genBucket(nObjects, candidate -> isValid.test(candidate)
+          && !excludedBuckets.contains(candidate));
       excludedBuckets.add(getIndex(bucket.get(0)));
       buckets.add(bucket);
     }
     return buckets;
   }
 
-  /** Generates {@code nObjects} objects falling in the same valid bucket. */
+  /**
+   * Generates {@code nObjects} objects falling in the same valid bucket.
+   */
   public List<Object> genBucket(int nObjects, IntPredicate isValid) {
     assertTrue(nObjects > 0);
     while (true) {
@@ -79,7 +82,9 @@ public class ObjectGen {
     }
   }
 
-  /** Generates {@code nObjects} objects falling in valid buckets. */
+  /**
+   * Generates {@code nObjects} objects falling in valid buckets.
+   */
   public List<Object> genObjects(int nObjects, IntPredicate isValid) {
     List<Object> result = new ArrayList<>(nObjects);
     while (result.size() < nObjects) {
@@ -94,7 +99,9 @@ public class ObjectGen {
     return result;
   }
 
-  /** Generates an object into the pool and returns its bucket. */
+  /**
+   * Generates an object into the pool and returns its bucket.
+   */
   public int genObject() {
     Object object = factory.get();
     int bucket = getIndex(object);

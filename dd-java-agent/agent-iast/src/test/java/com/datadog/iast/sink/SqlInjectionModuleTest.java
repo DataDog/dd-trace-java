@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -20,7 +19,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class SqlInjectionModuleTest extends IastModuleImplJavaTestBase {
-
   private SqlInjectionModule module;
 
   @BeforeEach
@@ -35,14 +33,15 @@ class SqlInjectionModuleTest extends IastModuleImplJavaTestBase {
     "marked for another sink | /==>var<==  | XPATH_INJECTION_MARK |          | /==>var<=="
   })
   void jdbcReportsVulnerabilityIfStringIsTaintedAndNotMarkedAsSqli(
-      String queryString, String mark, String database, String expected)
-      throws ReflectiveOperationException {
+      String queryString,
+      String mark,
+      String database,
+      String expected
+  ) throws ReflectiveOperationException {
     // given
     String param = mapTainted(queryString, vulnerabilityMark(mark));
-
     // when
     onJdbcQuery(param, database);
-
     // then
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
@@ -59,13 +58,14 @@ class SqlInjectionModuleTest extends IastModuleImplJavaTestBase {
     "marked for sqli, h2 database | /==>var<==  | SQL_INJECTION_MARK | h2      "
   })
   void jdbcDoesNotReportIfStringIsNotTaintedOrIsMarkedForSqli(
-      String queryString, String mark, String database) throws ReflectiveOperationException {
+      String queryString,
+      String mark,
+      String database
+  ) throws ReflectiveOperationException {
     // given
     String param = mapTainted(queryString, vulnerabilityMark(mark));
-
     // when
     onJdbcQuery(param, database);
-
     // then
     verify(reporter, never()).report(any(), any());
   }

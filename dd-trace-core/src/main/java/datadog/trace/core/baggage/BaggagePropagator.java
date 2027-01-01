@@ -1,7 +1,6 @@
 package datadog.trace.core.baggage;
 
 import static datadog.trace.util.Strings.percentDecode;
-
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
@@ -38,7 +37,8 @@ public class BaggagePropagator implements Propagator {
         config.isBaggageInject(),
         config.isBaggageExtract(),
         config.getTraceBaggageMaxItems(),
-        config.getTraceBaggageMaxBytes());
+        config.getTraceBaggageMaxBytes()
+    );
   }
 
   // use primarily for testing purposes
@@ -61,7 +61,6 @@ public class BaggagePropagator implements Propagator {
         || (baggage = Baggage.fromContext(context)) == null) {
       return;
     }
-
     // Inject cached header if any as optimized path
     String headerValue = baggage.getW3cHeader();
     if (headerValue != null) {
@@ -106,7 +105,6 @@ public class BaggagePropagator implements Propagator {
     // Save header as cache to re-inject it later if baggage did not change
     baggage.setW3cHeader(headerValue);
     setter.set(carrier, BAGGAGE_KEY, headerValue);
-
     // Record successful baggage injection for telemetry
     BAGGAGE_METRICS.onBaggageInjected();
   }
@@ -122,10 +120,8 @@ public class BaggagePropagator implements Propagator {
     if (baggage == null) {
       return context;
     }
-
     // Record successful baggage extraction for telemetry
     BAGGAGE_METRICS.onBaggageExtracted();
-
     // TODO: consider a better way to link baggage with the extracted (legacy) TagContext
     AgentSpan extractedSpan = AgentSpan.fromContext(context);
     if (extractedSpan != null) {
@@ -141,7 +137,8 @@ public class BaggagePropagator implements Propagator {
   private class BaggageExtractor implements BiConsumer<String, String> {
     private static final char KEY_VALUE_SEPARATOR = '=';
     private static final char PAIR_SEPARATOR = ',';
-    @Nullable private Baggage extracted;
+    @Nullable
+    private Baggage extracted;
 
     private Baggage parseBaggageHeaders(String input) {
       Map<String, String> baggage = new HashMap<>();
@@ -169,7 +166,9 @@ public class BaggagePropagator implements Propagator {
         }
         if (kvSeparatorInd > end) {
           LOG.debug(
-              "Dropping baggage headers due to key with no value {}", input.substring(start, end));
+              "Dropping baggage headers due to key with no value {}",
+              input.substring(start, end)
+          );
           BAGGAGE_METRICS.onBaggageMalformed();
           return null;
         }
@@ -181,7 +180,6 @@ public class BaggagePropagator implements Propagator {
           return null;
         }
         baggage.put(key, value);
-
         // need to percent-encode non-ascii headers we pass down
         if (w3cHeader != null
             && (UTF_ESCAPER.keyNeedsEncoding(key) || UTF_ESCAPER.valNeedsEncoding(value))) {

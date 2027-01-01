@@ -7,11 +7,9 @@ import static datadog.trace.logging.LogLevel.OFF;
 import static datadog.trace.logging.LogLevel.TRACE;
 import static datadog.trace.logging.LogLevel.WARN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.tabletest.junit.TableTest;
 
 class LogLevelTest {
-
   @TableTest({
     "scenario         | str   | level",
     "trace            | trace | TRACE",
@@ -25,7 +23,6 @@ class LogLevelTest {
   void testFromString(String str, LogLevel level) {
     // when
     LogLevel fromString = LogLevel.fromString(str);
-
     // then
     assertEquals(level, fromString);
   }
@@ -46,7 +43,8 @@ class LogLevelTest {
       boolean info,
       boolean warn,
       boolean error,
-      boolean off) {
+      boolean off
+  ) {
     // expect
     assertEquals(trace, TRACE.isEnabled(level));
     assertEquals(debug, DEBUG.isEnabled(level));

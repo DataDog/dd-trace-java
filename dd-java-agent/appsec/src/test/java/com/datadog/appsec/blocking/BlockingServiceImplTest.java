@@ -14,7 +14,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.event.ChangeableFlow;
 import com.datadog.appsec.event.DataListener;
 import com.datadog.appsec.event.EventDispatcher;
@@ -37,7 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class BlockingServiceImplTest extends DDJavaSpecification {
-
   private final EventDispatcher eps = new EventDispatcher();
   private final BlockingServiceImpl bs = new BlockingServiceImpl(eps);
   private TracerAPI origTracer;
@@ -63,18 +61,14 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     RequestContext requestContext = mock(RequestContext.class);
     doReturn(appSecRequestContext).when(requestContext).getData(RequestContextSlot.APPSEC);
     registerTracerWithActiveRequestContext(requestContext);
-
     // when
     BlockingDetails result = bs.shouldBlockUser("blocked.user");
-
     // then
     assertNotNull(result);
     assertEquals(HTML, result.blockingContentType);
     assertEquals(405, result.statusCode);
-
     // when
     result = bs.shouldBlockUser("not.blocked.user");
-
     // then
     assertNull(result);
   }
@@ -85,10 +79,8 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
     when(tracerApi.activeSpan()).thenReturn(null);
-
     // when
     BlockingDetails result = bs.shouldBlockUser("foo.bar");
-
     // then
     assertNull(result);
     verify(tracerApi).activeSpan();
@@ -104,10 +96,8 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     when(requestContext.getTraceSegment()).thenReturn(mts);
     registerTracerWithActiveRequestContext(requestContext);
     when(brf.tryCommitBlockingResponse(mts, 405, HTML, emptyMap(), null)).thenReturn(true);
-
     // when
     boolean res = bs.tryCommitBlockingResponse(405, HTML, emptyMap());
-
     // then
     assertTrue(res);
     verify(brf).tryCommitBlockingResponse(mts, 405, HTML, emptyMap(), null);
@@ -120,10 +110,8 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     RequestContext reqCtx = mock(RequestContext.class);
     registerTracerWithActiveRequestContext(reqCtx);
     when(reqCtx.getBlockResponseFunction()).thenReturn(null);
-
     // when
     boolean res = assertDoesNotThrow(() -> bs.tryCommitBlockingResponse(405, HTML, emptyMap()));
-
     // then
     assertFalse(res);
     verify(reqCtx).getBlockResponseFunction();
@@ -135,16 +123,16 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     TracerAPI tracerApi = mock(TracerAPI.class);
     AgentTracer.forceRegister(tracerApi);
     when(tracerApi.activeSpan()).thenReturn(null);
-
     // when
     boolean res = assertDoesNotThrow(() -> bs.tryCommitBlockingResponse(405, HTML, emptyMap()));
-
     // then
     assertFalse(res);
     verify(tracerApi).activeSpan();
   }
 
-  /** Registers a tracer whose active span exposes the given request context. */
+  /**
+   * Registers a tracer whose active span exposes the given request context.
+   */
   private static void registerTracerWithActiveRequestContext(RequestContext requestContext) {
     AgentSpan span = mock(AgentSpan.class);
     when(span.getRequestContext()).thenReturn(requestContext);
@@ -153,7 +141,9 @@ class BlockingServiceImplTest extends DDJavaSpecification {
     AgentTracer.forceRegister(tracer);
   }
 
-  /** Blocks requests published with the {@code blocked.user} user id. */
+  /**
+   * Blocks requests published with the {@code blocked.user} user id.
+   */
   private static class BlockingUserListener implements DataListener {
     @Override
     public Priority getPriority() {
@@ -165,7 +155,8 @@ class BlockingServiceImplTest extends DDJavaSpecification {
         ChangeableFlow flow,
         AppSecRequestContext reqCtx,
         DataBundle dataBundle,
-        GatewayContext gwCtx) {
+        GatewayContext gwCtx
+    ) {
       if ("blocked.user".equals(dataBundle.get(USER_ID))) {
         flow.setAction(new Flow.Action.RequestBlockingAction(405, HTML));
       }

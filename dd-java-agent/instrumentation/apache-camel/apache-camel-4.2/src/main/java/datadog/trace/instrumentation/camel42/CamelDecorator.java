@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.camel42;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.CAMEL_ENDPOINT_SCHEME;
 import static datadog.trace.bootstrap.instrumentation.api.InstrumentationTags.CAMEL_ROUTE_ID;
 import static datadog.trace.bootstrap.instrumentation.api.Tags.SPAN_KIND_INTERNAL;
-
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.api.SpanPrototype;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
@@ -31,10 +30,11 @@ public final class CamelDecorator extends BaseDecorator {
 
   @Override
   protected SpanPrototype buildSpanPrototype() {
-    return SpanPrototype.builder()
-        .extends_(super.buildSpanPrototype())
-        .initKind(SPAN_KIND_INTERNAL)
-        .build();
+    return SpanPrototype
+      .builder()
+      .extends_(super.buildSpanPrototype())
+      .initKind(SPAN_KIND_INTERNAL)
+      .build();
   }
 
   @Override

@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.InstrumentationContext.get;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeStateRegistry.STRUCTURED_TASK_SCOPE_CLASS_NAME;
 import static datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeStateRegistry.TASK_SCOPE_STATE_REGISTRY_CLASS_NAME;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.bootstrap.ContextStore;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.TaskScopeStateRegistry;
@@ -20,8 +19,10 @@ import net.bytebuddy.asm.Advice.Thrown;
  */
 @SuppressWarnings("unused")
 public class StructuredTaskScope25Instrumentation
-    implements Instrumenter.ForBootstrap, Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForBootstrap,
+    Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String instrumentedType() {
     return STRUCTURED_TASK_SCOPE_CLASS_NAME;
@@ -30,7 +31,9 @@ public class StructuredTaskScope25Instrumentation
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        named("close").and(takesArguments(0)), getClass().getName() + "$CloseAdvice");
+        named("close").and(takesArguments(0)),
+        getClass().getName() + "$CloseAdvice"
+    );
   }
 
   public static final class CloseAdvice {

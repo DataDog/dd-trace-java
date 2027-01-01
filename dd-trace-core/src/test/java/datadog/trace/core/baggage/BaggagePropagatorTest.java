@@ -6,7 +6,6 @@ import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.context.propagation.CarrierVisitor;
@@ -23,7 +22,6 @@ import org.tabletest.junit.TableTest;
 class BaggagePropagatorTest extends DDJavaSpecification {
   private static final int DEFAULT_TRACE_BAGGAGE_MAX_ITEMS = 64;
   private static final int DEFAULT_TRACE_BAGGAGE_MAX_BYTES = 8192;
-
   private BaggagePropagator propagator;
   private CarrierSetter<Map<String, String>> setter;
   private Map<String, String> carrier;
@@ -31,7 +29,9 @@ class BaggagePropagatorTest extends DDJavaSpecification {
 
   @ParametersAreNonnullByDefault
   static class MapCarrierAccessor
-      implements CarrierSetter<Map<String, String>>, CarrierVisitor<Map<String, String>> {
+      implements CarrierSetter<Map<String, String>>,
+      CarrierVisitor<Map<String, String>>
+  {
     @Override
     public void set(Map<String, String> carrier, String key, String value) {
       if (carrier != null && key != null && value != null) {
@@ -47,25 +47,38 @@ class BaggagePropagatorTest extends DDJavaSpecification {
 
   @BeforeEach
   void setup() {
-    this.propagator =
-        new BaggagePropagator(
-            true, true, DEFAULT_TRACE_BAGGAGE_MAX_ITEMS, DEFAULT_TRACE_BAGGAGE_MAX_BYTES);
+    this.propagator = new BaggagePropagator(
+        true,
+        true,
+        DEFAULT_TRACE_BAGGAGE_MAX_ITEMS,
+        DEFAULT_TRACE_BAGGAGE_MAX_BYTES
+    );
     this.setter = new MapCarrierAccessor();
     this.carrier = new HashMap<>();
     this.context = Context.root();
   }
 
   @TableTest({
-    "scenario                      | baggageMap                         | baggageHeader                                                     ",
-    "three entries                 | [key1: val1, key2: val2, foo: bar] | 'key1=val1,key2=val2,foo=bar'                                     ",
-    "special chars are URL encoded | ['\",;\\()/:<=>?@[]{}': '\",;\\']  | '%22%2C%3B%5C%28%29%2F%3A%3C%3D%3E%3F%40%5B%5D%7B%7D=%22%2C%3B%5C'",
-    "single entry                  | [key1: val1]                       | 'key1=val1'                                                       ",
-    "two entries                   | [key1: val1, key2: val2]           | 'key1=val1,key2=val2'                                             ",
-    "space is encoded              | [serverNode: 'DF 28']              | 'serverNode=DF%2028'                                              ",
-    "plus signs stay literal       | ['a+b': 'c+d']                     | 'a+b=c+d'                                                         ",
-    "non ASCII value               | [userId: Amélie]                   | 'userId=Am%C3%A9lie'                                              ",
-    "parenthesis in key            | ['user!d(me)': false]              | 'user!d%28me%29=false'                                            ",
-    "non ASCII heart symbol        | [abcdefg: 'hijklmnopq♥']          | 'abcdefg=hijklmnopq%E2%99%A5'                                     "
+      "scenario                      | baggageMap                         | "
+      + "baggageHeader                                                     ",
+      "three entries                 | [key1: val1, key2: val2, foo: bar] | 'key1=val1,"
+      + "key2=val2,foo=bar'                                     ",
+      "special chars are URL encoded | ['\",;\\()/:<=>?@[]{}': '\",;\\']  | "
+      + "'%22%2C%3B%5C%28%29%2F%3A%3C%3D%3E%3F%40%5B%5D%7B%7D=%22%2C%3B%5C'",
+      "single entry                  | [key1: val1]                       | 'key1=val1'  "
+      + "                                                     ",
+      "two entries                   | [key1: val1, key2: val2]           | 'key1=val1,"
+      + "key2=val2'                                             ",
+      "space is encoded              | [serverNode: 'DF 28']              | "
+      + "'serverNode=DF%2028'                                              ",
+      "plus signs stay literal       | ['a+b': 'c+d']                     | 'a+b=c+d'    "
+      + "                                                     ",
+      "non ASCII value               | [userId: Amélie]                   | "
+      + "'userId=Am%C3%A9lie'                                              ",
+      "parenthesis in key            | ['user!d(me)': false]              | 'user!"
+      + "d%28me%29=false'                                            ",
+      "non ASCII heart symbol        | [abcdefg: 'hijklmnopq♥']          | "
+      + "'abcdefg=hijklmnopq%E2%99%A5'                                     "
   })
   void testBaggagePropagatorContextInjection(Map<String, String> baggageMap, String baggageHeader) {
     this.context = Baggage.create(baggageMap).storeInto(this.context);
@@ -91,10 +104,14 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                                | baggage                              | baggageHeader        ",
-    "limit not reached                       | [key1: val1, key2: val2]             | 'key1=val1,key2=val2'",
-    "third entry exceeds bytes               | [key1: val1, key2: val2, key3: val3] | 'key1=val1,key2=val2'",
-    "single entry exceeds bytes once encoded | [abcdefg: 'hijklmnopq♥']            | ''                   "
+      "scenario                                | baggage                              | "
+      + "baggageHeader        ",
+      "limit not reached                       | [key1: val1, key2: val2]             | "
+      + "'key1=val1,key2=val2'",
+      "third entry exceeds bytes               | [key1: val1, key2: val2, key3: val3] | "
+      + "'key1=val1,key2=val2'",
+      "single entry exceeds bytes once encoded | [abcdefg: 'hijklmnopq♥']            | "
+      + "''                   "
   })
   void testBaggageInjectBytesLimit(Map<String, String> baggage, String baggageHeader) {
     // Creating propagator with test bytes limit
@@ -107,9 +124,13 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                  | baggageHeader                                                      | baggageMap                        ",
-    "three entries             | 'key1=val1,key2=val2,foo=bar'                                      | [key1: val1, key2: val2, foo: bar]",
-    "URL encoded special chars | '%22%2C%3B%5C%28%29%2F%3A%3C%3D%3E%3F%40%5B%5D%7B%7D=%22%2C%3B%5C' | ['\",;\\()/:<=>?@[]{}': '\",;\\'] "
+      "scenario                  | baggageHeader                                         "
+      + "             | baggageMap                        ",
+      "three entries             | 'key1=val1,key2=val2,foo=bar'                         "
+      + "             | [key1: val1, key2: val2, foo: bar]",
+      "URL encoded special chars | "
+      + "'%22%2C%3B%5C%28%29%2F%3A%3C%3D%3E%3F%40%5B%5D%7B%7D=%22%2C%3B%5C' | ['\",;\\()/:"
+      + "<=>?@[]{}': '\",;\\'] "
   })
   void testTracingPropagatorContextExtractor(String baggageHeader, Map<String, String> baggageMap) {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
@@ -127,7 +148,6 @@ class BaggagePropagatorTest extends DDJavaSpecification {
 
     context = this.propagator.extract(context, headers, stringValuesMap());
     Baggage baggage = Baggage.fromContext(context);
-
     // non-ASCII values data are still accessible as part of the API
     assertNotNull(baggage);
     assertEquals("vallée", baggage.asMap().get("key1"));
@@ -135,7 +155,6 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     assertNull(baggage.getW3cHeader());
 
     this.propagator.inject(Context.root().with(baggage), carrier, setter);
-
     // baggage are URL encoded if not valid, even if not modified
     assertEquals("key1=vall%C3%A9e,cl%C3%A92=value", carrier.get(BAGGAGE_KEY));
   }
@@ -149,8 +168,11 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     "malformed key and value | 'a+%GG=b+%20%GG'  | 'a+%GG' | 'b+%20%GG'"
   })
   void extractPercentEncodedBaggage(String baggageHeader, String key, String value) {
-    context =
-        propagator.extract(context, singletonMap(BAGGAGE_KEY, baggageHeader), stringValuesMap());
+    context = propagator.extract(
+        context,
+        singletonMap(BAGGAGE_KEY, baggageHeader),
+        stringValuesMap()
+    );
 
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -158,14 +180,22 @@ class BaggagePropagatorTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                    | baggageHeader                                                      ",
-    "no equal sign in first pair | 'no-equal-sign,foo=gets-dropped-because-previous-pair-is-malformed'",
-    "trailing equals only        | 'foo=gets-dropped-because-subsequent-pair-is-malformed,='          ",
-    "empty key                   | '=no-key'                                                          ",
-    "empty value                 | 'no-value='                                                        ",
-    "empty header                | ''                                                                 ",
-    "only delimiters             | ',,'                                                               ",
-    "single equal sign           | '='                                                                "
+      "scenario                    | baggageHeader                                       "
+      + "               ",
+      "no equal sign in first pair | 'no-equal-sign,foo=gets-dropped-because-previous-"
+      + "pair-is-malformed'",
+      "trailing equals only        | 'foo=gets-dropped-because-subsequent-pair-is-"
+      + "malformed,='          ",
+      "empty key                   | '=no-key'                                           "
+      + "               ",
+      "empty value                 | 'no-value='                                         "
+      + "               ",
+      "empty header                | ''                                                  "
+      + "               ",
+      "only delimiters             | ',,'                                                "
+      + "               ",
+      "single equal sign           | '='                                                 "
+      + "               "
   })
   void extractInvalidBaggageHeaders(String baggageHeader) {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
@@ -237,7 +267,6 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
     context = this.propagator.extract(context, headers, stringValuesMap());
-
     // parsing stops once the item limit is exceeded
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);
@@ -256,7 +285,6 @@ class BaggagePropagatorTest extends DDJavaSpecification {
     Map<String, String> headers = singletonMap(BAGGAGE_KEY, baggageHeader);
 
     context = this.propagator.extract(context, headers, stringValuesMap());
-
     // parsing stops once the byte limit is exceeded
     Baggage baggage = Baggage.fromContext(context);
     assertNotNull(baggage);

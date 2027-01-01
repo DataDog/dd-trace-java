@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -55,16 +54,17 @@ class FlagEvalMetricsLateSdkForkedTest {
     final LongCounter counter = mock(LongCounter.class);
     when(telemetry.getMeterProvider()).thenReturn(provider);
     when(provider.meterBuilder("ddtrace.openfeature"))
-        .thenAnswer(invocation -> {
-          building.countDown();
-          release.await(); // hold the first evaluation inside counter initialization
-          return meterBuilder;
-        });
+      .thenAnswer(invocation -> {
+        building.countDown();
+        // hold the first evaluation inside counter initialization
+        release.await();
+        return meterBuilder;
+      });
     when(meterBuilder.build()).thenReturn(meter);
     when(meter.counterBuilder("feature_flag.evaluations")).thenReturn(counterBuilder);
     when(counterBuilder.setUnit("{evaluation}")).thenReturn(counterBuilder);
     when(counterBuilder.setDescription("Number of feature flag evaluations"))
-        .thenReturn(counterBuilder);
+      .thenReturn(counterBuilder);
     when(counterBuilder.build()).thenReturn(counter);
     GlobalOpenTelemetry.set(telemetry);
     // A long recheck interval: a throttled evaluation would be dropped, not retried.
@@ -148,7 +148,7 @@ class FlagEvalMetricsLateSdkForkedTest {
     when(meter.counterBuilder("feature_flag.evaluations")).thenReturn(counterBuilder);
     when(counterBuilder.setUnit("{evaluation}")).thenReturn(counterBuilder);
     when(counterBuilder.setDescription("Number of feature flag evaluations"))
-        .thenReturn(counterBuilder);
+      .thenReturn(counterBuilder);
     when(counterBuilder.build()).thenReturn(counter);
     return telemetry;
   }

@@ -7,7 +7,6 @@ import static datadog.trace.api.config.TracerConfig.PARTIAL_FLUSH_MIN_SPANS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.core.DDSpan;
 import datadog.trace.test.junit.utils.config.WithConfig;
@@ -28,14 +27,14 @@ import org.junit.jupiter.api.Test;
 public abstract class AbstractSparkPartialFlushEnabledTest extends AbstractInstrumentationTest {
   @Test
   void flushesChildrenBeforeTheApplicationRootWithoutDuplicates() throws Exception {
-    SparkSession spark =
-        SparkSession.builder()
-            .master("local[2]")
-            .appName("spark-partial-flush-enabled")
-            .config("spark.default.parallelism", "2")
-            .config("spark.sql.shuffle.partitions", "2")
-            .config("spark.ui.enabled", "false")
-            .getOrCreate();
+    SparkSession spark = SparkSession
+      .builder()
+      .master("local[2]")
+      .appName("spark-partial-flush-enabled")
+      .config("spark.default.parallelism", "2")
+      .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.ui.enabled", "false")
+      .getOrCreate();
     try {
       TestSparkComputation.generateTestSparkComputation(spark);
 
@@ -45,10 +44,10 @@ public abstract class AbstractSparkPartialFlushEnabledTest extends AbstractInstr
       assertFalse(hasOperation(beforeRoot, "spark.application"));
 
       spark.stop();
-      blockUntilTracesMatch(traces ->
-          hasOperation(
-              traces.stream().flatMap(List::stream).collect(Collectors.toList()),
-              "spark.application"));
+      blockUntilTracesMatch(traces -> hasOperation(
+          traces.stream().flatMap(List::stream).collect(Collectors.toList()),
+          "spark.application"
+      ));
 
       List<DDSpan> all = allReportedSpans();
       assertEquals(1, countOperation(all, "spark.application"));
@@ -73,8 +72,9 @@ public abstract class AbstractSparkPartialFlushEnabledTest extends AbstractInstr
   }
 
   private static long countOperation(List<DDSpan> spans, String operationName) {
-    return spans.stream()
-        .filter(span -> operationName.contentEquals(span.getOperationName()))
-        .count();
+    return spans
+      .stream()
+      .filter(span -> operationName.contentEquals(span.getOperationName()))
+      .count();
   }
 }

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.lang.invoke.MethodHandle;
 import java.util.Optional;
@@ -17,27 +16,30 @@ import software.amazon.awssdk.auth.credentials.AwsCredentials;
  * so the lookup is exercised with credentials classes that declare the same method.
  */
 public class AwsSdkClientDecoratorCredentialsTest extends AbstractInstrumentationTest {
-
   @Test
   void readsTheAccountFromCredentialsThatExposeIt() {
     assertEquals(
         "123456789012",
-        AwsSdkClientDecorator.credentialsAccountId(new AccountCredentials("123456789012")));
+        AwsSdkClientDecorator.credentialsAccountId(new AccountCredentials("123456789012"))
+    );
   }
 
   @Test
   void ignoresCredentialsWithoutAnAccountIdMethod() {
     // AwsBasicCredentials at 2.2.0 predates accountId()
-    assertNull(
-        AwsSdkClientDecorator.credentialsAccountId(AwsBasicCredentials.create("key", "secret")));
+    assertNull(AwsSdkClientDecorator.credentialsAccountId(AwsBasicCredentials.create(
+        "key",
+        "secret"
+    )));
   }
 
   @Test
   void ignoresAnEmptyOrMalformedAccount() {
     assertNull(AwsSdkClientDecorator.credentialsAccountId(new AccountCredentials(null)));
     assertNull(AwsSdkClientDecorator.credentialsAccountId(new AccountCredentials("12345")));
-    assertNull(
-        AwsSdkClientDecorator.credentialsAccountId(new AccountCredentials("arn:aws:iam::1:root")));
+    assertNull(AwsSdkClientDecorator.credentialsAccountId(
+        new AccountCredentials("arn:aws:iam::1:root")
+    ));
   }
 
   @Test
@@ -47,10 +49,9 @@ public class AwsSdkClientDecoratorCredentialsTest extends AbstractInstrumentatio
 
   @Test
   void doesNotSwallowFatalErrors() {
-    OutOfMemoryError error =
-        assertThrows(
-            OutOfMemoryError.class,
-            () -> AwsSdkClientDecorator.credentialsAccountId(new ExhaustedCredentials()));
+    OutOfMemoryError error = assertThrows(OutOfMemoryError.class, () -> AwsSdkClientDecorator.credentialsAccountId(
+        new ExhaustedCredentials()
+    ));
     assertSame(ExhaustedCredentials.ERROR, error);
   }
 
@@ -65,9 +66,11 @@ public class AwsSdkClientDecoratorCredentialsTest extends AbstractInstrumentatio
     ClassValue<MethodHandle> fatalLookup = failingLookup(fatalError);
     assertSame(
         fatalError,
-        assertThrows(
-            OutOfMemoryError.class,
-            () -> AwsSdkClientDecorator.credentialsAccountId(credentials, fatalLookup)));
+        assertThrows(OutOfMemoryError.class, () -> AwsSdkClientDecorator.credentialsAccountId(
+            credentials,
+            fatalLookup
+        ))
+    );
   }
 
   private static ClassValue<MethodHandle> failingLookup(Error error) {

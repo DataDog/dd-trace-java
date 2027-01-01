@@ -13,7 +13,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.appsec.event.EventProducerService;
 import com.datadog.appsec.event.EventProducerService.DataSubscriberInfo;
 import com.datadog.appsec.event.ExpiredSubscriberInfoException;
@@ -29,11 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class AppSecSpanPostProcessorTest extends DDJavaSpecification {
-
   private static final String SCHEMA_DERIVATIVE_PREFIX = "_dd.appsec.s.";
   private static final String FRAMEWORK = "netty";
   private static final WafMetricCollector ORIGINAL_METRIC_COLLECTOR = WafMetricCollector.get();
-
   private final WafMetricCollector wafMetricCollector = mock(WafMetricCollector.class);
   private final ApiSecuritySamplerImpl sampler = mock(ApiSecuritySamplerImpl.class);
   private final EventProducerService producer = mock(EventProducerService.class);
@@ -64,10 +61,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(subInfo.isEmpty()).thenReturn(false);
     when(ctx.getApiSecurityFramework()).thenReturn(FRAMEWORK);
     when(ctx.hasDerivativeKeyStartingWith(SCHEMA_DERIVATIVE_PREFIX)).thenReturn(true);
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -88,10 +83,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     // given
     stubOpenContext();
     when(sampler.sampleRequest(any())).thenReturn(false);
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -108,10 +101,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     when(producer.getDataSubscribers(any())).thenReturn(null);
     doThrow(new RuntimeException()).when(ctx).close();
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -126,10 +117,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
   void contextIsCleanedUpOnTimeout() {
     // given
     stubOpenContext();
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> true));
-
     // then
     verifyOpenContextLookup();
     verifyContextCleanup();
@@ -140,10 +129,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
   void processNullRequestContextDoesNothing() {
     // given
     when(span.getRequestContext()).thenReturn(null);
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verify(span).getRequestContext();
     verifyNoMoreInteractionsOnMocks();
@@ -154,10 +141,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     // given
     when(span.getRequestContext()).thenReturn(reqCtx);
     doReturn(null).when(reqCtx).getData(any());
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verify(span).getRequestContext();
     verify(reqCtx).getData(any());
@@ -170,10 +155,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(span.getRequestContext()).thenReturn(reqCtx);
     doReturn(ctx).when(reqCtx).getData(any());
     when(ctx.isKeepOpenForApiSecurityPostProcessing()).thenReturn(false);
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verifyNoMoreInteractionsOnMocks();
@@ -183,7 +166,6 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
   void processThrowsOnNullSpan() {
     // when
     assertThrows(NullPointerException.class, () -> processor.process(null, () -> false));
-
     // then
     verifyNoMoreInteractionsOnMocks();
   }
@@ -197,10 +179,8 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     when(producer.getDataSubscribers(any())).thenReturn(subInfo);
     when(subInfo.isEmpty()).thenReturn(true);
-
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -222,12 +202,10 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(producer.getDataSubscribers(any())).thenReturn(subInfo);
     when(subInfo.isEmpty()).thenReturn(false);
     doThrow(new ExpiredSubscriberInfoException())
-        .when(producer)
-        .publishDataEvent(any(), same(ctx), any(), any());
-
+      .when(producer)
+      .publishDataEvent(any(), same(ctx), any(), any());
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -246,8 +224,11 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     "missing component tag | true                |           | 1             | 0              "
   })
   void schemaExtractionMetricIsReported(
-      boolean hasSchemaDerivative, String framework, int schemaMetrics, int noSchemaMetrics)
-      throws Exception {
+      boolean hasSchemaDerivative,
+      String framework,
+      int schemaMetrics,
+      int noSchemaMetrics
+  ) throws Exception {
     // given
     stubOpenContext();
     when(sampler.sampleRequest(any())).thenReturn(true);
@@ -255,12 +236,9 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     when(reqCtx.getTraceSegment()).thenReturn(traceSegment);
     when(producer.getDataSubscribers(WAF_CONTEXT_PROCESSOR)).thenReturn(subInfo);
     when(subInfo.isEmpty()).thenReturn(false);
-    when(ctx.hasDerivativeKeyStartingWith(SCHEMA_DERIVATIVE_PREFIX))
-        .thenReturn(hasSchemaDerivative);
-
+    when(ctx.hasDerivativeKeyStartingWith(SCHEMA_DERIVATIVE_PREFIX)).thenReturn(hasSchemaDerivative);
     // when
     assertDoesNotThrow(() -> processor.process(span, () -> false));
-
     // then
     verifyOpenContextLookup();
     verify(sampler).sampleRequest(any());
@@ -277,7 +255,9 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
     verifyNoMoreInteractionsOnMocks();
   }
 
-  /** Stubs a span whose AppSec request context is kept open for API Security post-processing. */
+  /**
+   * Stubs a span whose AppSec request context is kept open for API Security post-processing.
+   */
   private void stubOpenContext() {
     when(span.getRequestContext()).thenReturn(reqCtx);
     doReturn(ctx).when(reqCtx).getData(any());
@@ -299,6 +279,14 @@ class AppSecSpanPostProcessorTest extends DDJavaSpecification {
 
   private void verifyNoMoreInteractionsOnMocks() {
     verifyNoMoreInteractions(
-        wafMetricCollector, sampler, producer, subInfo, span, reqCtx, traceSegment, ctx);
+        wafMetricCollector,
+        sampler,
+        producer,
+        subInfo,
+        span,
+        reqCtx,
+        traceSegment,
+        ctx
+    );
   }
 }

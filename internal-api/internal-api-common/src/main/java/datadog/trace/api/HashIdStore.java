@@ -65,14 +65,17 @@ final class HashIdStore extends IdStore {
   }
 
   final Object[] buckets;
-
-  /** Live local entries, not counting tombstones. */
+  /**
+   * Live local entries, not counting tombstones.
+   */
   int count;
-
-  /** The frozen parent's id store, or null. */
+  /**
+   * The frozen parent's id store, or null.
+   */
   final HashIdStore parent;
-
-  /** Whether the buckets may hold a tombstone; a hint that keeps the common case on fast paths. */
+  /**
+   * Whether the buckets may hold a tombstone; a hint that keeps the common case on fast paths.
+   */
   boolean hasTombstones;
 
   HashIdStore(IdStore parent) {
@@ -93,19 +96,24 @@ final class HashIdStore extends IdStore {
     return this.getVisible(tagId);
   }
 
-  /** The stored Entry is itself a stable reader, so this is {@link #getEntry}. */
+  /**
+   * The stored Entry is itself a stable reader, so this is {@link #getEntry}.
+   */
   @Override
   public Entry getEntryReader(long tagId) {
     return this.getEntry(tagId);
   }
 
-  /** {@link #getEntry} for a validated id. */
+  /**
+   * {@link #getEntry} for a validated id.
+   */
   private Entry getVisible(long tagId) {
     int hash = Entry.bucketHash(tagId);
     for (HashIdStore level = this; level != null; level = level.parent) {
       Entry local = HashSupport.findById(level.buckets, hash, tagId);
       if (local != null) {
-        return local.tombstone ? null : local; // a tombstone stops read-through
+        // a tombstone stops read-through
+        return local.tombstone ? null : local;
       }
     }
     return null;
@@ -162,11 +170,13 @@ final class HashIdStore extends IdStore {
   public void put(EntryReader entryReader) {
     Entry entry = entryReader.entry();
     if (entry == null) {
-      return; // a reader with no entry is a no-op, as for TagMap.set
+      // a reader with no entry is a no-op, as for TagMap.set
+      return;
     }
     Entry replaced = HashSupport.put(this.buckets, entry);
     if (replaced == null || replaced.tombstone) {
-      this.count++; // a tombstone replaced is a removal undone: no prior local entry
+      // a tombstone replaced is a removal undone: no prior local entry
+      this.count++;
     }
   }
 
@@ -174,23 +184,27 @@ final class HashIdStore extends IdStore {
   public Entry getAndPut(EntryReader entryReader) {
     Entry entry = entryReader.entry();
     if (entry == null) {
-      return null; // a reader with no entry is a no-op
+      // a reader with no entry is a no-op
+      return null;
     }
     Entry replaced = HashSupport.put(this.buckets, entry);
     if (replaced != null && !replaced.tombstone) {
-      return replaced; // replaced a local entry -> that is the prior value
+      // replaced a local entry -> that is the prior value
+      return replaced;
     }
     this.count++;
     HashIdStore parent = this.parent;
     if (replaced != null || parent == null) {
-      return null; // it was tombstoned, so not visible, or nothing to inherit
+      // it was tombstoned, so not visible, or nothing to inherit
+      return null;
     }
     return parent.getVisible(entry.tagHash);
   }
 
   @Override
   public void remove(long tagId) {
-    this.getAndRemove(tagId); // the prior Entry already exists: returning it costs nothing
+    // the prior Entry already exists: returning it costs nothing
+    this.getAndRemove(tagId);
   }
 
   @Override
@@ -203,7 +217,8 @@ final class HashIdStore extends IdStore {
     Entry local = HashSupport.findById(this.buckets, hash, tagId);
     if (local != null) {
       if (local.tombstone) {
-        return null; // already removed
+        // already removed
+        return null;
       }
       HashSupport.remove(this.buckets, hash, local.tag);
       this.count--;
@@ -227,7 +242,9 @@ final class HashIdStore extends IdStore {
     return this.parent == null ? this.count : this.count + this.visibleParentCount();
   }
 
-  /** Ancestor entries not shadowed or tombstoned by a nearer level, nearest-level-wins. */
+  /**
+   * Ancestor entries not shadowed or tombstoned by a nearer level, nearest-level-wins.
+   */
   private int visibleParentCount() {
     // a plain loop, not forEachParent: counting through a lambda would allocate a counter
     int count = 0;
@@ -265,7 +282,8 @@ final class HashIdStore extends IdStore {
       return true;
     }
     if (!this.hasTombstones) {
-      return parent.isEmpty(); // nothing hidden: the parent's tags are all visible
+      // nothing hidden: the parent's tags are all visible
+      return parent.isEmpty();
     }
     return this.visibleParentCount() == 0;
   }
@@ -358,7 +376,10 @@ final class HashIdStore extends IdStore {
   }
 
   private <T, U> void forEachParent(
-      T thisObj, U otherObj, TriConsumer<T, U, ? super EntryReader> consumer) {
+      T thisObj,
+      U otherObj,
+      TriConsumer<T, U, ? super EntryReader> consumer
+  ) {
     for (HashIdStore ancestor = this.parent; ancestor != null; ancestor = ancestor.parent) {
       Object[] parentBuckets = ancestor.buckets;
       for (int i = 0; i < parentBuckets.length; ++i) {

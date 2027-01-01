@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.blackholeSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isDeclaredBy;
-
 import com.google.auto.service.AutoService;
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -36,8 +35,9 @@ import net.bytebuddy.asm.Advice;
  */
 @AutoService(InstrumenterModule.class)
 public final class PoolValidationInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForKnownTypes, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForKnownTypes,
+    Instrumenter.HasMethodAdvice
+{
   private static final String HIKARI_POOL_BASE = "com.zaxxer.hikari.pool.PoolBase";
   private static final String HIKARI_POOL_ELF = "com.zaxxer.hikari.pool.PoolElf";
   private static final String DBCP2_CONNECTION = "org.apache.commons.dbcp2.PoolableConnection";
@@ -67,11 +67,11 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
   @Override
   public String[] knownMatchingTypes() {
     return new String[] {
-      HIKARI_POOL_BASE, // HikariCP 2.4.1+
-      HIKARI_POOL_ELF, // HikariCP 2.4.0
-      DBCP2_CONNECTION, // standalone
-      TOMCAT_DBCP2_CONNECTION, // bundled with Tomcat
-      C3P0_POOL_MANAGER
+        HIKARI_POOL_BASE, // HikariCP 2.4.1+
+        HIKARI_POOL_ELF, // HikariCP 2.4.0
+        DBCP2_CONNECTION, // standalone
+        TOMCAT_DBCP2_CONNECTION, // bundled with Tomcat
+        C3P0_POOL_MANAGER
     };
   }
 
@@ -82,14 +82,17 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     // checkValidationSupport runs the test query once when a connection is created
     transformer.applyAdvice(
         namedOneOf("isConnectionAlive", "isConnectionDead", "checkValidationSupport")
-            .and(isDeclaredBy(namedOneOf(HIKARI_POOL_BASE, HIKARI_POOL_ELF))),
-        muteAdvice);
+          .and(isDeclaredBy(namedOneOf(HIKARI_POOL_BASE, HIKARI_POOL_ELF))),
+        muteAdvice
+    );
     transformer.applyAdvice(
         named("validate").and(isDeclaredBy(namedOneOf(DBCP2_CONNECTION, TOMCAT_DBCP2_CONNECTION))),
-        muteAdvice);
+        muteAdvice
+    );
     transformer.applyAdvice(
         named("testPooledConnection").and(isDeclaredBy(named(C3P0_POOL_MANAGER))),
-        PoolValidationInstrumentation.class.getName() + "$C3p0ValidationAdvice");
+        PoolValidationInstrumentation.class.getName() + "$C3p0ValidationAdvice"
+    );
   }
 
   public static final class MuteValidationAdvice {
@@ -121,7 +124,8 @@ public final class PoolValidationInstrumentation extends InstrumenterModule.Trac
     @Advice.OnMethodEnter(suppress = Throwable.class)
     public static ContextScope onEnter(
         // typed as Object so the advice carries no reference to c3p0's types
-        @Advice.FieldValue("val$connectionTester") final Object tester) {
+        @Advice.FieldValue("val$connectionTester") final Object tester
+    ) {
       // no tester (c3p0 0.10+'s default) means c3p0's built-in check: a Connection.isValid call or
       // its preferredTestQuery
       if ((tester != null && !tester.getClass().getName().startsWith("com.mchange.v2.c3p0."))

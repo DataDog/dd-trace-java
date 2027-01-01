@@ -2,7 +2,6 @@ package datadog.trace.api.datastreams;
 
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.INBOUND;
 import static datadog.trace.api.datastreams.DataStreamsTags.Direction.OUTBOUND;
-
 import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.context.ImplicitContextKeyed;
@@ -14,13 +13,14 @@ public class DataStreamsContext implements ImplicitContextKeyed {
   private static final DataStreamsContext HTTP_CLIENT = forEdge("http", OUTBOUND);
   private static final DataStreamsContext HTTP_SERVER = forEdge("http", INBOUND);
   private static final DataStreamsContext GRPC_SERVER = forEdge("grpc", INBOUND);
-
-  /** Fixed tags, or null when the tags are resolved from {@link #edgeTags}. */
+  /**
+   * Fixed tags, or null when the tags are resolved from {@link #edgeTags}.
+   */
   private final DataStreamsTags tags;
-
-  /** Edge tags resolved when the checkpoint is recorded, or null for fixed tags. */
+  /**
+   * Edge tags resolved when the checkpoint is recorded, or null for fixed tags.
+   */
   private final CachedDataStreamsTags edgeTags;
-
   final long defaultTimestamp;
   final long payloadSizeBytes;
   final boolean sendCheckpoint;
@@ -86,7 +86,10 @@ public class DataStreamsContext implements ImplicitContextKeyed {
    * @return the created context.
    */
   public static DataStreamsContext create(
-      DataStreamsTags tags, long defaultTimestamp, long payloadSizeBytes) {
+      DataStreamsTags tags,
+      long defaultTimestamp,
+      long payloadSizeBytes
+  ) {
     return new DataStreamsContext(tags, null, defaultTimestamp, payloadSizeBytes, true);
   }
 
@@ -100,7 +103,8 @@ public class DataStreamsContext implements ImplicitContextKeyed {
       CachedDataStreamsTags edgeTags,
       long defaultTimestamp,
       long payloadSizeBytes,
-      boolean sendCheckpoint) {
+      boolean sendCheckpoint
+  ) {
     this.tags = tags;
     this.edgeTags = edgeTags;
     this.defaultTimestamp = defaultTimestamp;
@@ -108,7 +112,9 @@ public class DataStreamsContext implements ImplicitContextKeyed {
     this.sendCheckpoint = sendCheckpoint;
   }
 
-  /** Returns the tags for a checkpoint reported without a service name override. */
+  /**
+   * Returns the tags for a checkpoint reported without a service name override.
+   */
   public DataStreamsTags tags() {
     return tagsForService(null);
   }

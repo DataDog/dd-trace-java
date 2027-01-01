@@ -5,7 +5,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.kafka.common.header.Header;
@@ -14,7 +13,6 @@ import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.Test;
 
 class TextMapInjectAdapterTest {
-
   @Test
   void addsAHeaderThatIsNotThereYet() {
     Headers headers = new RecordHeaders();
@@ -35,7 +33,9 @@ class TextMapInjectAdapterTest {
     assertValues(headers, "x-datadog-trace-id", "3");
   }
 
-  /** The Datadog and W3C codecs both write ot-baggage- keys, and the record must carry one. */
+  /**
+   * The Datadog and W3C codecs both write ot-baggage- keys, and the record must carry one.
+   */
   @Test
   void keepsOneHeaderWhenTheSameKeyIsSetTwice() {
     Headers headers = new RecordHeaders();
@@ -46,7 +46,9 @@ class TextMapInjectAdapterTest {
     assertValues(headers, "ot-baggage-t0", "200");
   }
 
-  /** The producer advice relies on this to retry with a writable copy of the record. */
+  /**
+   * The producer advice relies on this to retry with a writable copy of the record.
+   */
   @Test
   void throwsOnReadOnlyHeaders() {
     RecordHeaders empty = new RecordHeaders();

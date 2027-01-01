@@ -14,7 +14,6 @@ import static net.bytebuddy.asm.Advice.This;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import com.google.auto.service.AutoService;
@@ -36,8 +35,9 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   // these must remain as String literals so they can be easily be shared (copied) with the nested
   // advice classes
   private static final String HANDLER_ENV_NAME = "_HANDLER";
@@ -53,9 +53,9 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
 
   @Override
   public ElementMatcher<TypeDescription> hierarchyMatcher() {
-    return implementsInterface(
-        named(hierarchyMarkerType())
-            .or(named("com.amazonaws.services.lambda.runtime.RequestHandler")));
+    return implementsInterface(named(hierarchyMarkerType())
+      .or(named("com.amazonaws.services.lambda.runtime.RequestHandler"))
+    );
   }
 
   @Override
@@ -70,12 +70,13 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
     // full spec here : https://docs.aws.amazon.com/lambda/latest/dg/java-handler.html
     transformer.applyAdvice(
         isMethod()
-            .and(named("handleRequest"))
-            .and(takesArguments(3))
-            // arg0 must be exactly InputStream so the advice can write it back.
-            .and(takesArgument(0, InputStream.class))
-            .and(takesArgument(2, named("com.amazonaws.services.lambda.runtime.Context"))),
-        getClass().getName() + "$ExtensionCommunicationAdvice");
+          .and(named("handleRequest"))
+          .and(takesArguments(3))
+          // arg0 must be exactly InputStream so the advice can write it back.
+          .and(takesArgument(0, InputStream.class))
+          .and(takesArgument(2, named("com.amazonaws.services.lambda.runtime.Context"))),
+        getClass().getName() + "$ExtensionCommunicationAdvice"
+    );
   }
 
   public static class ExtensionCommunicationAdvice {
@@ -86,22 +87,22 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final Object out,
         @Advice.Argument(2) final Context awsContext,
         @Origin("#m") final String methodName,
-        @Advice.Local("nativeInvocation") LambdaInvocationHelper nativeInvocation) {
-
+        @Advice.Local("nativeInvocation") LambdaInvocationHelper nativeInvocation
+    ) {
       if (CallDepthThreadLocalMap.incrementCallDepth(RequestHandler.class) > 0) {
         return null;
       }
       if (LambdaInvocationHelper.isNativeLambdaTracingEnabled()) {
         try {
-          nativeInvocation =
-              LambdaInvocationHelper.start(
-                  AgentTracer.get(),
-                  Config.get(),
-                  in,
-                  awsContext.getAwsRequestId(),
-                  awsContext.getFunctionName(),
-                  awsContext.getFunctionVersion(),
-                  awsContext.getInvokedFunctionArn());
+          nativeInvocation = LambdaInvocationHelper.start(
+              AgentTracer.get(),
+              Config.get(),
+              in,
+              awsContext.getAwsRequestId(),
+              awsContext.getFunctionName(),
+              awsContext.getFunctionVersion(),
+              awsContext.getInvokedFunctionArn()
+          );
           // Extract invocation/AppSec context before removing the injected carrier.
           if (Config.get().isLambdaStripInjectedContextEnabled()) {
             in = StripInjectedContext.replaceInputStreamOrKeep(in);
@@ -150,8 +151,8 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         @Advice.Argument(1) final Object result,
         @Advice.Argument(2) final Context awsContext,
         @Advice.Thrown final Throwable throwable,
-        @Advice.Local("nativeInvocation") final LambdaInvocationHelper nativeInvocation) {
-
+        @Advice.Local("nativeInvocation") final LambdaInvocationHelper nativeInvocation
+    ) {
       if (scope == null) {
         return;
       }
@@ -196,8 +197,9 @@ public class LambdaHandlerInstrumentation extends InstrumenterModule.Tracing
         span.setResourceName(INVOCATION_SPAN_NAME, ResourceNamePriorities.TAG_INTERCEPTOR);
         scope.close();
         span.finish();
-        AgentTracer.get()
-            .notifyExtensionEnd(span, result, null != throwable, awsContext.getAwsRequestId());
+        AgentTracer
+          .get()
+          .notifyExtensionEnd(span, result, null != throwable, awsContext.getAwsRequestId());
       }
     }
   }

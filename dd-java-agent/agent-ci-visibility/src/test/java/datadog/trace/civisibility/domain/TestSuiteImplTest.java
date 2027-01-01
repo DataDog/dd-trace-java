@@ -7,7 +7,6 @@ import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.Config;
 import datadog.trace.api.DDSpanTypes;
 import datadog.trace.api.DDTraceId;
@@ -28,15 +27,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class TestSuiteImplTest extends AbstractSpanWriterTest {
-
   @Test
   void testSuiteSpanIsGeneratedAndTagsPopulated() throws Exception {
     // setup
     TestSuiteImpl testSuite = givenATestSuite();
-
     // when
     testSuite.end(null);
-
     // then
     List<List<DDSpan>> traces = assertTraces(1);
     List<DDSpan> trace = traces.get(0);
@@ -44,12 +40,15 @@ class TestSuiteImplTest extends AbstractSpanWriterTest {
     DDSpan suiteSpan = trace.get(0);
     assertSpan(suiteSpan, DDSpanTypes.TEST_SUITE_END);
     assertEquals(
-        "[\"@global-owner1\",\"@global-owner2\"]", stringTag(suiteSpan, Tags.TEST_CODEOWNERS));
+        "[\"@global-owner1\",\"@global-owner2\"]",
+        stringTag(suiteSpan, Tags.TEST_CODEOWNERS)
+    );
     assertEquals(10, suiteSpan.getTag(Tags.TEST_SOURCE_START));
     assertEquals(20, suiteSpan.getTag(Tags.TEST_SOURCE_END));
   }
 
-  private static final class MyClass {}
+  private static final class MyClass {
+  }
 
   private static TestSuiteImpl givenATestSuite() {
     return givenATestSuite(new NoOpCoverageStore.Factory());
@@ -78,8 +77,9 @@ class TestSuiteImplTest extends AbstractSpanWriterTest {
     when(resolver.getSourcePaths(MyClass.class)).thenReturn(singletonList("MyClass.java"));
 
     NoCodeowners codeowners = mock(NoCodeowners.class);
-    when(codeowners.getOwners("MyClass.java"))
-        .thenReturn(asList("@global-owner1", "@global-owner2"));
+    when(codeowners.getOwners("MyClass.java")).thenReturn(
+        asList("@global-owner1", "@global-owner2")
+    );
 
     return new TestSuiteImpl(
         moduleSpanContext,
@@ -102,6 +102,7 @@ class TestSuiteImplTest extends AbstractSpanWriterTest {
         executionResults,
         ConfigurationErrors.NONE,
         emptyList(),
-        SpanTagsPropagator.NOOP_PROPAGATOR);
+        SpanTagsPropagator.NOOP_PROPAGATOR
+    );
   }
 }

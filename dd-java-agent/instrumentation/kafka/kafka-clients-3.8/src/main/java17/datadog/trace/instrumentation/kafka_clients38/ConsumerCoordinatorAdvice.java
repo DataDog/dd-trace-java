@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.kafka_clients38;
 
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.trace.bootstrap.InstrumentationContext;
 import datadog.trace.instrumentation.kafka_common.MetadataState;
 import java.util.Map;
@@ -18,7 +17,8 @@ public class ConsumerCoordinatorAdvice {
   public static void trackCommitOffset(
       @Advice.This ConsumerCoordinator coordinator,
       @Advice.Return RequestFuture<Void> requestFuture,
-      @Advice.Argument(0) final Map<TopicPartition, OffsetAndMetadata> offsets) {
+      @Advice.Argument(0) final Map<TopicPartition, OffsetAndMetadata> offsets
+  ) {
     if (requestFuture == null || requestFuture.failed()) {
       return;
     }
@@ -26,9 +26,9 @@ public class ConsumerCoordinatorAdvice {
     if (offsets == null || offsets.isEmpty() || !traceConfig().isDataStreamsEnabled()) {
       return;
     }
-    KafkaConsumerInfo kafkaConsumerInfo =
-        InstrumentationContext.get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
-            .get(coordinator);
+    KafkaConsumerInfo kafkaConsumerInfo = InstrumentationContext
+      .get(ConsumerCoordinator.class, KafkaConsumerInfo.class)
+      .get(coordinator);
 
     if (kafkaConsumerInfo == null) {
       return;

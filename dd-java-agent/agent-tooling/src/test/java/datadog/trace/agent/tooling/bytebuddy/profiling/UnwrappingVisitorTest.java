@@ -3,7 +3,6 @@ package datadog.trace.agent.tooling.bytebuddy.profiling;
 import static net.bytebuddy.utility.OpenedClassReader.ASM_API;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -19,7 +18,6 @@ import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Test;
 
 class UnwrappingVisitorTest {
-
   @Test
   void testGenericSignatureIsKeptInSync() throws IOException {
     // setup
@@ -29,51 +27,48 @@ class UnwrappingVisitorTest {
 
     List<String> declaredInterfaces = new ArrayList<>();
     List<String> genericInterfaces = new ArrayList<>();
-
     // visitor that captures interface types defined inside a generic type signature
-    SignatureVisitor signatureVisitor =
-        new SignatureVisitor(ASM_API) {
+    SignatureVisitor signatureVisitor = new SignatureVisitor(ASM_API) {
+      @Override
+      public SignatureVisitor visitInterface() {
+        return new SignatureVisitor(ASM_API) {
           @Override
-          public SignatureVisitor visitInterface() {
-            return new SignatureVisitor(ASM_API) {
-              @Override
-              public void visitClassType(String name) {
-                genericInterfaces.add(name);
-              }
-            };
+          public void visitClassType(String name) {
+            genericInterfaces.add(name);
           }
         };
-
+      }
+    };
     // visitor that captures declared and generic interface types
-    ClassVisitor classVisitor =
-        new ClassVisitor(ASM_API, classWriter) {
-          @Override
-          public void visit(
-              int version,
-              int access,
-              String name,
-              String signature,
-              String superName,
-              String[] interfaces) {
-            declaredInterfaces.addAll(Arrays.asList(interfaces));
-            new SignatureReader(signature).accept(signatureVisitor);
-            super.visit(version, access, name, signature, superName, interfaces);
-          }
-        };
-
+    ClassVisitor classVisitor = new ClassVisitor(ASM_API, classWriter) {
+      @Override
+      public void visit(
+          int version,
+          int access,
+          String name,
+          String signature,
+          String superName,
+          String[] interfaces
+      ) {
+        declaredInterfaces.addAll(Arrays.asList(interfaces));
+        new SignatureReader(signature).accept(signatureVisitor);
+        super.visit(version, access, name, signature, superName, interfaces);
+      }
+    };
     // apply TaskWrapper transformation and check both declared and generic interfaces are updated
-    UnwrappingVisitor.ImplementTaskWrapperClassVisitor taskVisitor =
-        new UnwrappingVisitor.ImplementTaskWrapperClassVisitor(
-            classVisitor, "java.util.concurrent.FutureTask", "callable");
-
+    UnwrappingVisitor.ImplementTaskWrapperClassVisitor taskVisitor = new UnwrappingVisitor.ImplementTaskWrapperClassVisitor(
+        classVisitor,
+        "java.util.concurrent.FutureTask",
+        "callable"
+    );
     // when
     classReader.accept(taskVisitor, 0);
-
     // then
     assertEquals(declaredInterfaces, genericInterfaces);
     assertEquals(
         "datadog/trace/bootstrap/instrumentation/api/TaskWrapper",
-        genericInterfaces.get(genericInterfaces.size() - 1));
+        genericInterfaces.get(genericInterfaces.size() - 1)
+    );
   }
 
   static byte[] readClassBytes(Class<?> clazz) throws IOException {

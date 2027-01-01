@@ -20,7 +20,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.agent.tooling.WeakMaps;
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.Pair;
@@ -58,15 +57,15 @@ import org.tabletest.junit.TableTest;
  * carries it twice makes reading that method's annotations throw {@link AnnotationFormatError}.
  */
 class JaxRsAnnotationsDecoratorTest {
-
-  private static final ContextStore<Object, Object> REQUEST_MATCHES =
-      getContextStore(
-          getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName()));
-
+  private static final ContextStore<Object, Object> REQUEST_MATCHES = getContextStore(
+      getContextStoreId(AgentSpan.class.getName(), JaxRsRequestMatch.class.getName())
+  );
   private final List<AgentSpan> storeKeys = new ArrayList<>();
   private boolean appSecActive;
 
-  /** The global context store needs a WeakMap supplier, which only the agent registers. */
+  /**
+   * The global context store needs a WeakMap supplier, which only the agent registers.
+   */
   @BeforeAll
   static void registerWeakMapSupplier() {
     WeakMaps.registerAsSupplier();
@@ -90,7 +89,9 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** A resource with a catch-all path parameter. */
+  /**
+   * A resource with a catch-all path parameter.
+   */
   @Path("/files")
   public static class Files {
     @GET
@@ -100,7 +101,9 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** A resource method that directly calls another annotated method of its resource. */
+  /**
+   * A resource method that directly calls another annotated method of its resource.
+   */
   @Path("/nested")
   public static class Nested {
     @GET
@@ -116,7 +119,9 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** A resource interface whose method Jersey can report as the handling method. */
+  /**
+   * A resource interface whose method Jersey can report as the handling method.
+   */
   @Path("/api")
   public interface Api {
     @GET
@@ -124,7 +129,9 @@ class JaxRsAnnotationsDecoratorTest {
     String item();
   }
 
-  /** Implements {@link Api}: the decorator sees this class's method. */
+  /**
+   * Implements {@link Api}: the decorator sees this class's method.
+   */
   public static class ApiImpl implements Api {
     @Override
     public String item() {
@@ -132,7 +139,9 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** A sub-resource locator: a route but no http method. */
+  /**
+   * A sub-resource locator: a route but no http method.
+   */
   @Path("/locator")
   public static class Locator {
     @Path("{id}")
@@ -141,7 +150,9 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** The sub-resource {@link Locator} returns; its route alone is truncated. */
+  /**
+   * The sub-resource {@link Locator} returns; its route alone is truncated.
+   */
   public static class SubResource {
     @GET
     @Path("{name}")
@@ -150,14 +161,18 @@ class JaxRsAnnotationsDecoratorTest {
     }
   }
 
-  /** Declares the http method and path the malformed implementation can still be routed by. */
+  /**
+   * Declares the http method and path the malformed implementation can still be routed by.
+   */
   public interface Orders {
     @GET
     @Path("{id}")
     String get();
   }
 
-  /** The route a subclass falls back to when its superclass's class annotations are malformed. */
+  /**
+   * The route a subclass falls back to when its superclass's class annotations are malformed.
+   */
   @Path("/parent")
   public interface Parent {
     @GET
@@ -172,26 +187,25 @@ class JaxRsAnnotationsDecoratorTest {
    */
   @Test
   void aMalformedSuperclassFallsBackToTheInterfacesClassPath() throws Exception {
-    Class<?> malformedBase =
-        new ByteBuddy()
-            .with(TypeValidation.DISABLED)
-            .subclass(Object.class)
-            .implement(Parent.class)
-            .annotateType(path("/base"), path("/base"))
-            .defineMethod("get", String.class, Visibility.PUBLIC)
-            .intercept(FixedValue.value("order"))
-            .make()
-            .load(
-                JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
-                ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
-    Class<?> resource =
-        new ByteBuddy()
-            .subclass(malformedBase)
-            .annotateType(path("/orders"))
-            .make()
-            .load(malformedBase.getClassLoader(), ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
+    Class<?> malformedBase = new ByteBuddy()
+      .with(TypeValidation.DISABLED)
+      .subclass(Object.class)
+      .implement(Parent.class)
+      .annotateType(path("/base"), path("/base"))
+      .defineMethod("get", String.class, Visibility.PUBLIC)
+      .intercept(FixedValue.value("order"))
+      .make()
+      .load(
+          JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
+          ClassLoadingStrategy.Default.WRAPPER
+      )
+      .getLoaded();
+    Class<?> resource = new ByteBuddy()
+      .subclass(malformedBase)
+      .annotateType(path("/orders"))
+      .make()
+      .load(malformedBase.getClassLoader(), ClassLoadingStrategy.Default.WRAPPER)
+      .getLoaded();
     assertThrows(AnnotationFormatError.class, () -> malformedBase.getAnnotation(Path.class));
     boolean subclassReadable = isReadable(resource);
 
@@ -201,7 +215,8 @@ class JaxRsAnnotationsDecoratorTest {
     assertEquals("GET", String.valueOf(httpMethodAndRoute.getLeft()));
     assertEquals(
         subclassReadable ? "/orders/{id}" : "/parent/{id}",
-        String.valueOf(httpMethodAndRoute.getRight()));
+        String.valueOf(httpMethodAndRoute.getRight())
+    );
   }
 
   private static boolean isReadable(Class<?> type) {
@@ -221,35 +236,37 @@ class JaxRsAnnotationsDecoratorTest {
   void findsTheHttpMethodPastAnAnnotationTypeWithMalformedMetaAnnotations() throws Exception {
     // Described from ByteBuddy's unloaded form: writing the resource then doesn't read the
     // annotation type's (malformed) annotations through reflection.
-    DynamicType.Unloaded<?> malformedType =
-        new ByteBuddy()
-            .with(TypeValidation.DISABLED)
-            .makeAnnotation()
-            .name("datadog.trace.instrumentation.jaxrs2.MalformedMeta")
-            .annotateType(
-                AnnotationDescription.Builder.ofType(Retention.class)
-                    .define("value", RetentionPolicy.RUNTIME)
-                    .build(),
-                path("/meta"),
-                path("/meta"))
-            .make();
-    Class<?> resource =
-        new ByteBuddy()
-            .with(TypeValidation.DISABLED)
-            .subclass(Object.class)
-            .annotateType(path("/orders"))
-            .defineMethod("get", String.class, Visibility.PUBLIC)
-            .intercept(FixedValue.value("order"))
-            .annotateMethod(
-                AnnotationDescription.Builder.ofType(malformedType.getTypeDescription()).build(),
-                AnnotationDescription.Builder.ofType(GET.class).build(),
-                path("{id}"))
-            .make()
-            .include(malformedType)
-            .load(
-                JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
-                ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
+    DynamicType.Unloaded<?> malformedType = new ByteBuddy()
+      .with(TypeValidation.DISABLED)
+      .makeAnnotation()
+      .name("datadog.trace.instrumentation.jaxrs2.MalformedMeta")
+      .annotateType(
+          AnnotationDescription.Builder
+            .ofType(Retention.class)
+            .define("value", RetentionPolicy.RUNTIME)
+            .build(),
+          path("/meta"),
+          path("/meta")
+      )
+      .make();
+    Class<?> resource = new ByteBuddy()
+      .with(TypeValidation.DISABLED)
+      .subclass(Object.class)
+      .annotateType(path("/orders"))
+      .defineMethod("get", String.class, Visibility.PUBLIC)
+      .intercept(FixedValue.value("order"))
+      .annotateMethod(
+          AnnotationDescription.Builder.ofType(malformedType.getTypeDescription()).build(),
+          AnnotationDescription.Builder.ofType(GET.class).build(),
+          path("{id}")
+      )
+      .make()
+      .include(malformedType)
+      .load(
+          JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
+          ClassLoadingStrategy.Default.WRAPPER
+      )
+      .getLoaded();
     Class<?> loadedType =
         resource.getClassLoader().loadClass(malformedType.getTypeDescription().getName());
     assertThrows(AnnotationFormatError.class, () -> loadedType.getAnnotation(HttpMethod.class));
@@ -267,19 +284,19 @@ class JaxRsAnnotationsDecoratorTest {
    */
   @Test
   void keepsTheSpanNameWhenNoPathIsReadable() throws Exception {
-    Class<?> resource =
-        new ByteBuddy()
-            .with(TypeValidation.DISABLED)
-            .subclass(Object.class)
-            .annotateType(path("/orders"), path("/orders"))
-            .defineMethod("get", String.class, Visibility.PUBLIC)
-            .intercept(FixedValue.value("order"))
-            .annotateMethod(AnnotationDescription.Builder.ofType(GET.class).build())
-            .make()
-            .load(
-                JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
-                ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
+    Class<?> resource = new ByteBuddy()
+      .with(TypeValidation.DISABLED)
+      .subclass(Object.class)
+      .annotateType(path("/orders"), path("/orders"))
+      .defineMethod("get", String.class, Visibility.PUBLIC)
+      .intercept(FixedValue.value("order"))
+      .annotateMethod(AnnotationDescription.Builder.ofType(GET.class).build())
+      .make()
+      .load(
+          JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
+          ClassLoadingStrategy.Default.WRAPPER
+      )
+      .getLoaded();
     Method method = resource.getMethod("get");
 
     Pair<CharSequence, CharSequence> httpMethodAndRoute =
@@ -318,7 +335,9 @@ class JaxRsAnnotationsDecoratorTest {
     assertEquals("/orders", String.valueOf(httpMethodAndRoute.getRight()));
   }
 
-  /** The route is rendered under the captured prefix, with presence from the bound values. */
+  /**
+   * The route is rendered under the captured prefix, with presence from the bound values.
+   */
   @TableTest({
     "Scenario        | Route                 | Prefix      | Name | Value | Tag                  ",
     "static route    | '/users'              | '/ctx/'     |      |       | '/ctx/users'         ",
@@ -330,12 +349,21 @@ class JaxRsAnnotationsDecoratorTest {
     "catch-all slash | '/files/{path: .*}'   | '/ctx/'     | path | '/'   | '/ctx/files/'        "
   })
   void tagsTheRouteUnderTheCapturedPrefix(
-      String route, String prefix, String name, String value, String tag) {
+      String route,
+      String prefix,
+      String name,
+      String value,
+      String tag
+  ) {
     AgentSpan span = routedSpan();
     Map<String, String> boundValues = name == null ? null : singletonMap(name, value);
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, route, null, JaxRsRequestMatch.of(prefix, boundValues));
+        span,
+        route,
+        null,
+        JaxRsRequestMatch.of(prefix, boundValues)
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, tag);
   }
@@ -354,12 +382,18 @@ class JaxRsAnnotationsDecoratorTest {
     AgentSpan span = routedSpan();
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id", null, JaxRsRequestMatch.of("/ctx/", null));
+        span,
+        "/users/{id",
+        null,
+        JaxRsRequestMatch.of("/ctx/", null)
+    );
 
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
 
-  /** A root jax-rs span has no server span, so no capture advice stores a match for it. */
+  /**
+   * A root jax-rs span has no server span, so no capture advice stores a match for it.
+   */
   @Test
   void noTagOnARootSpan() throws Exception {
     AgentSpan span = routedSpan();
@@ -370,7 +404,9 @@ class JaxRsAnnotationsDecoratorTest {
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), nullable(String.class));
   }
 
-  /** The last writer of http.route owns the tag: a previous value never survives a new route. */
+  /**
+   * The last writer of http.route owns the tag: a previous value never survives a new route.
+   */
   @Test
   void aNewRouteWithoutAMatchClearsAPreviousTag() {
     assertClearedWithoutTag("/users/{id}", null);
@@ -391,7 +427,11 @@ class JaxRsAnnotationsDecoratorTest {
     AgentSpan span = routedSpan();
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id}", null, JaxRsRequestMatch.of("/ctx/", singletonMap("id", "42")));
+        span,
+        "/users/{id}",
+        null,
+        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "42"))
+    );
 
     InOrder inOrder = inOrder(span);
     inOrder.verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, (String) null);
@@ -414,7 +454,11 @@ class JaxRsAnnotationsDecoratorTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"));
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/nested/target/{x}", nestedMethod("target"), match);
+        span,
+        "/nested/target/{x}",
+        nestedMethod("target"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, (String) null);
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
@@ -427,12 +471,18 @@ class JaxRsAnnotationsDecoratorTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"));
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/nested/delegate/{id}", nestedMethod("delegate"), match);
+        span,
+        "/nested/delegate/{id}",
+        nestedMethod("delegate"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, "/ctx/nested/delegate/{id}");
   }
 
-  /** The framework may report the interface method while the decorator sees the implementation. */
+  /**
+   * The framework may report the interface method while the decorator sees the implementation.
+   */
   @Test
   void aMatchForAnInterfaceMethodTagsItsImplementation() throws Exception {
     AgentSpan span = routedSpan();
@@ -440,7 +490,11 @@ class JaxRsAnnotationsDecoratorTest {
         JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), Api.class.getMethod("item"));
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/api/items/{id}", ApiImpl.class.getMethod("item"), match);
+        span,
+        "/api/items/{id}",
+        ApiImpl.class.getMethod("item"),
+        match
+    );
 
     verify(span).setTag(DD_APPSEC_NORMALIZED_ROUTE, "/ctx/api/items/{id}");
   }
@@ -457,7 +511,8 @@ class JaxRsAnnotationsDecoratorTest {
     when(outer.getLocalRootSpan()).thenReturn(localRoot);
     store(
         localRoot,
-        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate")));
+        JaxRsRequestMatch.of("/ctx/", singletonMap("id", "1"), nestedMethod("delegate"))
+    );
 
     DECORATE.onJaxRsSpan(outer, localRoot, Nested.class, nestedMethod("delegate"));
     DECORATE.onJaxRsSpan(mock(AgentSpan.class), outer, Nested.class, nestedMethod("target"));
@@ -487,7 +542,11 @@ class JaxRsAnnotationsDecoratorTest {
     AgentSpan localRoot = localRoot();
 
     DECORATE.onJaxRsSpan(
-        mock(AgentSpan.class), localRoot, Files.class, Files.class.getMethod("get"));
+        mock(AgentSpan.class),
+        localRoot,
+        Files.class,
+        Files.class.getMethod("get")
+    );
 
     verify(localRoot, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
@@ -499,7 +558,11 @@ class JaxRsAnnotationsDecoratorTest {
     store(localRoot, JaxRsRequestMatch.of("/ctx/", null));
 
     DECORATE.onJaxRsSpan(
-        mock(AgentSpan.class), localRoot, Files.class, Files.class.getMethod("get"));
+        mock(AgentSpan.class),
+        localRoot,
+        Files.class,
+        Files.class.getMethod("get")
+    );
 
     verify(localRoot, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), nullable(String.class));
   }
@@ -509,7 +572,11 @@ class JaxRsAnnotationsDecoratorTest {
     AgentSpan span = routedSpan();
 
     JaxRsAnnotationsDecorator.tagNormalizedRoute(
-        span, "/users/{id}", null, JaxRsRequestMatch.SUBRESOURCE);
+        span,
+        "/users/{id}",
+        null,
+        JaxRsRequestMatch.SUBRESOURCE
+    );
 
     verify(span, never()).setTag(eq(DD_APPSEC_NORMALIZED_ROUTE), anyString());
   }
@@ -543,12 +610,15 @@ class JaxRsAnnotationsDecoratorTest {
     assertNull(REQUEST_MATCHES.get(span));
   }
 
-  /** The framework already set the route, so the locator does not set it and does not mark. */
+  /**
+   * The framework already set the route, so the locator does not set it and does not mark.
+   */
   @Test
   void noMarkWhenTheFrameworkAlreadySetTheRoute() throws Exception {
     AgentSpan localRoot = localRoot();
-    when(localRoot.getResourceNamePriority())
-        .thenReturn(ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE);
+    when(localRoot.getResourceNamePriority()).thenReturn(
+        ResourceNamePriorities.HTTP_FRAMEWORK_ROUTE
+    );
     storeKeys.add(localRoot);
 
     DECORATE.onJaxRsSpan(mock(AgentSpan.class), localRoot, Locator.class, locatorMethod());
@@ -588,38 +658,45 @@ class JaxRsAnnotationsDecoratorTest {
     return Nested.class.getMethod(name);
   }
 
-  /** A routed span that is its own local root, as a server span. */
+  /**
+   * A routed span that is its own local root, as a server span.
+   */
   private static AgentSpan localRoot() {
     AgentSpan localRoot = routedSpan();
     when(localRoot.getLocalRootSpan()).thenReturn(localRoot);
     return localRoot;
   }
 
-  /** A span that already carries {@code http.route}, as after {@code withRoute}. */
+  /**
+   * A span that already carries {@code http.route}, as after {@code withRoute}.
+   */
   private static AgentSpan routedSpan() {
     AgentSpan span = mock(AgentSpan.class);
     when(span.getTag(HTTP_ROUTE)).thenReturn("route");
     return span;
   }
 
-  /** A {@code @Path("/orders")} class whose {@code get()} carries {@code @GET} and two paths. */
+  /**
+   * A {@code @Path("/orders")} class whose {@code get()} carries {@code @GET} and two paths.
+   */
   private static Class<?> malformedResource(Class<?> parent) {
     AnnotationDescription ordersPath = path("/orders");
     AnnotationDescription duplicatedPath = path("{id}");
     AnnotationDescription get = AnnotationDescription.Builder.ofType(GET.class).build();
     ByteBuddy byteBuddy = new ByteBuddy().with(TypeValidation.DISABLED);
     return (parent.isInterface()
-            ? byteBuddy.subclass(Object.class).implement(parent)
-            : byteBuddy.subclass(parent))
-        .annotateType(ordersPath)
-        .defineMethod("get", String.class, Visibility.PUBLIC)
-        .intercept(FixedValue.value("order"))
-        .annotateMethod(get, duplicatedPath, duplicatedPath)
-        .make()
-        .load(
-            JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
-            ClassLoadingStrategy.Default.WRAPPER)
-        .getLoaded();
+        ? byteBuddy.subclass(Object.class).implement(parent)
+        : byteBuddy.subclass(parent))
+      .annotateType(ordersPath)
+      .defineMethod("get", String.class, Visibility.PUBLIC)
+      .intercept(FixedValue.value("order"))
+      .annotateMethod(get, duplicatedPath, duplicatedPath)
+      .make()
+      .load(
+          JaxRsAnnotationsDecoratorTest.class.getClassLoader(),
+          ClassLoadingStrategy.Default.WRAPPER
+      )
+      .getLoaded();
   }
 
   private static AnnotationDescription path(String value) {

@@ -39,7 +39,9 @@ public class PauseDetectorProbeListener implements ProbeConfigurationListener {
     }
   }
 
-  /** Returns whether the configuration has probes evaluating conditions or templates. */
+  /**
+   * Returns whether the configuration has probes evaluating conditions or templates.
+   */
   static boolean hasEvalTimeoutProbes(Configuration configuration) {
     if (configuration == null) {
       return false;

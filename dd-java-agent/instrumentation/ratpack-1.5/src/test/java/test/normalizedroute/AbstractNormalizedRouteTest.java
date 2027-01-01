@@ -3,7 +3,6 @@ package test.normalizedroute;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.OkHttpUtils;
 import datadog.trace.bootstrap.ActiveSubsystems;
@@ -31,48 +30,41 @@ import ratpack.test.embed.EmbeddedApp;
  */
 @TestInstance(PER_CLASS)
 abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
-
   static final String NETTY_SPAN = "netty.request";
   static final String RATPACK_SPAN = "ratpack.handler";
-
   private static final Handler OK = ctx -> ctx.render("ok");
-
   private final OkHttpClient client = OkHttpUtils.client();
   private EmbeddedApp app;
   private boolean appSecActiveBefore;
 
   @BeforeAll
   void startApp() {
-    app =
-        EmbeddedApp.fromHandlers(chain ->
-            chain
-                .get("api_security/optional-segment/:id/:tab?", OK)
-                .get("api_security/optional-chain/:x?/:y?", OK)
-                .prefix("api_security/catch-all", c -> c.all(OK))
-                .get("api_security/encoded/caf%C3%A9", OK)
-                .prefix("users", c -> c.get(OK).get(":id", OK))
-                .prefix("t/:tenant", c -> c.get("items/:id", OK))
-                .get("regex/:id:\\d+", OK)
-                .get("unnamed/::\\d+", OK)
-                .prefix("pfx/::\\d+", c -> c.all(OK))
-                .get("files/:name.json", OK)
-                .get("fmt/:f?.json", OK)
-                .prefix(
-                    "err/:tenant",
-                    c ->
-                        c.get(
-                                "boom/:id",
-                                ctx -> {
-                                  throw new RuntimeException("boom");
-                                })
-                            .get("bad/:id", ctx -> ctx.clientError(400)))
-                .prefix("dup/:id", c -> c.get(":id?", OK))
-                .get("", OK));
+    app = EmbeddedApp.fromHandlers(chain -> chain
+      .get("api_security/optional-segment/:id/:tab?", OK)
+      .get("api_security/optional-chain/:x?/:y?", OK)
+      .prefix("api_security/catch-all", c -> c.all(OK))
+      .get("api_security/encoded/caf%C3%A9", OK)
+      .prefix("users", c -> c.get(OK).get(":id", OK))
+      .prefix("t/:tenant", c -> c.get("items/:id", OK))
+      .get("regex/:id:\\d+", OK)
+      .get("unnamed/::\\d+", OK)
+      .prefix("pfx/::\\d+", c -> c.all(OK))
+      .get("files/:name.json", OK)
+      .get("fmt/:f?.json", OK)
+      .prefix("err/:tenant", c -> c
+        .get("boom/:id", ctx -> {
+          throw new RuntimeException("boom");
+        })
+        .get("bad/:id", ctx -> ctx.clientError(400)))
+      .prefix("dup/:id", c -> c.get(":id?", OK))
+      .get("", OK));
     // starts the server
     app.getAddress();
   }
 
-  /** The shared app with the routes declared in {@link #startApp()}. */
+  /**
+   * The shared app with the routes declared in {@link #startApp()}.
+   */
   EmbeddedApp app() {
     return app;
   }
@@ -95,12 +87,16 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
     ActiveSubsystems.APPSEC_ACTIVE = appSecActiveBefore;
   }
 
-  /** Sends {@code GET path}, expects a 200 and returns the span tags by operation name. */
+  /**
+   * Sends {@code GET path}, expects a 200 and returns the span tags by operation name.
+   */
   Map<String, Map<String, Object>> spanTags(String path) throws Exception {
     return spanTags(path, 200);
   }
 
-  /** Sends {@code GET path}, expects {@code status} and returns the span tags by operation name. */
+  /**
+   * Sends {@code GET path}, expects {@code status} and returns the span tags by operation name.
+   */
   Map<String, Map<String, Object>> spanTags(String path, int status) throws Exception {
     return spanTags(app, "GET", path, status);
   }
@@ -112,7 +108,11 @@ abstract class AbstractNormalizedRouteTest extends AbstractInstrumentationTest {
    * unchanged.
    */
   Map<String, Map<String, Object>> spanTags(
-      EmbeddedApp target, String method, String path, int status) throws Exception {
+      EmbeddedApp target,
+      String method,
+      String path,
+      int status
+  ) throws Exception {
     String base = target.getAddress().toString();
     if (base.endsWith("/")) {
       base = base.substring(0, base.length() - 1);

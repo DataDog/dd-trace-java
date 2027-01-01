@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.appsec.AppSecContext;
@@ -42,10 +41,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * tag of the {@code rasp.rule.match} metric.
  */
 class FileIORaspHelperBlockingTest {
-
   private static final Flow.Action.RequestBlockingAction RBA =
       new Flow.Action.RequestBlockingAction(403, BlockingContentType.JSON);
-
   private AgentTracer.TracerAPI originalTracer;
   private FileIORaspHelper originalHelperInstance;
   private TraceSegment traceSegment;
@@ -107,28 +104,36 @@ class FileIORaspHelperBlockingTest {
     return Stream.of(
         arguments(
             "beforeFileLoaded(String)",
-            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded("f")),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded("f")
+        ),
         arguments(
             "beforeFileLoaded(String, String)",
-            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded("/tmp", "f")),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded("/tmp", "f")
+        ),
         arguments(
             "beforeFileLoaded(String, String[])",
-            (Executable)
-                () ->
-                    FileIORaspHelper.INSTANCE.beforeFileLoaded("/tmp", new String[] {"log", "f"})),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded(
+                "/tmp",
+                new String[] {"log", "f"}
+            )
+        ),
         arguments(
             "beforeFileLoaded(File, String)",
-            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded(new File("/tmp"), "f")),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded(new File("/tmp"), "f")
+        ),
         arguments(
             "beforeFileLoaded(URI)",
-            (Executable)
-                () -> FileIORaspHelper.INSTANCE.beforeFileLoaded(URI.create("file:/tmp/f"))),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileLoaded(URI.create("file:/tmp/f"))
+        ),
         arguments(
             "beforeFileWritten(String)",
-            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileWritten("f")),
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeFileWritten("f")
+        ),
         arguments(
             "beforeRandomAccessFileOpened(String, String)",
-            (Executable) () -> FileIORaspHelper.INSTANCE.beforeRandomAccessFileOpened("f", "rw")));
+            (Executable) () -> FileIORaspHelper.INSTANCE.beforeRandomAccessFileOpened("f", "rw")
+        )
+    );
   }
 
   @ParameterizedTest(name = "{0}")
@@ -182,7 +187,9 @@ class FileIORaspHelperBlockingTest {
     brf.assertCommittedOnce(traceSegment);
   }
 
-  /** Hand-written fake that records the block failure and block outcome reports it receives. */
+  /**
+   * Hand-written fake that records the block failure and block outcome reports it receives.
+   */
   private static final class RecordingAppSecContext implements AppSecContext {
     private int blockFailures;
     private int outcomeReports;
@@ -240,7 +247,8 @@ class FileIORaspHelperBlockingTest {
         int statusCode,
         BlockingContentType templateType,
         Map<String, String> extraHeaders,
-        String securityResponseId) {
+        String securityResponseId
+    ) {
       calls++;
       lastSegment = segment;
       lastStatusCode = statusCode;

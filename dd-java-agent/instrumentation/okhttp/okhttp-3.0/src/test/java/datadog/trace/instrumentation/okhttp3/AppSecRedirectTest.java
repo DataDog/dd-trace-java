@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.appsec.api.blocking.BlockingContentType;
 import datadog.appsec.api.blocking.BlockingException;
 import datadog.trace.api.appsec.HttpClientRequest;
@@ -42,14 +41,11 @@ import org.junit.jupiter.api.Test;
  * redirect.
  */
 class AppSecRedirectTest {
-
   private static final Flow.Action.RequestBlockingAction RBA =
       new Flow.Action.RequestBlockingAction(403, BlockingContentType.AUTO);
-
   private final AgentTracer.TracerAPI originalTracer = AgentTracer.get();
   private final List<HttpClientRequest> requests = new ArrayList<>();
   private final List<HttpClientResponse> responses = new ArrayList<>();
-
   private AgentTracer.TracerAPI tracer;
   private RequestContext ctx;
   private BiFunction<RequestContext, HttpClientRequest, Flow<Void>> requestCallback;
@@ -67,16 +63,14 @@ class AppSecRedirectTest {
     when(span.getRequestContext()).thenReturn(ctx);
     when(span.getSpanId()).thenReturn(1L);
 
-    requestCallback =
-        (requestContext, request) -> {
-          requests.add(request);
-          return Flow.ResultFlow.empty();
-        };
-    responseCallback =
-        (requestContext, response) -> {
-          responses.add(response);
-          return Flow.ResultFlow.empty();
-        };
+    requestCallback = (requestContext, request) -> {
+      requests.add(request);
+      return Flow.ResultFlow.empty();
+    };
+    responseCallback = (requestContext, response) -> {
+      responses.add(response);
+      return Flow.ResultFlow.empty();
+    };
     final CallbackProvider cbp = mock(CallbackProvider.class);
     when(cbp.getCallback(EVENTS.httpClientRequest())).thenAnswer(invocation -> requestCallback);
     when(cbp.getCallback(EVENTS.httpClientResponse())).thenAnswer(invocation -> responseCallback);
@@ -125,10 +119,9 @@ class AppSecRedirectTest {
 
   @Test
   void swallowsNonBlockingFailures() {
-    requestCallback =
-        (requestContext, request) -> {
-          throw new IllegalStateException("boom");
-        };
+    requestCallback = (requestContext, request) -> {
+      throw new IllegalStateException("boom");
+    };
 
     assertDoesNotThrow(() -> AppSecInterceptor.onRedirect(redirect(), followUp));
   }
@@ -175,9 +168,11 @@ class AppSecRedirectTest {
     requestCallback = (requestContext, request) -> blockingFlow();
     final FakeInterceptor interceptor = new FakeInterceptor();
 
-    assertThrows(
-        BlockingException.class,
-        () -> FollowUpRequestAdvice.onFollowUpRequest(interceptor, redirect(), followUp));
+    assertThrows(BlockingException.class, () -> FollowUpRequestAdvice.onFollowUpRequest(
+        interceptor,
+        redirect(),
+        followUp
+    ));
 
     assertTrue(bodyClosed);
     assertTrue(interceptor.allocation.released);
@@ -188,9 +183,11 @@ class AppSecRedirectTest {
     responseCallback = (requestContext, response) -> blockingFlow();
     final FakeInterceptor interceptor = new FakeInterceptor();
 
-    assertThrows(
-        BlockingException.class,
-        () -> FollowUpRequestAdvice.onFollowUpRequest(interceptor, redirect(), followUp));
+    assertThrows(BlockingException.class, () -> FollowUpRequestAdvice.onFollowUpRequest(
+        interceptor,
+        redirect(),
+        followUp
+    ));
 
     assertTrue(requests.isEmpty());
     assertTrue(bodyClosed);
@@ -200,16 +197,19 @@ class AppSecRedirectTest {
   @Test
   void blockedRedirectCleanupToleratesInterceptorsWithoutStreamAllocation() {
     requestCallback = (requestContext, request) -> blockingFlow();
-
     // OkHttp 3.14+ has no streamAllocation(): only the body is closed
-    assertThrows(
-        BlockingException.class,
-        () -> FollowUpRequestAdvice.onFollowUpRequest(new Object(), redirect(), followUp));
+    assertThrows(BlockingException.class, () -> FollowUpRequestAdvice.onFollowUpRequest(
+        new Object(),
+        redirect(),
+        followUp
+    ));
 
     assertTrue(bodyClosed);
   }
 
-  /** Mimics the public {@code streamAllocation()} accessor of OkHttp 3.4-3.13. */
+  /**
+   * Mimics the public {@code streamAllocation()} accessor of OkHttp 3.4-3.13.
+   */
   public static class FakeInterceptor {
     final FakeStreamAllocation allocation = new FakeStreamAllocation();
 
@@ -227,22 +227,21 @@ class AppSecRedirectTest {
   }
 
   private Response redirect() {
-    final ForwardingSource source =
-        new ForwardingSource(new Buffer()) {
-          @Override
-          public void close() throws IOException {
-            bodyClosed = true;
-            super.close();
-          }
-        };
+    final ForwardingSource source = new ForwardingSource(new Buffer()) {
+      @Override
+      public void close() throws IOException {
+        bodyClosed = true;
+        super.close();
+      }
+    };
     return new Response.Builder()
-        .request(new Request.Builder().url("http://example.com/redirect").build())
-        .protocol(Protocol.HTTP_1_1)
-        .code(302)
-        .message("Found")
-        .header("Location", "/json")
-        .body(ResponseBody.create(null, 0, Okio.buffer(source)))
-        .build();
+      .request(new Request.Builder().url("http://example.com/redirect").build())
+      .protocol(Protocol.HTTP_1_1)
+      .code(302)
+      .message("Found")
+      .header("Location", "/json")
+      .body(ResponseBody.create(null, 0, Okio.buffer(source)))
+      .build();
   }
 
   private static Flow<Void> blockingFlow() {

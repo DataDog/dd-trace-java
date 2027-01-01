@@ -46,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-
 import datadog.communication.serialization.ByteBufferConsumer;
 import datadog.communication.serialization.FlushingBuffer;
 import datadog.communication.serialization.msgpack.MsgPackWriter;
@@ -94,44 +93,47 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(WithConfigExtension.class)
 class TraceMapperV1PayloadTest {
-
   private static final String DECISION_MAKER_TAG = "_dd.p.dm";
-
-  /** Every field the v1 payload header carries, mirroring {@code TraceMapperV1.buildHeader}. */
-  private static final Set<Integer> EXPECTED_PAYLOAD_FIELD_IDS =
-      new HashSet<>(
-          asList(
-              PayloadField.CONTAINER_ID,
-              PayloadField.LANGUAGE_NAME,
-              PayloadField.LANGUAGE_VERSION,
-              PayloadField.TRACER_VERSION,
-              PayloadField.RUNTIME_ID,
-              PayloadField.ENV,
-              PayloadField.HOSTNAME,
-              PayloadField.APP_VERSION,
-              PayloadField.ATTRIBUTES,
-              PayloadField.CHUNKS));
-
-  /** Every field a v1 span carries, mirroring {@code TraceMapperV1.encodeSpans}. */
-  private static final Set<Integer> EXPECTED_SPAN_FIELD_IDS =
-      new HashSet<>(
-          asList(
-              SpanField.SERVICE,
-              SpanField.NAME,
-              SpanField.RESOURCE,
-              SpanField.SPAN_ID,
-              SpanField.PARENT_ID,
-              SpanField.START,
-              SpanField.DURATION,
-              SpanField.ERROR,
-              SpanField.ATTRIBUTES,
-              SpanField.TYPE,
-              SpanField.LINKS,
-              SpanField.EVENTS,
-              SpanField.ENV,
-              SpanField.VERSION,
-              SpanField.COMPONENT,
-              SpanField.KIND));
+  /**
+   * Every field the v1 payload header carries, mirroring {@code TraceMapperV1.buildHeader}.
+   */
+  private static final Set<Integer> EXPECTED_PAYLOAD_FIELD_IDS = new HashSet<>(
+      asList(
+          PayloadField.CONTAINER_ID,
+          PayloadField.LANGUAGE_NAME,
+          PayloadField.LANGUAGE_VERSION,
+          PayloadField.TRACER_VERSION,
+          PayloadField.RUNTIME_ID,
+          PayloadField.ENV,
+          PayloadField.HOSTNAME,
+          PayloadField.APP_VERSION,
+          PayloadField.ATTRIBUTES,
+          PayloadField.CHUNKS
+      )
+  );
+  /**
+   * Every field a v1 span carries, mirroring {@code TraceMapperV1.encodeSpans}.
+   */
+  private static final Set<Integer> EXPECTED_SPAN_FIELD_IDS = new HashSet<>(
+      asList(
+          SpanField.SERVICE,
+          SpanField.NAME,
+          SpanField.RESOURCE,
+          SpanField.SPAN_ID,
+          SpanField.PARENT_ID,
+          SpanField.START,
+          SpanField.DURATION,
+          SpanField.ERROR,
+          SpanField.ATTRIBUTES,
+          SpanField.TYPE,
+          SpanField.LINKS,
+          SpanField.EVENTS,
+          SpanField.ENV,
+          SpanField.VERSION,
+          SpanField.COMPONENT,
+          SpanField.KIND
+      )
+  );
 
   // Keep the ProcessTags static in sync with the (per-test rebuilt) Config, the way DDSpecification
   // did for the original Spock tests. Runs after WithConfigExtension has rebuilt Config.
@@ -152,7 +154,11 @@ class TraceMapperV1PayloadTest {
     "hundred traces, high cardinality | 100          | 100        | false         "
   })
   void tracesWrittenCorrectly(
-      String scenario, int bufferSizeKb, int traceCount, boolean lowCardinality) {
+      String scenario,
+      int bufferSizeKb,
+      int traceCount,
+      boolean lowCardinality
+  ) {
     List<List<PojoSpan>> traces = generateRandomTraces(traceCount, lowCardinality);
     TraceMapperV1 traceMapper = new TraceMapperV1();
     PayloadVerifier verifier = new PayloadVerifier(traces, traceMapper);
@@ -259,24 +265,24 @@ class TraceMapperV1PayloadTest {
     tags.put("attr.string", "value");
     tags.put("attr.bool", true);
     tags.put("attr.number", 12.5d);
-    PojoSpan span =
-        new PojoSpan(
-            "service-a",
-            "operation-a",
-            "resource-a",
-            DDTraceId.ONE,
-            123L,
-            0L,
-            1000L,
-            2000L,
-            1,
-            singletonMap(DECISION_MAKER_TAG, "-3"),
-            tags,
-            "web",
-            false,
-            SAMPLER_KEEP,
-            200,
-            "rum");
+    PojoSpan span = new PojoSpan(
+        "service-a",
+        "operation-a",
+        "resource-a",
+        DDTraceId.ONE,
+        123L,
+        0L,
+        1000L,
+        2000L,
+        1,
+        singletonMap(DECISION_MAKER_TAG, "-3"),
+        tags,
+        "web",
+        false,
+        SAMPLER_KEEP,
+        200,
+        "rum"
+    );
 
     byte[] encoded = serializeV1Payload(span);
     DuplicateRejectingStringTable stringTable = newDuplicateRejectingStringTable();
@@ -325,7 +331,8 @@ class TraceMapperV1PayloadTest {
   @Test
   @WithConfig(
       key = WRITER_TYPE,
-      value = MULTI_WRITER_TYPE + ":" + OTLP_WRITER_TYPE + ",DDAgentWriter")
+      value = MULTI_WRITER_TYPE + ":" + OTLP_WRITER_TYPE + ",DDAgentWriter"
+  )
   void otlpExportMarkerIsTrueWhenAlsoExportingOverOtlp() throws IOException {
     Map<String, Object> attributes = readPayloadAttributes(serializeV1Payload(span(emptyMap())));
 
@@ -341,7 +348,10 @@ class TraceMapperV1PayloadTest {
     "unparseable value             | invalid          | 0                        "
   })
   void samplingMechanismNormalizationFromDecisionMaker(
-      String scenario, String decisionMakerTag, int expectedSamplingMechanism) throws IOException {
+      String scenario,
+      String decisionMakerTag,
+      int expectedSamplingMechanism
+  ) throws IOException {
     Map<String, String> baggage = new HashMap<>();
     if (decisionMakerTag != null) {
       baggage.put(DECISION_MAKER_TAG, decisionMakerTag);
@@ -419,9 +429,12 @@ class TraceMapperV1PayloadTest {
             firstLinkSpanId,
             (byte) 1,
             "dd=s:1",
-            SpanAttributes.fromMap(firstLinkAttributes)));
+            SpanAttributes.fromMap(firstLinkAttributes)
+        )
+    );
     spanLinks.add(
-        new TestSpanLink(secondLinkTraceId, secondLinkSpanId, (byte) 0, "", SpanAttributes.EMPTY));
+        new TestSpanLink(secondLinkTraceId, secondLinkSpanId, (byte) 0, "", SpanAttributes.EMPTY)
+    );
 
     List<V1SpanLink> links = readFirstSpan(serializeV1Payload(spanWithLinks(spanLinks))).getLinks();
 
@@ -578,7 +591,6 @@ class TraceMapperV1PayloadTest {
     tags.put("usr", user);
     String loginSuccessTag = "appsec.events.users.login.success";
     tags.put(loginSuccessTag, loginSuccess);
-
     // status code 0 keeps the encoder from adding an http.status_code attribute
     Map<String, Object> attributes =
         readFirstSpan(serializeV1Payload(span(tags, 0))).getAttributes();
@@ -589,11 +601,13 @@ class TraceMapperV1PayloadTest {
     assertAttributeValueEquals(30L, attributes.get("usr.profile.age"), "usr.profile.age");
     assertEquals("login", attributes.get(loginSuccessTag + ".metadata0.event"));
     assertAttributeValueEquals(
-        1L, attributes.get(loginSuccessTag + ".metadata0.attempts"), "attempts");
+        1L,
+        attributes.get(loginSuccessTag + ".metadata0.attempts"),
+        "attempts"
+    );
     assertEquals(false, attributes.get(loginSuccessTag + ".metadata1.blocked"));
     // the 7 flattened entries plus thread.id and thread.name, and nothing else
     assertEquals(9, attributes.size());
-
     // the map-valued tags themselves are replaced by their flattened entries
     assertFalse(attributes.containsKey("usr"));
     assertFalse(attributes.containsKey(loginSuccessTag));
@@ -607,7 +621,6 @@ class TraceMapperV1PayloadTest {
     tags.put("tag.long", 9L);
     tags.put("tag.float", 3.5f);
     tags.put("tag.double", 4.25d);
-
     // status code 0 keeps the encoder from adding an http.status_code attribute
     Map<String, Object> attributes =
         readFirstSpan(serializeV1Payload(span(tags, 0))).getAttributes();
@@ -644,71 +657,68 @@ class TraceMapperV1PayloadTest {
     firstTags.put("prefixed.lone", "x\uD800");
     firstTags.put("prefixed.question", "x?");
     // A cut through an emoji leaves a lone high surrogate.
-    firstTags.put("truncated.emoji.a", "ab\uD83D\uDE00".substring(0, 3));
-    firstTags.put("truncated.emoji.b", "ab\uD83C\uDF89".substring(0, 3));
-    firstTags.put("valid.emoji", "\uD83D\uDE00");
-    firstTags.put("literal.replacement.first", "r\uFFFD");
+    firstTags.put("truncated.emoji.a", "ab😀".substring(0, 3));
+    firstTags.put("truncated.emoji.b", "ab🎉".substring(0, 3));
+    firstTags.put("valid.emoji", "😀");
+    firstTags.put("literal.replacement.first", "r�");
     firstTags.put("after", "shared-after");
-
     // Span 2 verifies cross-span deduplication in both directions (lone->replacement and
     // replacement->lone) and confirms subsequent string-table indices stay aligned.
     Map<String, Object> secondTags = new HashMap<>();
-    secondTags.put("literal.replacement.second", "\uFFFD");
+    secondTags.put("literal.replacement.second", "�");
     secondTags.put("lone.matching.replacement", "r\uDC00");
     secondTags.put("truncated.question", "ab?");
     secondTags.put("after", "shared-after");
 
     List<V1PayloadReader.V1Span> spans =
         readFirstChunk(serializeV1Payload(asList(span(firstTags, 0), span(secondTags, 0))))
-            .getSpans();
+      .getSpans();
 
     assertEquals(2, spans.size());
     Map<String, Object> firstAttributes = spans.get(0).getAttributes();
-    assertEquals("\uFFFD", firstAttributes.get("lone.high"));
-    assertEquals("\uFFFD", firstAttributes.get("lone.low"));
-    assertEquals("x\uFFFD", firstAttributes.get("prefixed.lone"));
+    assertEquals("�", firstAttributes.get("lone.high"));
+    assertEquals("�", firstAttributes.get("lone.low"));
+    assertEquals("x�", firstAttributes.get("prefixed.lone"));
     assertEquals("x?", firstAttributes.get("prefixed.question"));
-    assertEquals("ab\uFFFD", firstAttributes.get("truncated.emoji.a"));
-    assertEquals("ab\uFFFD", firstAttributes.get("truncated.emoji.b"));
-    assertEquals("\uD83D\uDE00", firstAttributes.get("valid.emoji"));
-    assertEquals("r\uFFFD", firstAttributes.get("literal.replacement.first"));
+    assertEquals("ab�", firstAttributes.get("truncated.emoji.a"));
+    assertEquals("ab�", firstAttributes.get("truncated.emoji.b"));
+    assertEquals("😀", firstAttributes.get("valid.emoji"));
+    assertEquals("r�", firstAttributes.get("literal.replacement.first"));
     assertEquals("shared-after", firstAttributes.get("after"));
 
     Map<String, Object> secondAttributes = spans.get(1).getAttributes();
-    assertEquals("\uFFFD", secondAttributes.get("literal.replacement.second"));
-    assertEquals("r\uFFFD", secondAttributes.get("lone.matching.replacement"));
+    assertEquals("�", secondAttributes.get("literal.replacement.second"));
+    assertEquals("r�", secondAttributes.get("lone.matching.replacement"));
     assertEquals("ab?", secondAttributes.get("truncated.question"));
     assertEquals("shared-after", secondAttributes.get("after"));
   }
 
   @Test
   void preEncodedAttributeWithLoneSurrogateIsReEncodedAsReplacement() throws IOException {
-    UTF8BytesString validEmoji = UTF8BytesString.create("ok-\uD83D\uDE00");
+    UTF8BytesString validEmoji = UTF8BytesString.create("ok-😀");
     UTF8BytesString loneSurrogate = UTF8BytesString.create("bad-\uD800");
     Map<String, Object> tags = new HashMap<>();
     tags.put("valid", validEmoji);
     tags.put("lone", loneSurrogate);
     tags.put("question", "bad-?");
-    tags.put("replacement", "bad-\uFFFD");
+    tags.put("replacement", "bad-�");
 
     SpiedSerialization serialized = serializeV1PayloadWithSpy(span(tags, 0));
 
     verify(serialized.packer).writeUTF8(validEmoji);
     verify(serialized.packer, never()).writeUTF8(loneSurrogate);
     Map<String, Object> attributes = readFirstSpan(serialized.payload).getAttributes();
-    assertEquals("ok-\uD83D\uDE00", attributes.get("valid"));
-    assertEquals("bad-\uFFFD", attributes.get("lone"));
+    assertEquals("ok-😀", attributes.get("valid"));
+    assertEquals("bad-�", attributes.get("lone"));
     assertEquals("bad-?", attributes.get("question"));
-    assertEquals("bad-\uFFFD", attributes.get("replacement"));
+    assertEquals("bad-�", attributes.get("replacement"));
   }
 
   private static final class PayloadVerifier implements ByteBufferConsumer {
-
     private final List<List<PojoSpan>> expectedTraces;
     private final TraceMapperV1 mapper;
     private final PayloadVerifiers.CapturingChannel channel =
         new PayloadVerifiers.CapturingChannel(200 << 10);
-
     private int position = 0;
 
     private PayloadVerifier(List<List<PojoSpan>> expectedTraces, TraceMapperV1 mapper) {
@@ -771,8 +781,8 @@ class TraceMapperV1PayloadTest {
   private static void verifyChunk(
       MessageUnpacker unpacker,
       List<PojoSpan> expectedTrace,
-      DuplicateRejectingStringTable stringTable)
-      throws IOException {
+      DuplicateRejectingStringTable stringTable
+  ) throws IOException {
     int chunkFieldCount = unpacker.unpackMapHeader();
     assertEquals(6, chunkFieldCount);
 
@@ -822,7 +832,9 @@ class TraceMapperV1PayloadTest {
     assertEqualsWithNullAsEmpty(firstSpan.getOrigin(), origin);
     assertEquals(1, chunkAttributes.size());
     assertEqualsWithNullAsEmpty(
-        firstSpan.getLocalRootSpan().getServiceName(), (String) chunkAttributes.get("service"));
+        firstSpan.getLocalRootSpan().getServiceName(),
+        (String) chunkAttributes.get("service")
+    );
     assertArrayEquals(traceIdBytes(firstSpan.getTraceId()), traceId);
     assertEquals(expectedSamplingMechanism(firstSpan.getBaggage()), samplingMechanism.intValue());
   }
@@ -830,8 +842,8 @@ class TraceMapperV1PayloadTest {
   private static void verifySpans(
       MessageUnpacker unpacker,
       List<PojoSpan> expectedTrace,
-      DuplicateRejectingStringTable stringTable)
-      throws IOException {
+      DuplicateRejectingStringTable stringTable
+  ) throws IOException {
     int spanCount = unpacker.unpackArrayHeader();
     assertEquals(expectedTrace.size(), spanCount);
 
@@ -841,8 +853,10 @@ class TraceMapperV1PayloadTest {
   }
 
   private static void verifySpan(
-      MessageUnpacker unpacker, PojoSpan expectedSpan, DuplicateRejectingStringTable stringTable)
-      throws IOException {
+      MessageUnpacker unpacker,
+      PojoSpan expectedSpan,
+      DuplicateRejectingStringTable stringTable
+  ) throws IOException {
     int spanFieldCount = unpacker.unpackMapHeader();
     assertEquals(EXPECTED_SPAN_FIELD_IDS.size(), spanFieldCount);
 
@@ -920,7 +934,6 @@ class TraceMapperV1PayloadTest {
           fail("Unexpected span field id: " + fieldId);
       }
     }
-
     // A 16-entry map could still repeat one field id and omit another, which would leave a decoded
     // value at its initial sentinel. Pinning the id set makes each field present exactly once, so
     // the value assertions below cannot pass on an unwritten field (e.g. parentId 0, error false).
@@ -982,14 +995,20 @@ class TraceMapperV1PayloadTest {
   }
 
   private static void addFlattenedExpectedAttribute(
-      Map<String, Object> expectedAttributes, String key, Object value) {
+      Map<String, Object> expectedAttributes,
+      String key,
+      Object value
+  ) {
     if (!(value instanceof Map)) {
       expectedAttributes.put(key, value);
       return;
     }
     for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
       addFlattenedExpectedAttribute(
-          expectedAttributes, key + "." + entry.getKey(), entry.getValue());
+          expectedAttributes,
+          key + "." + entry.getKey(),
+          entry.getValue()
+      );
     }
   }
 
@@ -1014,7 +1033,9 @@ class TraceMapperV1PayloadTest {
     }
   }
 
-  /** Asserts the next value is encoded as an unsigned 64-bit integer, and returns it. */
+  /**
+   * Asserts the next value is encoded as an unsigned 64-bit integer, and returns it.
+   */
   private static long unpackUint64(MessageUnpacker unpacker) throws IOException {
     assertEquals(MessageFormat.UINT64, unpacker.getNextFormat());
     return unpackUnsignedLong(unpacker);
@@ -1024,7 +1045,9 @@ class TraceMapperV1PayloadTest {
     return serializeV1Payload(singletonList(span));
   }
 
-  /** Maps a single trace and returns the complete v1 payload bytes. */
+  /**
+   * Maps a single trace and returns the complete v1 payload bytes.
+   */
   private static byte[] serializeV1Payload(List<PojoSpan> trace) {
     TraceMapperV1 mapper = new TraceMapperV1();
     CapturedBody capturedBody = new CapturedBody(mapper);
@@ -1087,7 +1110,9 @@ class TraceMapperV1PayloadTest {
     return span(123L, 0L, emptyMap(), emptyMap(), 200, emptyList(), spanEvents);
   }
 
-  /** A span carrying the fields shared by most tests; only the varying pieces are parameters. */
+  /**
+   * A span carrying the fields shared by most tests; only the varying pieces are parameters.
+   */
   private static PojoSpan span(
       long spanId,
       long parentId,
@@ -1095,7 +1120,8 @@ class TraceMapperV1PayloadTest {
       Map<String, Object> tags,
       int statusCode,
       List<AgentSpanLink> spanLinks,
-      List<DDSpanEvent> spanEvents) {
+      List<DDSpanEvent> spanEvents
+  ) {
     return new PojoSpan(
         "service-a",
         "operation-a",
@@ -1114,7 +1140,8 @@ class TraceMapperV1PayloadTest {
         statusCode,
         null,
         spanLinks,
-        spanEvents);
+        spanEvents
+    );
   }
 
   private static final class CapturedBody implements ByteBufferConsumer {
@@ -1140,12 +1167,18 @@ class TraceMapperV1PayloadTest {
     }
   }
 
-  /** A span counting how many times its tags and baggage were handed to the mapper. */
+  /**
+   * A span counting how many times its tags and baggage were handed to the mapper.
+   */
   private static final class CountingPojoSpan extends PojoSpan {
     private int processTagsAndBaggageCount = 0;
 
     private CountingPojoSpan(
-        String operationName, CharSequence resourceName, long spanId, long parentId) {
+        String operationName,
+        CharSequence resourceName,
+        long spanId,
+        long parentId
+    ) {
       super(
           "service-a",
           operationName,
@@ -1162,7 +1195,8 @@ class TraceMapperV1PayloadTest {
           false,
           SAMPLER_KEEP,
           200,
-          null);
+          null
+      );
     }
 
     @Override
@@ -1172,14 +1206,17 @@ class TraceMapperV1PayloadTest {
     }
   }
 
-  /** {@link SpanLink}'s constructor is protected, so tests reach it through a subclass. */
+  /**
+   * {@link SpanLink}'s constructor is protected, so tests reach it through a subclass.
+   */
   private static final class TestSpanLink extends SpanLink {
     private TestSpanLink(
         DDTraceId traceId,
         long spanId,
         byte traceFlags,
         String traceState,
-        SpanAttributes attributes) {
+        SpanAttributes attributes
+    ) {
       super(traceId, spanId, traceFlags, traceState, attributes);
     }
   }

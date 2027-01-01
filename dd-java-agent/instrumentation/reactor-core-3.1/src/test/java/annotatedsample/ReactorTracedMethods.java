@@ -1,7 +1,6 @@
 package annotatedsample;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.util.concurrent.CountDownLatch;
 import org.reactivestreams.Subscriber;

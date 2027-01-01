@@ -4,7 +4,6 @@ import static datadog.trace.agent.test.utils.TraceUtils.runUnderTrace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.utils.PortUtils;
 import datadog.trace.core.DDSpan;
@@ -26,20 +25,19 @@ import redis.embedded.RedisServer;
  */
 class PoolValidationInstrumentationTest extends AbstractInstrumentationTest {
   private static final Pattern PING_CALLS = Pattern.compile("cmdstat_ping:calls=(\\d+)");
-
   private static int port;
   private static RedisServer redisServer;
 
   @BeforeAll
   static void startRedis() throws Exception {
     port = PortUtils.randomOpenPort();
-    redisServer =
-        RedisServer.newRedisServer()
-            // bind to localhost to avoid a firewall popup
-            .setting("bind 127.0.0.1")
-            .setting("maxmemory 128M")
-            .port(port)
-            .build();
+    redisServer = RedisServer
+      .newRedisServer()
+      // bind to localhost to avoid a firewall popup
+      .setting("bind 127.0.0.1")
+      .setting("maxmemory 128M")
+      .port(port)
+      .build();
     redisServer.start();
   }
 
@@ -59,14 +57,12 @@ class PoolValidationInstrumentationTest extends AbstractInstrumentationTest {
       pool.getResource().close();
 
       pingsBefore = serverPingCount();
-      runUnderTrace(
-          "parent",
-          () -> {
-            try (Jedis jedis = pool.getResource()) {
-              jedis.set("foo", "bar");
-            }
-            return null;
-          });
+      runUnderTrace("parent", () -> {
+        try (Jedis jedis = pool.getResource()) {
+          jedis.set("foo", "bar");
+        }
+        return null;
+      });
     }
     assertTrue(serverPingCount() > pingsBefore, "the pool didn't validate on borrow");
 
@@ -77,7 +73,9 @@ class PoolValidationInstrumentationTest extends AbstractInstrumentationTest {
     }
   }
 
-  /** Reads how many {@code PING}s the server has handled, so validation can't pass vacuously. */
+  /**
+   * Reads how many {@code PING}s the server has handled, so validation can't pass vacuously.
+   */
   private static long serverPingCount() {
     try (Jedis jedis = new Jedis("localhost", port)) {
       Matcher matcher = PING_CALLS.matcher(jedis.info("commandstats"));

@@ -12,13 +12,14 @@ import reactor.core.publisher.Mono;
  */
 @RestController
 public class WebController {
-
   @GetMapping("/hello")
   public Mono<String> hello() {
     return Mono.just("OK");
   }
 
-  /** Returns the requested status code so a response-status blocking rule can match it. */
+  /**
+   * Returns the requested status code so a response-status blocking rule can match it.
+   */
   @GetMapping("/status")
   public Mono<ResponseEntity<String>> status(@RequestParam("code") int code) {
     return Mono.just(ResponseEntity.status(code).body("status " + code));

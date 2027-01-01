@@ -9,12 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.sensitive.SensitiveHandler;
 import org.junit.jupiter.api.Test;
 
 class RangedDequeueTest {
-
   @Test
   void testTokenizerBasedDeque() {
     // given
@@ -22,45 +20,35 @@ class RangedDequeueTest {
     Ranged ranged = mock(Ranged.class);
     when(tokenizer.next()).thenReturn(true, false);
     when(tokenizer.current()).thenReturn(ranged);
-
     // when
     RangedDeque<Ranged> dequeue = RangedDeque.forTokenizer(tokenizer);
-
     // then
     verify(tokenizer).next();
     verify(tokenizer).current();
     assertFalse(dequeue.isEmpty());
     clearInvocations(tokenizer);
-
     // when
     Ranged result = dequeue.poll();
-
     // then
     assertSame(ranged, result);
     verify(tokenizer).next();
     verifyNoMoreInteractions(tokenizer, ranged);
     assertTrue(dequeue.isEmpty());
     clearInvocations(tokenizer);
-
     // when
     Ranged empty = dequeue.poll();
-
     // then
     verify(tokenizer).next();
     verifyNoMoreInteractions(tokenizer, ranged);
     assertNull(empty);
     assertTrue(dequeue.isEmpty());
     clearInvocations(tokenizer);
-
     // when
     dequeue.addFirst(ranged);
-
     // then
     assertFalse(dequeue.isEmpty());
-
     // when
     Ranged newItem = dequeue.poll();
-
     // then
     verify(tokenizer).next();
     verifyNoMoreInteractions(tokenizer, ranged);
@@ -73,36 +61,26 @@ class RangedDequeueTest {
     // given
     Ranged ranged = mock(Ranged.class);
     Ranged[] array = new Ranged[] {ranged};
-
     // when
     RangedDeque<Ranged> dequeue = RangedDeque.forArray(array);
-
     // then
     assertFalse(dequeue.isEmpty());
-
     // when
     Ranged result = dequeue.poll();
-
     // then
     assertSame(ranged, result);
     assertTrue(dequeue.isEmpty());
-
     // when
     Ranged empty = dequeue.poll();
-
     // then
     assertNull(empty);
     assertTrue(dequeue.isEmpty());
-
     // when
     dequeue.addFirst(ranged);
-
     // then
     assertFalse(dequeue.isEmpty());
-
     // when
     Ranged newItem = dequeue.poll();
-
     // then
     assertSame(ranged, newItem);
     assertTrue(dequeue.isEmpty());
@@ -112,10 +90,8 @@ class RangedDequeueTest {
   void testEmptyDequeue() {
     // given
     RangedDeque<Ranged> dequeue = RangedDeque.forArray(null);
-
     // when
     Ranged result = dequeue.poll();
-
     // then
     assertNull(result);
     assertTrue(dequeue.isEmpty());

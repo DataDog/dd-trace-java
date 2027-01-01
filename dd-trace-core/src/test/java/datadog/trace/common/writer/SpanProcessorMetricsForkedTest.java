@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.agent.test.utils.OtelMetricCollector;
 import datadog.trace.agent.test.utils.OtelMetricCollector.DataPointEntry;
 import datadog.trace.api.Config;
@@ -48,7 +47,6 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   private static final String QUEUE_FULL = "queue_full";
   private static final String ALREADY_SHUTDOWN = "already_shutdown";
   private static final String SPANS = "{span}";
-
   private final HealthMetrics sink = otelSink();
 
   /**
@@ -65,16 +63,26 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     SpanBudget budget = SpanBudget.of(100);
     sink.onSpanBudget(budget);
     PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
-    DDAgentWriter writer =
-        writer(
-            new TraceProcessingWorker(
-                1024, budget, sink, dispatcher, () -> false, FAST_LANE, -1, MILLISECONDS, null),
-            dispatcher);
+    DDAgentWriter writer = writer(
+        new TraceProcessingWorker(
+            1024,
+            budget,
+            sink,
+            dispatcher,
+            () -> false,
+            FAST_LANE,
+            -1,
+            MILLISECONDS,
+            null
+        ),
+        dispatcher
+    );
     Map<String, Long> before = processed();
     try {
       // not started yet, so nothing drains the queues
       writer.write(trace(USER_KEEP, 2));
-      writer.write(trace(SAMPLER_DROP, 3)); // secondary queue: held, but never processed
+      // secondary queue: held, but never processed
+      writer.write(trace(SAMPLER_DROP, 3));
       OtelMetricCollector held = collect();
       assertQueueSize(held, 5);
       assertEquals(SPANS, held.descriptors.get(QUEUE_SIZE).getUnit().toString());
@@ -104,19 +112,20 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     SpanBudget closing = SpanBudget.of(100);
     sink.onSpanBudget(closing);
     // never started, so nothing drains the queue and the final flush fails
-    DDAgentWriter writer =
-        writer(
-            new TraceProcessingWorker(
-                1024,
-                closing,
-                sink,
-                mock(PayloadDispatcher.class),
-                () -> false,
-                FAST_LANE,
-                -1,
-                MILLISECONDS,
-                null),
-            null);
+    DDAgentWriter writer = writer(
+        new TraceProcessingWorker(
+            1024,
+            closing,
+            sink,
+            mock(PayloadDispatcher.class),
+            () -> false,
+            FAST_LANE,
+            -1,
+            MILLISECONDS,
+            null
+        ),
+        null
+    );
     try {
       writer.write(trace(USER_KEEP, 3));
       assertQueueSize(collect(), 5);
@@ -139,13 +148,10 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   void processedCountsTheSpansLeavingThePrimaryQueue() {
     AtomicInteger dispatched = new AtomicInteger();
     PayloadDispatcher dispatcher = mock(PayloadDispatcher.class);
-    doAnswer(
-            invocation -> {
-              dispatched.addAndGet(invocation.<List<?>>getArgument(0).size());
-              return null;
-            })
-        .when(dispatcher)
-        .addTrace(any());
+    doAnswer(invocation -> {
+      dispatched.addAndGet(invocation.<List<?>>getArgument(0).size());
+      return null;
+    }).when(dispatcher).addTrace(any());
     SingleSpanSampler sampler = mock(SingleSpanSampler.class);
     List<DDSpan> sampledOut = trace(SAMPLER_DROP, 3);
     when(sampler.setSamplingPriority(sampledOut.get(0))).thenReturn(true);
@@ -178,10 +184,12 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
 
     writer.write(trace(USER_KEEP, 1));
     writer.write(trace(USER_KEEP, 1));
-    writer.write(trace(USER_KEEP, 4)); // queue full
+    // queue full
+    writer.write(trace(USER_KEEP, 4));
     writer.close();
     writer.write(trace(USER_KEEP, 2));
-    writer.write(trace(SAMPLER_DROP, 3)); // sampling drop, not counted
+    // sampling drop, not counted
+    writer.write(trace(SAMPLER_DROP, 3));
     List<DDSpan> forceKept = trace(USER_DROP, 5);
     when(forceKept.get(0).isForceKeep()).thenReturn(true);
     writer.write(forceKept);
@@ -189,7 +197,9 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     assertProcessed(before, 0, 4, 7);
   }
 
-  /** The OTLP writer reports the processor of the sink it is given, like the other writers. */
+  /**
+   * The OTLP writer reports the processor of the sink it is given, like the other writers.
+   */
   @Test
   void otlpWriterReportsItsProcessor() {
     OtlpSender sender = mock(OtlpSender.class);
@@ -207,9 +217,20 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   }
 
   private TraceProcessingWorker worker(
-      int capacity, PayloadDispatcher dispatcher, SingleSpanSampler sampler) {
+      int capacity,
+      PayloadDispatcher dispatcher,
+      SingleSpanSampler sampler
+  ) {
     return new TraceProcessingWorker(
-        capacity, sink, dispatcher, () -> false, FAST_LANE, -1, MILLISECONDS, sampler);
+        capacity,
+        sink,
+        dispatcher,
+        () -> false,
+        FAST_LANE,
+        -1,
+        MILLISECONDS,
+        sampler
+    );
   }
 
   private DDAgentWriter writer(TraceProcessingWorker worker, PayloadDispatcher dispatcher) {
@@ -219,10 +240,13 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
         sink,
         1,
         SECONDS,
-        false);
+        false
+    );
   }
 
-  /** A trace of {@code spans} mocked spans whose sampling priority is {@code priority}. */
+  /**
+   * A trace of {@code spans} mocked spans whose sampling priority is {@code priority}.
+   */
   private static List<DDSpan> trace(int priority, int spans) {
     List<DDSpan> trace = new ArrayList<>(spans);
     for (int i = 0; i < spans; i++) {
@@ -239,7 +263,9 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     return OtelSdkSelfMonitoring.healthMetrics(config);
   }
 
-  /** The {@code processed} totals by {@code error.type}; success is the {@code null} key. */
+  /**
+   * The {@code processed} totals by {@code error.type}; success is the {@code null} key.
+   */
   private static Map<String, Long> processed() {
     OtelMetricCollector metrics = collect();
     assertEquals(SPANS, metrics.descriptors.get(PROCESSED).getUnit().toString());
@@ -252,14 +278,19 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
   }
 
   private static void assertProcessed(
-      Map<String, Long> before, long success, long queueFull, long alreadyShutdown) {
+      Map<String, Long> before,
+      long success,
+      long queueFull,
+      long alreadyShutdown
+  ) {
     Map<String, Long> after = processed();
     assertEquals(success, after.get(null) - before.get(null), "successes");
     assertEquals(queueFull, after.get(QUEUE_FULL) - before.get(QUEUE_FULL), QUEUE_FULL);
     assertEquals(
         alreadyShutdown,
         after.get(ALREADY_SHUTDOWN) - before.get(ALREADY_SHUTDOWN),
-        ALREADY_SHUTDOWN);
+        ALREADY_SHUTDOWN
+    );
   }
 
   private static void assertQueueSize(OtelMetricCollector metrics, long spans) {

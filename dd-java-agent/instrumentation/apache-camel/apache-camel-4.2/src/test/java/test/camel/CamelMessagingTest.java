@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.trace.core.DDSpan;
 import java.util.List;
@@ -46,43 +45,43 @@ class CamelMessagingTest extends AbstractCamelTest {
           new ActiveMQConnectionFactory(connector.getPublishableConnectString());
       try (DefaultCamelContext context = new DefaultCamelContext()) {
         context.addComponent("jms", JmsComponent.jmsComponentAutoAcknowledge(factory));
-        context.addRoutes(
-            new RouteBuilder() {
-              @Override
-              public void configure() {
-                from("direct:send")
-                    .routeId("jms-sending")
-                    .process(exchange -> sendingExchange.set(exchange.getExchangeId()))
-                    .to("jms:queue:camel-trace");
-                from("jms:queue:camel-trace?receiveTimeout=100")
-                    .routeId("jms-receiving")
-                    .process(exchange -> {
-                      try {
-                        receivingExchange.set(exchange.getExchangeId());
-                        assertEquals("payload", exchange.getMessage().getBody(String.class));
-                        assertEquals(
-                            "retained", exchange.getMessage().getHeader("applicationHeader"));
-                        assertNotNull(activeSpan());
-                        assertEquals("camel.route", activeSpan().getOperationName().toString());
-                        JmsMessage message = (JmsMessage) exchange.getIn();
-                        wireParent.set(
-                            message
-                                .getJmsMessage()
-                                .getStringProperty("x__dash__datadog__dash__parent__dash__id"));
-                      } catch (Throwable error) {
-                        failure.set(error);
-                      } finally {
-                        received.countDown();
-                      }
-                    });
-              }
-            });
+        context.addRoutes(new RouteBuilder() {
+          @Override
+          public void configure() {
+            from("direct:send")
+              .routeId("jms-sending")
+              .process(exchange -> sendingExchange.set(exchange.getExchangeId()))
+              .to("jms:queue:camel-trace");
+            from("jms:queue:camel-trace?receiveTimeout=100")
+              .routeId("jms-receiving")
+              .process(exchange -> {
+                try {
+                  receivingExchange.set(exchange.getExchangeId());
+                  assertEquals("payload", exchange.getMessage().getBody(String.class));
+                  assertEquals("retained", exchange.getMessage().getHeader("applicationHeader"));
+                  assertNotNull(activeSpan());
+                  assertEquals("camel.route", activeSpan().getOperationName().toString());
+                  JmsMessage message = (JmsMessage) exchange.getIn();
+                  wireParent.set(message
+                    .getJmsMessage()
+                    .getStringProperty("x__dash__datadog__dash__parent__dash__id")
+                  );
+                } catch (Throwable error) {
+                  failure.set(error);
+                } finally {
+                  received.countDown();
+                }
+              });
+          }
+        });
         context.start();
         try (ProducerTemplate producer = context.createProducerTemplate()) {
           assertNull(activeSpan());
           producer.sendBodyAndHeader("direct:send", "payload", "applicationHeader", "retained");
           assertTrue(
-              received.await(TIMEOUT_SECONDS, SECONDS), "the broker must deliver the message");
+              received.await(TIMEOUT_SECONDS, SECONDS),
+              "the broker must deliver the message"
+          );
           assertNull(failure.get(), "receiving route assertions must succeed");
           assertNull(activeSpan());
           // AUTO_ACKNOWLEDGE consumer spans finish on the next receive iteration.
@@ -95,7 +94,10 @@ class CamelMessagingTest extends AbstractCamelTest {
     }
     assertSame(original, Context.current());
     assertNotEquals(
-        sendingExchange.get(), receivingExchange.get(), "only the JMS message crosses the broker");
+        sendingExchange.get(),
+        receivingExchange.get(),
+        "only the JMS message crosses the broker"
+    );
     List<DDSpan> spans = writer.stream().flatMap(List::stream).collect(Collectors.toList());
     assertEquals(4, spans.size(), "two routes and their JMS producer and consumer spans");
     DDSpan sending = routeSpan(spans, "jms-sending");
@@ -115,11 +117,11 @@ class CamelMessagingTest extends AbstractCamelTest {
   }
 
   private static DDSpan transport(List<DDSpan> spans, String kind) {
-    List<DDSpan> matching =
-        spans.stream()
-            .filter(span -> "jms".equals(String.valueOf(span.getTag("component"))))
-            .filter(span -> kind.equals(span.getTag("span.kind")))
-            .collect(Collectors.toList());
+    List<DDSpan> matching = spans
+      .stream()
+      .filter(span -> "jms".equals(String.valueOf(span.getTag("component"))))
+      .filter(span -> kind.equals(span.getTag("span.kind")))
+      .collect(Collectors.toList());
     assertEquals(1, matching.size(), "exactly one JMS " + kind + " span");
     return matching.get(0);
   }

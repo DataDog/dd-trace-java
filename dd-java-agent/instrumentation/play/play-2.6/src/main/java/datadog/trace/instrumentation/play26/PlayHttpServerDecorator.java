@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.play26;
 
 import static datadog.trace.api.gateway.Events.EVENTS;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
-
 import datadog.context.Context;
 import datadog.trace.api.Config;
 import datadog.trace.api.appsec.route.BoundValuesPresenceResolver;
@@ -42,15 +41,14 @@ import play.routing.Router;
 import scala.Option;
 
 public class PlayHttpServerDecorator
-    extends HttpServerDecorator<Request<?>, Request<?>, Result, Headers> {
+    extends HttpServerDecorator<Request<?>, Request<?>, Result, Headers>
+{
   private static final Logger LOG = LoggerFactory.getLogger(PlayHttpServerDecorator.class);
   public static final boolean REPORT_HTTP_STATUS = Config.get().getPlayReportHttpStatus();
   public static final CharSequence PLAY_REQUEST = UTF8BytesString.create("play.request");
   public static final CharSequence PLAY_ACTION = UTF8BytesString.create("play-action");
   public static final PlayHttpServerDecorator DECORATE = new PlayHttpServerDecorator();
-
   private static final MethodHandle TYPED_KEY_GET_UNDERLYING;
-
   private static final DDCache<String, String> PATH_CACHE = DDCaches.newFixedSizeCache(32);
 
   static {
@@ -58,18 +56,21 @@ public class PlayHttpServerDecorator
     MethodHandle typedKeyGetUnderlyingCheck = null;
     try {
       // This method was added in Play 2.6.8
-      typedKeyGetUnderlyingCheck =
-          lookup.findVirtual(
-              TypedKey.class,
-              "asScala",
-              MethodType.methodType(play.api.libs.typedmap.TypedKey.class));
+      typedKeyGetUnderlyingCheck = lookup.findVirtual(
+          TypedKey.class,
+          "asScala",
+          MethodType.methodType(play.api.libs.typedmap.TypedKey.class)
+      );
     } catch (final NoSuchMethodException | IllegalAccessException ignored) {
     }
     // Fallback
     if (typedKeyGetUnderlyingCheck == null) {
       try {
-        typedKeyGetUnderlyingCheck =
-            lookup.findGetter(TypedKey.class, "underlying", play.api.libs.typedmap.TypedKey.class);
+        typedKeyGetUnderlyingCheck = lookup.findGetter(
+            TypedKey.class,
+            "underlying",
+            play.api.libs.typedmap.TypedKey.class
+        );
       } catch (final NoSuchFieldException | IllegalAccessException ignored) {
       }
     }
@@ -136,27 +137,32 @@ public class PlayHttpServerDecorator
       final AgentSpan span,
       final Request<?> connection,
       final Request<?> request,
-      final Context parentContext) {
+      final Context parentContext
+  ) {
     super.doOnRequest(span, connection, request, parentContext);
     if (request != null) {
       // more about routes here:
       // https://github.com/playframework/playframework/blob/master/documentation/manual/releases/release26/migration26/Migration26.md
       Option<HandlerDef> defOption = Option.empty();
-      if (TYPED_KEY_GET_UNDERLYING != null) { // Should always be non-null but just to make sure
+      if (TYPED_KEY_GET_UNDERLYING != null) {
+        // Should always be non-null but just to make sure
         try {
-          defOption =
-              request
-                  .attrs()
-                  .get(
-                      (play.api.libs.typedmap.TypedKey<HandlerDef>)
-                          TYPED_KEY_GET_UNDERLYING.invokeExact(Router.Attrs.HANDLER_DEF));
+          defOption = request
+            .attrs()
+            .get(
+                (play.api.libs.typedmap.TypedKey<HandlerDef>) TYPED_KEY_GET_UNDERLYING.invokeExact(
+                    Router.Attrs.HANDLER_DEF
+                )
+            );
         } catch (final Throwable ignored) {
         }
       }
       if (!defOption.isEmpty()) {
         String path =
-            PATH_CACHE.computeIfAbsent(
-                defOption.get().path(), p -> addMissingSlash(p, request.path()));
+            PATH_CACHE.computeIfAbsent(defOption.get().path(), p -> addMissingSlash(
+            p,
+            request.path()
+        ));
         HTTP_RESOURCE_DECORATOR.withRoute(span, request.method(), path, true);
         final RouteTemplate template = normalizedRouteTemplate(path);
         final PresenceResolver presence = presenceOf(template, request);
@@ -174,7 +180,9 @@ public class PlayHttpServerDecorator
     }
   }
 
-  /** Template to tag the route with, or null when the tag must not be set. */
+  /**
+   * Template to tag the route with, or null when the tag must not be set.
+   */
   private static RouteTemplate normalizedRouteTemplate(final String path) {
     if (!NormalizedRouteHelper.isEnabled()) {
       return null;
@@ -183,9 +191,10 @@ public class PlayHttpServerDecorator
     return template.isExpressible() ? template : null;
   }
 
-  /** Presence of the route parts from the values Play's router bound, or null when not tagging. */
-  private static PresenceResolver presenceOf(
-      final RouteTemplate template, final Request<?> request) {
+  /**
+   * Presence of the route parts from the values Play's router bound, or null when not tagging.
+   */
+  private static PresenceResolver presenceOf(final RouteTemplate template, final Request<?> request) {
     if (template == null) {
       return null;
     }
@@ -195,7 +204,10 @@ public class PlayHttpServerDecorator
     }
     try {
       return BoundValuesPresenceResolver.of(
-          template, PlayRouteParams.boundValues(PlayRouteParams.capturedFor(request)), null);
+          template,
+          PlayRouteParams.boundValues(PlayRouteParams.capturedFor(request)),
+          null
+      );
     } catch (final Throwable t) {
       // request.target() on a custom RequestHeader or a Scala linkage error: fall back to UNKNOWN,
       // never throw into the app (same as NormalizedRouteHelper)
@@ -204,9 +216,14 @@ public class PlayHttpServerDecorator
     }
   }
 
-  /** Sets {@code _dd.appsec.normalized_route}; the route already includes the router prefix. */
+  /**
+   * Sets {@code _dd.appsec.normalized_route}; the route already includes the router prefix.
+   */
   private static void tagNormalizedRoute(
-      final AgentSpan span, final RouteTemplate template, final PresenceResolver presence) {
+      final AgentSpan span,
+      final RouteTemplate template,
+      final PresenceResolver presence
+  ) {
     if (template != null) {
       NormalizedRouteHelper.tag(span, template, "", presence);
     }
@@ -269,7 +286,10 @@ public class PlayHttpServerDecorator
 
   @Override
   protected void doOnError(
-      @Nonnull final AgentSpan span, @Nonnull Throwable throwable, byte errorPriority) {
+      @Nonnull final AgentSpan span,
+      @Nonnull Throwable throwable,
+      byte errorPriority
+  ) {
     if (REPORT_HTTP_STATUS) {
       span.setHttpStatusCode(500);
     }
@@ -277,7 +297,7 @@ public class PlayHttpServerDecorator
       throwable = throwable.getCause();
     }
     while ((throwable instanceof InvocationTargetException
-            || throwable instanceof UndeclaredThrowableException)
+        || throwable instanceof UndeclaredThrowableException)
         && throwable.getCause() != null) {
       throwable = throwable.getCause();
     }

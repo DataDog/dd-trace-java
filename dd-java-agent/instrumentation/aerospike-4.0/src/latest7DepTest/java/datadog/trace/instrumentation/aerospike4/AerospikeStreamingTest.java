@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.testcontainers.containers.wait.strategy.Wait.forLogMessage;
-
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Bin;
@@ -69,7 +68,9 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
 
   @AfterEach
   void closeAerospike() {
-    if (fixture != null) fixture.close();
+    if (fixture != null) {
+      fixture.close();
+    }
   }
 
   @Test
@@ -79,13 +80,14 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
   }
 
   private static final class Fixture {
-    private final GenericContainer<?> server =
-        new GenericContainer<>(DockerImageName.parse(System.getProperty("test.aerospike.image")))
-            .withExposedPorts(3000)
-            .withCreateContainerCmdModifier(cmd ->
-                cmd.getHostConfig()
-                    .withUlimits(new Ulimit[] {new Ulimit("nofile", 15000L, 15000L)}))
-            .waitingFor(forLogMessage(".*heartbeat-received.*\\n", 1));
+    private final GenericContainer<?> server = new GenericContainer<>(DockerImageName.parse(System.getProperty(
+        "test.aerospike.image"
+    )))
+      .withExposedPorts(3000)
+      .withCreateContainerCmdModifier(cmd -> cmd
+        .getHostConfig()
+        .withUlimits(new Ulimit[] {new Ulimit("nofile", 15000L, 15000L)}))
+      .waitingFor(forLogMessage(".*heartbeat-received.*\\n", 1));
     private NioEventLoops eventLoops;
     private AerospikeClient client;
 
@@ -99,10 +101,14 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
 
     void close() {
       try {
-        if (client != null) client.close();
+        if (client != null) {
+          client.close();
+        }
       } finally {
         try {
-          if (eventLoops != null) eventLoops.close();
+          if (eventLoops != null) {
+            eventLoops.close();
+          }
         } finally {
           server.close();
         }
@@ -125,36 +131,34 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
       Set<String> received = new HashSet<>();
       ContextKey<Object> markerKey = ContextKey.named("aerospike-real-stream");
       Object marker = new Object();
-      RecordSequenceListener listener =
-          new RecordSequenceListener() {
-            @Override
-            public void onRecord(Key key, Record record) {
-              try {
-                assertTrue(callerClosed.get());
-                assertEquals(
-                    "AerospikeClient.scanAll", String.valueOf(activeSpan().getResourceName()));
-                operation.compareAndSet(null, activeSpan());
-                assertSame(operation.get(), activeSpan());
-                assertSame(marker, Context.current().get(markerKey));
-                assertTrue(received.add(record.getString("name")));
-                records.incrementAndGet();
-                AgentSpan child = startSpan("test", "scan record");
-                child.finish();
-              } catch (Throwable error) {
-                failure.compareAndSet(null, error);
-              }
-            }
+      RecordSequenceListener listener = new RecordSequenceListener() {
+        @Override
+        public void onRecord(Key key, Record record) {
+          try {
+            assertTrue(callerClosed.get());
+            assertEquals("AerospikeClient.scanAll", String.valueOf(activeSpan().getResourceName()));
+            operation.compareAndSet(null, activeSpan());
+            assertSame(operation.get(), activeSpan());
+            assertSame(marker, Context.current().get(markerKey));
+            assertTrue(received.add(record.getString("name")));
+            records.incrementAndGet();
+            AgentSpan child = startSpan("test", "scan record");
+            child.finish();
+          } catch (Throwable error) {
+            failure.compareAndSet(null, error);
+          }
+        }
 
-            @Override
-            public void onSuccess() {
-              completed.complete(null);
-            }
+        @Override
+        public void onSuccess() {
+          completed.complete(null);
+        }
 
-            @Override
-            public void onFailure(AerospikeException error) {
-              completed.completeExceptionally(error);
-            }
-          };
+        @Override
+        public void onFailure(AerospikeException error) {
+          completed.completeExceptionally(error);
+        }
+      };
       try {
         eventLoop.execute(() -> {
           entered.countDown();
@@ -175,7 +179,9 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
         }
         assertNull(activeSpan());
         completed.get(10, SECONDS);
-        if (failure.get() != null) throw new AssertionError("scan callback failed", failure.get());
+        if (failure.get() != null) {
+          throw new AssertionError("scan callback failed", failure.get());
+        }
         assertEquals(3, records.get());
         assertEquals(new HashSet<>(Arrays.asList("value-1", "value-2", "value-3")), received);
       } finally {
@@ -184,38 +190,36 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
     }
 
     TraceMatcher[] expectedTraces(int version) {
-      SpanMatcher put =
-          aerospikeSpan(version, "AerospikeClient.put")
-              .root()
-              .topLevel()
-              .tags(
-                  defaultTags(),
-                  tag(Tags.COMPONENT, matches(Pattern.compile(Pattern.quote("java-aerospike")))),
-                  tag(
-                      Tags.SPAN_KIND,
-                      matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))),
-                  tag(Tags.DB_TYPE, matches(Pattern.compile(Pattern.quote("aerospike")))),
-                  tag(Tags.DB_INSTANCE, matches(Pattern.compile(Pattern.quote("test")))),
-                  tag(Tags.PEER_HOSTNAME, matches(Pattern.compile(Pattern.quote("localhost")))),
-                  tag(Tags.PEER_HOST_IPV4, matches(Pattern.compile(Pattern.quote("127.0.0.1")))),
-                  tag(Tags.PEER_PORT, is(server.getMappedPort(3000))),
-                  tag(
-                      Tags.PEER_SERVICE,
-                      version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote("test")))),
-                  tag(
-                      "_dd.peer.service.source",
-                      version == 0
-                          ? isNull()
-                          : matches(Pattern.compile(Pattern.quote(Tags.DB_INSTANCE)))),
-                  tag("_dd.svc_src", version == 0 ? isNonNull() : isNull()));
+      SpanMatcher put = aerospikeSpan(version, "AerospikeClient.put")
+        .root()
+        .topLevel()
+        .tags(
+            defaultTags(),
+            tag(Tags.COMPONENT, matches(Pattern.compile(Pattern.quote("java-aerospike")))),
+            tag(Tags.SPAN_KIND, matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))),
+            tag(Tags.DB_TYPE, matches(Pattern.compile(Pattern.quote("aerospike")))),
+            tag(Tags.DB_INSTANCE, matches(Pattern.compile(Pattern.quote("test")))),
+            tag(Tags.PEER_HOSTNAME, matches(Pattern.compile(Pattern.quote("localhost")))),
+            tag(Tags.PEER_HOST_IPV4, matches(Pattern.compile(Pattern.quote("127.0.0.1")))),
+            tag(Tags.PEER_PORT, is(server.getMappedPort(3000))),
+            tag(
+                Tags.PEER_SERVICE,
+                version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote("test")))
+            ),
+            tag(
+                "_dd.peer.service.source",
+                version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote(Tags.DB_INSTANCE)))
+            ),
+            tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())
+        );
       return new TraceMatcher[] {
-        trace(put),
-        trace(put),
-        trace(put),
-        trace(
-            TraceMatcher.SORT_BY_START_TIME,
-            span().root().operationName("scan caller").tags(defaultTags()),
-            aerospikeSpan(version, "AerospikeClient.scanAll")
+          trace(put),
+          trace(put),
+          trace(put),
+          trace(
+              TraceMatcher.SORT_BY_START_TIME,
+              span().root().operationName("scan caller").tags(defaultTags()),
+              aerospikeSpan(version, "AerospikeClient.scanAll")
                 .childOfIndex(0)
                 .topLevel(version == 0)
                 .tags(
@@ -223,7 +227,8 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
                     tag(Tags.COMPONENT, matches(Pattern.compile(Pattern.quote("java-aerospike")))),
                     tag(
                         Tags.SPAN_KIND,
-                        matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))),
+                        matches(Pattern.compile(Pattern.quote(Tags.SPAN_KIND_CLIENT)))
+                    ),
                     tag(Tags.DB_TYPE, matches(Pattern.compile(Pattern.quote("aerospike")))),
                     tag(Tags.DB_INSTANCE, matches(Pattern.compile(Pattern.quote("test")))),
                     tag(Tags.PEER_HOSTNAME, matches(Pattern.compile(Pattern.quote("localhost")))),
@@ -231,34 +236,38 @@ abstract class AerospikeStreamingTest extends AbstractInstrumentationTest {
                     tag(Tags.PEER_PORT, is(server.getMappedPort(3000))),
                     tag(
                         Tags.PEER_SERVICE,
-                        version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote("test")))),
+                        version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote("test")))
+                    ),
                     tag(
                         "_dd.peer.service.source",
-                        version == 0
-                            ? isNull()
-                            : matches(Pattern.compile(Pattern.quote(Tags.DB_INSTANCE)))),
-                    tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())),
-            span()
+                        version == 0 ? isNull() : matches(Pattern.compile(Pattern.quote(
+                            Tags.DB_INSTANCE
+                        )))
+                    ),
+                    tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())
+                ),
+              span()
                 .childOfIndex(1)
                 .operationName("scan record")
                 .tags(defaultTags(), tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())),
-            span()
+              span()
                 .childOfIndex(1)
                 .operationName("scan record")
                 .tags(defaultTags(), tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())),
-            span()
+              span()
                 .childOfIndex(1)
                 .operationName("scan record")
-                .tags(defaultTags(), tag("_dd.svc_src", version == 0 ? isNonNull() : isNull())))
+                .tags(defaultTags(), tag("_dd.svc_src", version == 0 ? isNonNull() : isNull()))
+      )
       };
     }
 
     private SpanMatcher aerospikeSpan(int version, String method) {
       return span()
-          .serviceName(version == 0 ? "aerospike" : Config.get().getServiceName())
-          .operationName(Pattern.compile(Pattern.quote("aerospike.query")))
-          .resourceName(Pattern.compile(Pattern.quote(method)))
-          .type(DDSpanTypes.AEROSPIKE);
+        .serviceName(version == 0 ? "aerospike" : Config.get().getServiceName())
+        .operationName(Pattern.compile(Pattern.quote("aerospike.query")))
+        .resourceName(Pattern.compile(Pattern.quote(method)))
+        .type(DDSpanTypes.AEROSPIKE);
     }
   }
 }

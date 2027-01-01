@@ -9,7 +9,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static io.grpc.Metadata.ASCII_STRING_MARSHALLER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
@@ -71,7 +70,10 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
     ServerServiceDefinition service =
         ServerInterceptors.intercept(new BaggageGreeter(), new BaggageCaptureInterceptor());
     server = NettyServerBuilder.forPort(0).addService(service).build().start();
-    channel = NettyChannelBuilder.forAddress("127.0.0.1", server.getPort()).usePlaintext().build();
+    channel = NettyChannelBuilder
+      .forAddress("127.0.0.1", server.getPort())
+      .usePlaintext()
+      .build();
     client = GreeterGrpc.newStub(channel);
   }
 
@@ -186,8 +188,11 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
 
     @Override
     public void onNext(Response message) {
-      delegate.onNext(
-          Response.newBuilder().setMessage(currentUser() + ":" + message.getMessage()).build());
+      delegate.onNext(Response
+        .newBuilder()
+        .setMessage(currentUser() + ":" + message.getMessage())
+        .build()
+      );
     }
 
     @Override
@@ -205,7 +210,10 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   private final class BaggageCaptureInterceptor implements ServerInterceptor {
     @Override
     public <Q, S> ServerCall.Listener<Q> interceptCall(
-        ServerCall<Q, S> call, Metadata headers, ServerCallHandler<Q, S> next) {
+        ServerCall<Q, S> call,
+        Metadata headers,
+        ServerCallHandler<Q, S> next
+    ) {
       receivedHeader.set(headers.get(BAGGAGE));
       startCallBaggage.set(Baggage.fromContext(Context.current()));
       return next.startCall(call, headers);
@@ -227,24 +235,26 @@ class GrpcBaggagePropagationTest extends AbstractInstrumentationTest {
   }
 
   private GreeterGrpc.GreeterStub requestClient(boolean injectFromContext) {
-    return injectFromContext
-        ? client
-        : client.withInterceptors(
-            new ClientInterceptor() {
-              @Override
-              public <Q, S> ClientCall<Q, S> interceptCall(
-                  MethodDescriptor<Q, S> method, CallOptions options, Channel next) {
-                return new ForwardingClientCall.SimpleForwardingClientCall<Q, S>(
-                    next.newCall(method, options)) {
-                  @Override
-                  public void start(Listener<S> listener, Metadata headers) {
-                    // Supply the W3C baggage header as an external caller would.
-                    headers.put(BAGGAGE, HEADER);
-                    super.start(listener, headers);
-                  }
-                };
-              }
-            });
+    return injectFromContext ? client : client.withInterceptors(new ClientInterceptor() {
+      @Override
+      public <Q, S> ClientCall<Q, S> interceptCall(
+          MethodDescriptor<Q, S> method,
+          CallOptions options,
+          Channel next
+      ) {
+        return new ForwardingClientCall.SimpleForwardingClientCall<Q, S>(next.newCall(
+            method,
+            options
+        )) {
+          @Override
+          public void start(Listener<S> listener, Metadata headers) {
+            // Supply the W3C baggage header as an external caller would.
+            headers.put(BAGGAGE, HEADER);
+            super.start(listener, headers);
+          }
+        };
+      }
+    });
   }
 
   private static StreamObserver<Response> responseObserver(CompletableFuture<String> result) {

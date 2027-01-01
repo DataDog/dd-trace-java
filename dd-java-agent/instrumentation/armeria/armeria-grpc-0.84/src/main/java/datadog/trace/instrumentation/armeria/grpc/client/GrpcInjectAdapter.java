@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.armeria.grpc.client;
 
 import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
-
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
@@ -14,19 +13,15 @@ import org.slf4j.LoggerFactory;
 @ParametersAreNonnullByDefault
 public final class GrpcInjectAdapter implements CarrierSetter<Metadata> {
   private static final Logger log = LoggerFactory.getLogger(GrpcInjectAdapter.class);
-
   /**
    * Cached for header names gRPC rejects, such as baggage keys with characters gRPC does not allow,
    * so that each is skipped instead of throwing and aborting the rest of the injection.
    */
   private static final Metadata.Key<String> INVALID_KEY =
       Metadata.Key.of("x-datadog-invalid-key", Metadata.ASCII_STRING_MARSHALLER);
-
-  private static final Function<String, Metadata.Key<String>> KEY_MAKER =
-      GrpcInjectAdapter::makeKey;
+  private static final Function<String, Metadata.Key<String>> KEY_MAKER = GrpcInjectAdapter::makeKey;
   private static final DDCache<String, Metadata.Key<String>> KEY_CACHE =
       DDCaches.newFixedSizeCache(64);
-
   public static final GrpcInjectAdapter SETTER = new GrpcInjectAdapter();
 
   @Override
@@ -36,8 +31,8 @@ public final class GrpcInjectAdapter implements CarrierSetter<Metadata> {
       return;
     }
     if (carrier.containsKey(metadataKey)) {
-      carrier.removeAll(
-          metadataKey); // Remove existing to ensure identical behavior with other carriers
+      // Remove existing to ensure identical behavior with other carriers
+      carrier.removeAll(metadataKey);
     }
     carrier.put(metadataKey, value);
   }

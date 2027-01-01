@@ -7,7 +7,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.core.DDCoreJavaSpecification;
 import datadog.trace.core.DDSpan;
 import java.util.Iterator;
@@ -19,21 +18,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ListWriterTest extends DDCoreJavaSpecification {
-
   @Test
   void clearDuringPublicationDoesNotLeaveAStaleTraceCount() throws Exception {
     CountDownLatch added = new CountDownLatch(1);
     CountDownLatch finishAdding = new CountDownLatch(1);
-    ListWriter writer =
-        new ListWriter() {
-          @Override
-          public boolean add(List<DDSpan> trace) {
-            boolean result = super.add(trace);
-            added.countDown();
-            awaitLatch(finishAdding);
-            return result;
-          }
-        };
+    ListWriter writer = new ListWriter() {
+      @Override
+      public boolean add(List<DDSpan> trace) {
+        boolean result = super.add(trace);
+        added.countDown();
+        awaitLatch(finishAdding);
+        return result;
+      }
+    };
     FutureTask<Void> publication = new FutureTask<>(() -> writer.write(emptyList()), null);
     FutureTask<Void> clearing = new FutureTask<>(writer::clear, null);
     Thread publisher = new Thread(publication, "trace-publisher");
@@ -69,22 +66,20 @@ class ListWriterTest extends DDCoreJavaSpecification {
   void publicationBetweenPredicateCheckAndWaitDoesNotLoseNotification() throws Exception {
     CountDownLatch checking = new CountDownLatch(1);
     CountDownLatch finishChecking = new CountDownLatch(1);
-    ListWriter writer =
-        new ListWriter() {
-          @Override
-          public Iterator<List<DDSpan>> iterator() {
-            Iterator<List<DDSpan>> snapshot = super.iterator();
-            checking.countDown();
-            awaitLatch(finishChecking);
-            return snapshot;
-          }
-        };
+    ListWriter writer = new ListWriter() {
+      @Override
+      public Iterator<List<DDSpan>> iterator() {
+        Iterator<List<DDSpan>> snapshot = super.iterator();
+        checking.countDown();
+        awaitLatch(finishChecking);
+        return snapshot;
+      }
+    };
     DDSpan span = buildSpan(0, "test", emptyMap());
-    FutureTask<Void> reporting =
-        new FutureTask<>(() -> {
-          writer.waitUntilReported(span, 30, SECONDS);
-          return null;
-        });
+    FutureTask<Void> reporting = new FutureTask<>(() -> {
+      writer.waitUntilReported(span, 30, SECONDS);
+      return null;
+    });
     FutureTask<Void> publication = new FutureTask<>(() -> writer.write(singletonList(span)), null);
     Thread waiter = new Thread(reporting, "trace-waiter");
     Thread publisher = new Thread(publication, "trace-publisher");
@@ -126,7 +121,6 @@ class ListWriterTest extends DDCoreJavaSpecification {
       writer.setFilter(trace -> false);
       finishProcessing.countDown();
       publication.get(10, SECONDS);
-
       // The original writer publishes the trace even though the filter now rejects it.
       assertTrue(writer.isEmpty());
       assertEquals(0, writer.getTraceCount());
@@ -157,16 +151,15 @@ class ListWriterTest extends DDCoreJavaSpecification {
   void setFilterWaitsForInFlightPublicationToComplete() throws Exception {
     CountDownLatch adding = new CountDownLatch(1);
     CountDownLatch finishAdding = new CountDownLatch(1);
-    ListWriter writer =
-        new ListWriter() {
-          @Override
-          public boolean add(List<DDSpan> trace) {
-            boolean result = super.add(trace);
-            adding.countDown();
-            awaitLatch(finishAdding);
-            return result;
-          }
-        };
+    ListWriter writer = new ListWriter() {
+      @Override
+      public boolean add(List<DDSpan> trace) {
+        boolean result = super.add(trace);
+        adding.countDown();
+        awaitLatch(finishAdding);
+        return result;
+      }
+    };
     FutureTask<Void> publication = new FutureTask<>(() -> writer.write(emptyList()), null);
     FutureTask<Void> settingFilter = new FutureTask<>(() -> writer.setFilter(trace -> false), null);
     Thread publisher = new Thread(publication, "trace-publisher");

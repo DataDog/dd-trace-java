@@ -2,7 +2,6 @@ package datadog.trace.civisibility.git.pack;
 
 import static datadog.trace.civisibility.TestUtils.readResource;
 import static datadog.trace.civisibility.TestUtils.resourcePath;
-
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -11,7 +10,6 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 class GitPackTestHelper {
-
   static String content_5b6f3a6dab5972d73a56dff737bd08d995255c08() throws IOException {
     return readResource("ci/git/pack/content_5b6f3a6dab5972d73a56dff737bd08d995255c08.txt");
   }

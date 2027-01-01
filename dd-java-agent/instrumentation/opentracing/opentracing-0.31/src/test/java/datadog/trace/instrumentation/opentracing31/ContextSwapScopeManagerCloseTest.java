@@ -4,7 +4,6 @@ import static datadog.trace.api.config.TraceInstrumentationConfig.LEGACY_CONTEXT
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.trace.test.junit.utils.config.WithConfig;
 import io.opentracing.Scope;

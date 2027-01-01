@@ -10,31 +10,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.civisibility.execution.TestExecutionTracker.ExecutionOutcome;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class AutoTestRetryTest {
-
   @Test
   void retryUntilSuccessful() {
     // setup
     AutoTestRetry executionPolicy = new AutoTestRetry(3, false, new AtomicInteger());
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertFalse(outcome.lastExecution());
     assertTrue(outcome.failureSuppressed());
     assertEquals(ONLY_FAILED, outcome.aggregation());
     assertNull(outcome.finalStatus());
-
     // when
     ExecutionOutcome outcome2 = executionPolicy.registerExecution(pass, 0);
-
     // then
     assertEquals(atr, outcome2.retryReason());
     assertTrue(outcome2.lastExecution());
@@ -47,30 +41,24 @@ class AutoTestRetryTest {
   void failAllRetries() {
     // setup
     AutoTestRetry executionPolicy = new AutoTestRetry(3, false, new AtomicInteger());
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertFalse(outcome.lastExecution());
     assertTrue(outcome.failureSuppressed());
     assertEquals(ONLY_FAILED, outcome.aggregation());
     assertNull(outcome.finalStatus());
-
     // when
     ExecutionOutcome outcome2 = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertEquals(atr, outcome2.retryReason());
     assertFalse(outcome2.lastExecution());
     assertTrue(outcome2.failureSuppressed());
     assertEquals(ONLY_FAILED, outcome2.aggregation());
     assertNull(outcome2.finalStatus());
-
     // when
     ExecutionOutcome outcome3 = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertEquals(atr, outcome3.retryReason());
     assertTrue(outcome3.lastExecution());
@@ -83,10 +71,8 @@ class AutoTestRetryTest {
   void succeedOnFirstTry() {
     // setup
     AutoTestRetry executionPolicy = new AutoTestRetry(3, false, new AtomicInteger());
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(pass, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertTrue(outcome.lastExecution());
@@ -99,30 +85,24 @@ class AutoTestRetryTest {
   void suppressFailures() {
     // setup
     AutoTestRetry executionPolicy = new AutoTestRetry(3, true, new AtomicInteger());
-
     // when
     ExecutionOutcome outcome = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertNull(outcome.retryReason());
     assertFalse(outcome.lastExecution());
     assertTrue(outcome.failureSuppressed());
     assertEquals(ONLY_FAILED, outcome.aggregation());
     assertNull(outcome.finalStatus());
-
     // when
     ExecutionOutcome outcome2 = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertEquals(atr, outcome2.retryReason());
     assertFalse(outcome2.lastExecution());
     assertTrue(outcome2.failureSuppressed());
     assertEquals(ONLY_FAILED, outcome2.aggregation());
     assertNull(outcome2.finalStatus());
-
     // when
     ExecutionOutcome outcome3 = executionPolicy.registerExecution(fail, 0);
-
     // then
     assertEquals(atr, outcome3.retryReason());
     assertTrue(outcome3.lastExecution());

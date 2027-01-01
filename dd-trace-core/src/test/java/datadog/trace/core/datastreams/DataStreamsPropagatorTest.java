@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_SMART_NULLS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.trace.api.TraceConfig;
@@ -35,7 +34,6 @@ class DataStreamsPropagatorTest extends DDCoreJavaSpecification {
   private final ControllableTimeSource timeSource = new ControllableTimeSource();
   private final DataStreamsPropagator propagator =
       new DataStreamsPropagator(mock(DataStreamsMonitoring.class), timeSource, new ThreadLocal<>());
-
   private volatile boolean dataStreamsEnabled;
   private AgentTracer.TracerAPI originalTracer;
 
@@ -62,7 +60,6 @@ class DataStreamsPropagatorTest extends DDCoreJavaSpecification {
     propagator.inject(kafkaProduceContext(pathwayContext), carrier, Map::put);
     assertTrue(carrier.isEmpty());
     assertFalse(pathwayContext.isStarted());
-
     // e.g. enabled by remote config after startup
     dataStreamsEnabled = true;
     propagator.inject(kafkaProduceContext(pathwayContext), carrier, Map::put);
@@ -103,7 +100,11 @@ class DataStreamsPropagatorTest extends DDCoreJavaSpecification {
     Baggage baggage = Baggage.create(singletonMap("user.id", "alice"));
     ContextKey<String> requestKey = ContextKey.named("request.value");
     AgentSpan existingSpan = withSpan ? AgentSpan.fromSpanContext(new TagContext()) : null;
-    Context context = Context.root().with(baggage).with(requestKey, "request").with(existingSpan);
+    Context context = Context
+      .root()
+      .with(baggage)
+      .with(requestKey, "request")
+      .with(existingSpan);
 
     Context extracted = propagator.extract(context, carrier, DataStreamsPropagatorTest::forEachKey);
 

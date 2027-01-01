@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Location;
@@ -28,7 +27,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class XssModuleTest extends IastModuleImplJavaTestBase {
-
   private XssModule module;
 
   @BeforeEach
@@ -48,10 +46,8 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
       throws ReflectiveOperationException {
     // setup
     String param = mapTainted(value, vulnerabilityMark(mark));
-
     // when
     module.onXss(param);
-
     // then
     assertReportedEvidence(expected);
   }
@@ -68,14 +64,12 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     // setup
     char[] buf = text == null ? null : text.toCharArray();
     if (tainted) {
-      ctx.getTaintedObjects()
-          .taint(
-              buf, Ranges.forObject(new Source(SourceTypes.NONE, "", ""), vulnerabilityMark(mark)));
+      ctx
+        .getTaintedObjects()
+        .taint(buf, Ranges.forObject(new Source(SourceTypes.NONE, "", ""), vulnerabilityMark(mark)));
     }
-
     // when
     module.onXss(buf);
-
     // then
     if (expected) {
       ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
@@ -87,21 +81,35 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                 | format     | array              | mark               | expected                  ",
-    "null format and args     |            |                    | NOT_MARKED         |                           ",
-    "not tainted              | /var       | [a, b]             | NOT_MARKED         |                           ",
-    "tainted format           | /==>var<== | [a, b]             | NOT_MARKED         | /==>var<== a b            ",
-    "null format              |            | [a, b]             | NOT_MARKED         |                           ",
-    "tainted arg and null arg | /var       | [==>a<==, null]    | NOT_MARKED         | /var ==>a<==              ",
-    "one tainted arg          | /var       | [==>a<==, b]       | NOT_MARKED         | /var ==>a<== b            ",
-    "tainted args             | /var       | [==>a<==, ==>b<==] | NOT_MARKED         | /var ==>a<== ==>b<==      ",
-    "tainted format and args  | /==>var<== | [==>a<==, ==>b<==] | NOT_MARKED         | /==>var<== ==>a<== ==>b<==",
-    "xss mark                 | /==>var<== | [a, b]             | XSS_MARK           |                           ",
-    "sql injection mark       | /==>var<== | [a, b]             | SQL_INJECTION_MARK | /==>var<== a b            "
+      "scenario                 | format     | array              | mark               | "
+      + "expected                  ",
+      "null format and args     |            |                    | NOT_MARKED         | "
+      + "                          ",
+      "not tainted              | /var       | [a, b]             | NOT_MARKED         | "
+      + "                          ",
+      "tainted format           | /==>var<== | [a, b]             | NOT_MARKED         | "
+      + "/==>var<== a b            ",
+      "null format              |            | [a, b]             | NOT_MARKED         | "
+      + "                          ",
+      "tainted arg and null arg | /var       | [==>a<==, null]    | NOT_MARKED         | "
+      + "/var ==>a<==              ",
+      "one tainted arg          | /var       | [==>a<==, b]       | NOT_MARKED         | "
+      + "/var ==>a<== b            ",
+      "tainted args             | /var       | [==>a<==, ==>b<==] | NOT_MARKED         | "
+      + "/var ==>a<== ==>b<==      ",
+      "tainted format and args  | /==>var<== | [==>a<==, ==>b<==] | NOT_MARKED         | "
+      + "/==>var<== ==>a<== ==>b<==",
+      "xss mark                 | /==>var<== | [a, b]             | XSS_MARK           | "
+      + "                          ",
+      "sql injection mark       | /==>var<== | [a, b]             | SQL_INJECTION_MARK | "
+      + "/==>var<== a b            "
   })
   void moduleDetectsStringFormatAndArgsXss(
-      String format, List<String> array, String mark, String expected)
-      throws ReflectiveOperationException {
+      String format,
+      List<String> array,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     String param = mapTainted(format, vulnerabilityMark(mark));
     // a null array yields no args
@@ -111,10 +119,8 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
         list.add(mapTainted(arg, vulnerabilityMark(mark)));
       }
     }
-
     // when
     module.onXss(param, list.toArray());
-
     // then
     assertReportedEvidence(expected);
   }
@@ -129,14 +135,16 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     "null file          | /==>var<== |      | 3    | SQL_INJECTION_MARK |           "
   })
   void moduleDetectsCharSequenceXssWithFileAndLine(
-      String value, String file, int line, String mark, String expected)
-      throws ReflectiveOperationException {
+      String value,
+      String file,
+      int line,
+      String mark,
+      String expected
+  ) throws ReflectiveOperationException {
     // setup
     String param = mapTainted(value, vulnerabilityMark(mark));
-
     // when
     module.onXss((CharSequence) param, file, line);
-
     // then
     assertReportedEvidence(expected);
   }
@@ -154,10 +162,8 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     String param = mapTainted(value, vulnerabilityMark(mark));
     String clazz = "class";
     String method = "method";
-
     // when
     module.onXss(param, clazz, method);
-
     // then
     assertReportedEvidence(expected);
   }
@@ -168,10 +174,8 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     String param = mapTainted("/==>value<==", NOT_MARKED);
     String clazz = repeat('c', 600);
     String method = repeat('m', 600);
-
     // when
     module.onXss(param, clazz, method);
-
     // then
     Vulnerability vuln = capturedVulnerability();
     assertEvidence(vuln, "/==>value<==");
@@ -188,10 +192,8 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     String param = mapTainted("/==>value<==", NOT_MARKED);
     String file = repeat('f', 600);
     int line = 42;
-
     // when
     module.onXss((CharSequence) param, file, line);
-
     // then
     Vulnerability vuln = capturedVulnerability();
     assertEvidence(vuln, "/==>value<==");
@@ -201,7 +203,9 @@ class XssModuleTest extends IastModuleImplJavaTestBase {
     assertEquals(file.substring(0, 500), location.getPath());
   }
 
-  /** Table list cells cannot hold nulls, so a {@code null} token stands for a null element. */
+  /**
+   * Table list cells cannot hold nulls, so a {@code null} token stands for a null element.
+   */
   private static List<String> withNulls(List<String> values) {
     List<String> result = new ArrayList<>(values.size());
     for (String value : values) {

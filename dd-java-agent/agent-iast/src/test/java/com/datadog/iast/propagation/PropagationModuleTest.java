@@ -23,7 +23,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
@@ -51,9 +50,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
 class PropagationModuleTest extends IastModuleImplJavaTestBase {
-
   private static final int MAX_VALUE_LENGTH = Config.get().getIastTruncationMaxValueLength();
-
   private PropagationModule module;
 
   @BeforeEach
@@ -66,234 +63,386 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   void notTaintable(String description, Consumer<PropagationModule> call, ContextCall contextCall) {
     // when: there is no context by default
     call.accept(module);
-
     // then: no mock calls should happen
     verifyNoMockInteractions();
-
     // when: there is a context
     contextCall.call(module, ctx);
-
     // then: no mock calls should happen
     verifyNoMockInteractions();
   }
 
   static Stream<Arguments> notTaintableArguments() {
     return Stream.of(
-        notTaintableCase(
-            "taintObject(null, origin)",
-            module -> module.taintObject(null, REQUEST_PARAMETER_VALUE),
-            (module, context) -> module.taintObject(context, null, REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintString(null, origin)",
-            module -> module.taintString(null, REQUEST_PARAMETER_VALUE),
-            (module, context) -> module.taintString(context, null, REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintObject(null, origin, name)",
-            module -> module.taintObject(null, REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintObject(context, null, REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintString(null, origin, name)",
-            module -> module.taintString(null, REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintString(context, null, REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintObject(null, origin, name, value)",
-            module -> module.taintObject(null, REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintObject(context, null, REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintString(null, origin, name, value)",
-            module -> module.taintString(null, REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintString(context, null, REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintObjectRange(null, origin, start, length)",
-            module -> module.taintObjectRange(null, REQUEST_PARAMETER_VALUE, 0, 10),
-            (module, context) ->
-                module.taintObjectRange(context, null, REQUEST_PARAMETER_VALUE, 0, 10)),
-        notTaintableCase(
-            "taintStringRange(null, origin, start, length)",
-            module -> module.taintStringRange(null, REQUEST_PARAMETER_VALUE, 0, 10),
-            (module, context) ->
-                module.taintStringRange(context, null, REQUEST_PARAMETER_VALUE, 0, 10)),
-        notTaintableCase(
-            "taintObjectIfTainted(null, input)",
-            module -> module.taintObjectIfTainted(null, "test"),
-            (module, context) -> module.taintObjectIfTainted(context, null, "test")),
-        notTaintableCase(
-            "taintStringIfTainted(null, input)",
-            module -> module.taintStringIfTainted(null, "test"),
-            (module, context) -> module.taintStringIfTainted(context, null, "test")),
-        notTaintableCase(
-            "taintObjectIfTainted(target, null)",
-            module -> module.taintObjectIfTainted(date(), null),
-            (module, context) -> module.taintObjectIfTainted(context, date(), null)),
-        notTaintableCase(
-            "taintStringIfTainted(target, null)",
-            module -> module.taintStringIfTainted("test", null),
-            (module, context) -> module.taintStringIfTainted(context, "test", null)),
-        notTaintableCase(
-            "taintObjectIfTainted(null, input, keepRanges, mark)",
-            module -> module.taintObjectIfTainted(null, "test", false, NOT_MARKED),
-            (module, context) ->
-                module.taintObjectIfTainted(context, null, "test", false, NOT_MARKED)),
-        notTaintableCase(
-            "taintStringIfTainted(null, input, keepRanges, mark)",
-            module -> module.taintStringIfTainted(null, "test", false, NOT_MARKED),
-            (module, context) ->
-                module.taintStringIfTainted(context, null, "test", false, NOT_MARKED)),
-        notTaintableCase(
-            "taintObjectIfTainted(target, null, keepRanges, mark)",
-            module -> module.taintObjectIfTainted(date(), null, false, NOT_MARKED),
-            (module, context) ->
-                module.taintObjectIfTainted(context, date(), null, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintStringIfTainted(target, null, keepRanges, mark)",
-            module -> module.taintStringIfTainted("test", null, false, NOT_MARKED),
-            (module, context) ->
-                module.taintStringIfTainted(context, "test", null, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintObjectIfRangeTainted(null, input, start, length, keepRanges, mark)",
-            module -> module.taintObjectIfRangeTainted(null, "test", 0, 4, false, NOT_MARKED),
-            (module, context) ->
-                module.taintObjectIfRangeTainted(context, null, "test", 0, 4, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintStringIfRangeTainted(null, input, start, length, keepRanges, mark)",
-            module -> module.taintStringIfRangeTainted(null, "test", 0, 4, false, NOT_MARKED),
-            (module, context) ->
-                module.taintStringIfRangeTainted(context, null, "test", 0, 4, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintObjectIfRangeTainted(target, null, start, length, keepRanges, mark)",
-            module -> module.taintObjectIfRangeTainted(date(), null, 0, 4, false, NOT_MARKED),
-            (module, context) ->
-                module.taintObjectIfRangeTainted(context, date(), null, 0, 4, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintStringIfRangeTainted(target, null, start, length, keepRanges, mark)",
-            module -> module.taintStringIfRangeTainted("test", null, 0, 4, false, NOT_MARKED),
-            (module, context) ->
-                module.taintStringIfRangeTainted(context, "test", null, 0, 4, false, NOT_MARKED)),
-        notTaintableCase(
-            "taintObjectIfTainted(null, input, origin)",
-            module -> module.taintObjectIfTainted(null, "test", REQUEST_PARAMETER_VALUE),
-            (module, context) ->
-                module.taintObjectIfTainted(context, null, "test", REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintStringIfTainted(null, input, origin)",
-            module -> module.taintStringIfTainted(null, "test", REQUEST_PARAMETER_VALUE),
-            (module, context) ->
-                module.taintStringIfTainted(context, null, "test", REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintObjectIfTainted(target, null, origin)",
-            module -> module.taintObjectIfTainted(date(), null, REQUEST_PARAMETER_VALUE),
-            (module, context) ->
-                module.taintObjectIfTainted(context, date(), null, REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintStringIfTainted(target, null, origin)",
-            module -> module.taintStringIfTainted("test", null, REQUEST_PARAMETER_VALUE),
-            (module, context) ->
-                module.taintStringIfTainted(context, "test", null, REQUEST_PARAMETER_VALUE)),
-        notTaintableCase(
-            "taintObjectIfTainted(null, input, origin, name)",
-            module -> module.taintObjectIfTainted(null, "test", REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintObjectIfTainted(
-                    context, null, "test", REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintStringIfTainted(null, input, origin, name)",
-            module -> module.taintStringIfTainted(null, "test", REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintStringIfTainted(
-                    context, null, "test", REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintObjectIfTainted(target, null, origin, name)",
-            module -> module.taintObjectIfTainted(date(), null, REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintObjectIfTainted(
-                    context, date(), null, REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintStringIfTainted(target, null, origin, name)",
-            module -> module.taintStringIfTainted("test", null, REQUEST_PARAMETER_VALUE, "name"),
-            (module, context) ->
-                module.taintStringIfTainted(
-                    context, "test", null, REQUEST_PARAMETER_VALUE, "name")),
-        notTaintableCase(
-            "taintObjectIfTainted(null, input, origin, name, value)",
-            module ->
-                module.taintObjectIfTainted(null, "test", REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintObjectIfTainted(
-                    context, null, "test", REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintStringIfTainted(null, input, origin, name, value)",
-            module ->
-                module.taintStringIfTainted(null, "test", REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintStringIfTainted(
-                    context, null, "test", REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintObjectIfTainted(target, null, origin, name, value)",
-            module ->
-                module.taintObjectIfTainted(date(), null, REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintObjectIfTainted(
-                    context, date(), null, REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintStringIfTainted(target, null, origin, name, value)",
-            module ->
-                module.taintStringIfTainted("test", null, REQUEST_PARAMETER_VALUE, "name", "value"),
-            (module, context) ->
-                module.taintStringIfTainted(
-                    context, "test", null, REQUEST_PARAMETER_VALUE, "name", "value")),
-        notTaintableCase(
-            "taintObjectIfAnyTainted(null, inputs)",
-            module -> module.taintObjectIfAnyTainted(null, new Object[] {"test"}),
-            (module, context) ->
-                module.taintObjectIfAnyTainted(context, null, new Object[] {"test"})),
-        notTaintableCase(
-            "taintStringIfAnyTainted(null, inputs)",
-            module -> module.taintStringIfAnyTainted(null, new Object[] {"test"}),
-            (module, context) ->
-                module.taintStringIfAnyTainted(context, null, new Object[] {"test"})),
-        notTaintableCase(
-            "taintObjectIfAnyTainted(target, null)",
-            module -> module.taintObjectIfAnyTainted(date(), null),
-            (module, context) -> module.taintObjectIfAnyTainted(context, date(), null)),
-        notTaintableCase(
-            "taintStringIfAnyTainted(target, null)",
-            module -> module.taintStringIfAnyTainted("test", null),
-            (module, context) -> module.taintStringIfAnyTainted(context, "test", null)),
-        notTaintableCase(
-            "taintObjectIfAnyTainted(target, empty inputs)",
-            module -> module.taintObjectIfAnyTainted(date(), new Object[0]),
-            (module, context) -> module.taintObjectIfAnyTainted(context, date(), new Object[0])),
-        notTaintableCase(
-            "taintStringIfAnyTainted(target, empty inputs)",
-            module -> module.taintStringIfAnyTainted("test", new Object[0]),
-            (module, context) -> module.taintStringIfAnyTainted(context, "test", new Object[0])),
-        notTaintableCase(
-            "taintObjectDeeply(null, origin, filter)",
-            module -> module.taintObjectDeeply(null, REQUEST_PARAMETER_VALUE, clazz -> true),
-            (module, context) ->
-                module.taintObjectDeeply(context, null, REQUEST_PARAMETER_VALUE, clazz -> true)),
-        notTaintableCase(
-            "findSource(null)",
-            module -> module.findSource(null),
-            (module, context) -> module.findSource(context, null)),
-        notTaintableCase(
-            "isTainted(null)",
-            module -> module.isTainted(null),
-            (module, context) -> module.isTainted(context, null)));
+        notTaintableCase("taintObject(null, origin)", module -> module.taintObject(
+            null,
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintObject(context, null, REQUEST_PARAMETER_VALUE)),
+        notTaintableCase("taintString(null, origin)", module -> module.taintString(
+            null,
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintString(context, null, REQUEST_PARAMETER_VALUE)),
+        notTaintableCase("taintObject(null, origin, name)", module -> module.taintObject(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintObject(context, null, REQUEST_PARAMETER_VALUE, "name")),
+        notTaintableCase("taintString(null, origin, name)", module -> module.taintString(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintString(context, null, REQUEST_PARAMETER_VALUE, "name")),
+        notTaintableCase("taintObject(null, origin, name, value)", module -> module.taintObject(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintObject(
+            context,
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value")),
+        notTaintableCase("taintString(null, origin, name, value)", module -> module.taintString(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintString(
+            context,
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value")),
+        notTaintableCase("taintObjectRange(null, origin, start, length)", module -> module.taintObjectRange(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10
+        ), (module, context) -> module.taintObjectRange(
+            context,
+            null,
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10)),
+        notTaintableCase("taintStringRange(null, origin, start, length)", module -> module.taintStringRange(
+            null,
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10
+        ), (module, context) -> module.taintStringRange(
+            context,
+            null,
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10)),
+        notTaintableCase("taintObjectIfTainted(null, input)", module -> module.taintObjectIfTainted(
+            null,
+            "test"
+        ), (module, context) -> module.taintObjectIfTainted(context, null, "test")),
+        notTaintableCase("taintStringIfTainted(null, input)", module -> module.taintStringIfTainted(
+            null,
+            "test"
+        ), (module, context) -> module.taintStringIfTainted(context, null, "test")),
+        notTaintableCase("taintObjectIfTainted(target, null)", module -> module.taintObjectIfTainted(
+            date(),
+            null
+        ), (module, context) -> module.taintObjectIfTainted(context, date(), null)),
+        notTaintableCase("taintStringIfTainted(target, null)", module -> module.taintStringIfTainted(
+            "test",
+            null
+        ), (module, context) -> module.taintStringIfTainted(context, "test", null)),
+        notTaintableCase("taintObjectIfTainted(null, input, keepRanges, mark)", module -> module.taintObjectIfTainted(
+            null,
+            "test",
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            null,
+            "test",
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintStringIfTainted(null, input, keepRanges, mark)", module -> module.taintStringIfTainted(
+            null,
+            "test",
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            null,
+            "test",
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintObjectIfTainted(target, null, keepRanges, mark)", module -> module.taintObjectIfTainted(
+            date(),
+            null,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            date(),
+            null,
+            false,
+            NOT_MARKED
+        )),
+        notTaintableCase("taintStringIfTainted(target, null, keepRanges, mark)", module -> module.taintStringIfTainted(
+            "test",
+            null,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            "test",
+            null,
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintObjectIfRangeTainted(null, input, start, length, keepRanges, mark)", module -> module.taintObjectIfRangeTainted(
+            null,
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintObjectIfRangeTainted(
+            context,
+            null,
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintStringIfRangeTainted(null, input, start, length, keepRanges, mark)", module -> module.taintStringIfRangeTainted(
+            null,
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintStringIfRangeTainted(
+            context,
+            null,
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintObjectIfRangeTainted(target, null, start, length, keepRanges, mark)", module -> module.taintObjectIfRangeTainted(
+            date(),
+            null,
+            0,
+            4,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintObjectIfRangeTainted(
+            context,
+            date(),
+            null,
+            0,
+            4,
+            false,
+            NOT_MARKED
+        )),
+        notTaintableCase("taintStringIfRangeTainted(target, null, start, length, keepRanges, mark)", module -> module.taintStringIfRangeTainted(
+            "test",
+            null,
+            0,
+            4,
+            false,
+            NOT_MARKED
+        ), (module, context) -> module.taintStringIfRangeTainted(
+            context,
+            "test",
+            null,
+            0,
+            4,
+            false,
+            NOT_MARKED)),
+        notTaintableCase("taintObjectIfTainted(null, input, origin)", module -> module.taintObjectIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE)),
+        notTaintableCase("taintStringIfTainted(null, input, origin)", module -> module.taintStringIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE)),
+        notTaintableCase("taintObjectIfTainted(target, null, origin)", module -> module.taintObjectIfTainted(
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE
+        )),
+        notTaintableCase("taintStringIfTainted(target, null, origin)", module -> module.taintStringIfTainted(
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE)),
+        notTaintableCase("taintObjectIfTainted(null, input, origin, name)", module -> module.taintObjectIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name")),
+        notTaintableCase("taintStringIfTainted(null, input, origin, name)", module -> module.taintStringIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name")),
+        notTaintableCase("taintObjectIfTainted(target, null, origin, name)", module -> module.taintObjectIfTainted(
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        )),
+        notTaintableCase("taintStringIfTainted(target, null, origin, name)", module -> module.taintStringIfTainted(
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name")),
+        notTaintableCase("taintObjectIfTainted(null, input, origin, name, value)", module -> module.taintObjectIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value")),
+        notTaintableCase("taintStringIfTainted(null, input, origin, name, value)", module -> module.taintStringIfTainted(
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            null,
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value")),
+        notTaintableCase("taintObjectIfTainted(target, null, origin, name, value)", module -> module.taintObjectIfTainted(
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintObjectIfTainted(
+            context,
+            date(),
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        )),
+        notTaintableCase("taintStringIfTainted(target, null, origin, name, value)", module -> module.taintStringIfTainted(
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        ), (module, context) -> module.taintStringIfTainted(
+            context,
+            "test",
+            null,
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value")),
+        notTaintableCase("taintObjectIfAnyTainted(null, inputs)", module -> module.taintObjectIfAnyTainted(
+            null,
+            new Object[] {"test"}
+        ), (module, context) -> module.taintObjectIfAnyTainted(
+            context,
+            null,
+            new Object[] {"test"})),
+        notTaintableCase("taintStringIfAnyTainted(null, inputs)", module -> module.taintStringIfAnyTainted(
+            null,
+            new Object[] {"test"}
+        ), (module, context) -> module.taintStringIfAnyTainted(
+            context,
+            null,
+            new Object[] {"test"})),
+        notTaintableCase("taintObjectIfAnyTainted(target, null)", module -> module.taintObjectIfAnyTainted(
+            date(),
+            null
+        ), (module, context) -> module.taintObjectIfAnyTainted(context, date(), null)),
+        notTaintableCase("taintStringIfAnyTainted(target, null)", module -> module.taintStringIfAnyTainted(
+            "test",
+            null
+        ), (module, context) -> module.taintStringIfAnyTainted(context, "test", null)),
+        notTaintableCase("taintObjectIfAnyTainted(target, empty inputs)", module -> module.taintObjectIfAnyTainted(
+            date(),
+            new Object[0]
+        ), (module, context) -> module.taintObjectIfAnyTainted(context, date(), new Object[0])),
+        notTaintableCase("taintStringIfAnyTainted(target, empty inputs)", module -> module.taintStringIfAnyTainted(
+            "test",
+            new Object[0]
+        ), (module, context) -> module.taintStringIfAnyTainted(context, "test", new Object[0])),
+        notTaintableCase("taintObjectDeeply(null, origin, filter)", module -> module.taintObjectDeeply(null, REQUEST_PARAMETER_VALUE, clazz -> true), (
+                                                                                                                                                          module,
+                                                                                                                                                          context
+                                                                                                                                                      ) -> module.taintObjectDeeply(context, null, REQUEST_PARAMETER_VALUE, clazz -> true)),
+        notTaintableCase("findSource(null)", module -> module.findSource(null), (module, context) -> module.findSource(
+            context,
+            null
+        )),
+        notTaintableCase("isTainted(null)", module -> module.isTainted(null), (module, context) -> module.isTainted(
+            context,
+            null
+        ))
+    );
   }
 
   @ParameterizedTest(name = "{0} without span")
   @MethodSource("withoutSpanArguments")
   void withoutSpan(String description, Consumer<PropagationModule> call) {
     doReturn(null).when(tracer).activeSpan();
-
     // when
     call.accept(module);
-
     // then
     verify(tracer).activeSpan();
     verifyNoMoreInteractions(tracer);
@@ -302,81 +451,134 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
 
   static Stream<Arguments> withoutSpanArguments() {
     return Stream.of(
-        withoutSpanCase(
-            "taintObject(target, origin)",
-            module -> module.taintObject(date(), REQUEST_PARAMETER_VALUE)),
-        withoutSpanCase(
-            "taintString(target, origin)",
-            module -> module.taintString("test", REQUEST_PARAMETER_VALUE)),
-        withoutSpanCase(
-            "taintObject(target, origin, name)",
-            module -> module.taintObject(date(), REQUEST_PARAMETER_VALUE, "name")),
-        withoutSpanCase(
-            "taintString(target, origin, name)",
-            module -> module.taintString("test", REQUEST_PARAMETER_VALUE, "name")),
-        withoutSpanCase(
-            "taintObject(target, origin, name, value)",
-            module -> module.taintObject(date(), REQUEST_PARAMETER_VALUE, "name", "value")),
-        withoutSpanCase(
-            "taintString(target, origin, name, value)",
-            module -> module.taintString("test", REQUEST_PARAMETER_VALUE, "name", "value")),
-        withoutSpanCase(
-            "taintObjectRange(target, origin, start, length)",
-            module -> module.taintObjectRange(date(), REQUEST_PARAMETER_VALUE, 0, 10)),
-        withoutSpanCase(
-            "taintStringRange(target, origin, start, length)",
-            module -> module.taintStringRange("test", REQUEST_PARAMETER_VALUE, 0, 10)),
-        withoutSpanCase(
-            "taintObjectIfTainted(target, input)",
-            module -> module.taintObjectIfTainted(date(), "test")),
-        withoutSpanCase(
-            "taintStringIfTainted(target, input)",
-            module -> module.taintStringIfTainted("test", "test")),
-        withoutSpanCase(
-            "taintObjectIfRangeTainted(target, input, start, length, keepRanges, mark)",
-            module -> module.taintObjectIfRangeTainted(date(), "test", 0, 4, false, NOT_MARKED)),
-        withoutSpanCase(
-            "taintStringIfRangeTainted(target, input, start, length, keepRanges, mark)",
-            module -> module.taintStringIfRangeTainted("test", "test", 0, 4, false, NOT_MARKED)),
-        withoutSpanCase(
-            "taintObjectIfTainted(target, input, keepRanges, mark)",
-            module -> module.taintObjectIfTainted(date(), "test", false, NOT_MARKED)),
-        withoutSpanCase(
-            "taintStringIfTainted(target, input, keepRanges, mark)",
-            module -> module.taintStringIfTainted("test", "test", false, NOT_MARKED)),
-        withoutSpanCase(
-            "taintObjectIfTainted(target, input, origin)",
-            module -> module.taintObjectIfTainted(date(), "test", REQUEST_PARAMETER_VALUE)),
-        withoutSpanCase(
-            "taintStringIfTainted(target, input, origin)",
-            module -> module.taintStringIfTainted("test", "test", REQUEST_PARAMETER_VALUE)),
-        withoutSpanCase(
-            "taintObjectIfTainted(target, input, origin, name)",
-            module -> module.taintObjectIfTainted(date(), "test", REQUEST_PARAMETER_VALUE, "name")),
-        withoutSpanCase(
-            "taintStringIfTainted(target, input, origin, name)",
-            module -> module.taintStringIfTainted("test", "test", REQUEST_PARAMETER_VALUE, "name")),
-        withoutSpanCase(
-            "taintObjectIfTainted(target, input, origin, name, value)",
-            module ->
-                module.taintObjectIfTainted(
-                    date(), "test", REQUEST_PARAMETER_VALUE, "name", "value")),
-        withoutSpanCase(
-            "taintStringIfTainted(target, input, origin, name, value)",
-            module ->
-                module.taintStringIfTainted(
-                    "test", "test", REQUEST_PARAMETER_VALUE, "name", "value")),
-        withoutSpanCase(
-            "taintObjectIfAnyTainted(target, inputs)",
-            module -> module.taintObjectIfAnyTainted(date(), new Object[] {"test"})),
-        withoutSpanCase(
-            "taintStringIfAnyTainted(target, inputs)",
-            module -> module.taintStringIfAnyTainted("test", new Object[] {"test"})),
-        withoutSpanCase(
-            "taintObjectDeeply(target, origin, filter)",
-            module -> module.taintObjectDeeply("test", REQUEST_PARAMETER_VALUE, clazz -> true)),
+        withoutSpanCase("taintObject(target, origin)", module -> module.taintObject(
+            date(),
+            REQUEST_PARAMETER_VALUE
+        )),
+        withoutSpanCase("taintString(target, origin)", module -> module.taintString(
+            "test",
+            REQUEST_PARAMETER_VALUE
+        )),
+        withoutSpanCase("taintObject(target, origin, name)", module -> module.taintObject(
+            date(),
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        )),
+        withoutSpanCase("taintString(target, origin, name)", module -> module.taintString(
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        )),
+        withoutSpanCase("taintObject(target, origin, name, value)", module -> module.taintObject(
+            date(),
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        )),
+        withoutSpanCase("taintString(target, origin, name, value)", module -> module.taintString(
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        )),
+        withoutSpanCase("taintObjectRange(target, origin, start, length)", module -> module.taintObjectRange(
+            date(),
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10
+        )),
+        withoutSpanCase("taintStringRange(target, origin, start, length)", module -> module.taintStringRange(
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            0,
+            10
+        )),
+        withoutSpanCase("taintObjectIfTainted(target, input)", module -> module.taintObjectIfTainted(
+            date(),
+            "test"
+        )),
+        withoutSpanCase("taintStringIfTainted(target, input)", module -> module.taintStringIfTainted(
+            "test",
+            "test"
+        )),
+        withoutSpanCase("taintObjectIfRangeTainted(target, input, start, length, keepRanges, mark)", module -> module.taintObjectIfRangeTainted(
+            date(),
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED
+        )),
+        withoutSpanCase("taintStringIfRangeTainted(target, input, start, length, keepRanges, mark)", module -> module.taintStringIfRangeTainted(
+            "test",
+            "test",
+            0,
+            4,
+            false,
+            NOT_MARKED
+        )),
+        withoutSpanCase("taintObjectIfTainted(target, input, keepRanges, mark)", module -> module.taintObjectIfTainted(
+            date(),
+            "test",
+            false,
+            NOT_MARKED
+        )),
+        withoutSpanCase("taintStringIfTainted(target, input, keepRanges, mark)", module -> module.taintStringIfTainted(
+            "test",
+            "test",
+            false,
+            NOT_MARKED
+        )),
+        withoutSpanCase("taintObjectIfTainted(target, input, origin)", module -> module.taintObjectIfTainted(
+            date(),
+            "test",
+            REQUEST_PARAMETER_VALUE
+        )),
+        withoutSpanCase("taintStringIfTainted(target, input, origin)", module -> module.taintStringIfTainted(
+            "test",
+            "test",
+            REQUEST_PARAMETER_VALUE
+        )),
+        withoutSpanCase("taintObjectIfTainted(target, input, origin, name)", module -> module.taintObjectIfTainted(
+            date(),
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        )),
+        withoutSpanCase("taintStringIfTainted(target, input, origin, name)", module -> module.taintStringIfTainted(
+            "test",
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name"
+        )),
+        withoutSpanCase("taintObjectIfTainted(target, input, origin, name, value)", module -> module.taintObjectIfTainted(
+            date(),
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        )),
+        withoutSpanCase("taintStringIfTainted(target, input, origin, name, value)", module -> module.taintStringIfTainted(
+            "test",
+            "test",
+            REQUEST_PARAMETER_VALUE,
+            "name",
+            "value"
+        )),
+        withoutSpanCase("taintObjectIfAnyTainted(target, inputs)", module -> module.taintObjectIfAnyTainted(
+            date(),
+            new Object[] {"test"}
+        )),
+        withoutSpanCase("taintStringIfAnyTainted(target, inputs)", module -> module.taintStringIfAnyTainted(
+            "test",
+            new Object[] {"test"}
+        )),
+        withoutSpanCase("taintObjectDeeply(target, origin, filter)", module -> module.taintObjectDeeply(
+        "t"
+        + "est", REQUEST_PARAMETER_VALUE, clazz -> true)),
         withoutSpanCase("findSource(target)", module -> module.findSource("test")),
-        withoutSpanCase("isTainted(target)", module -> module.isTainted("test")));
+        withoutSpanCase("isTainted(target)", module -> module.isTainted("test"))
+    );
   }
 
   @TableTest({
@@ -392,14 +594,12 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     String value = toTaint instanceof CharSequence ? toTaint.toString() : null;
     Source source = taintedSource(value);
     Range[] ranges = Ranges.forObject(source);
-
     // when
     if (toTaint instanceof String) {
       module.taintString((String) toTaint, source.getOrigin(), source.getName(), source.getValue());
     } else {
       module.taintObject(toTaint, source.getOrigin(), source.getName(), source.getValue());
     }
-
     // then
     assertTainted(getTaintedObject(toTaint), ranges);
   }
@@ -417,38 +617,34 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     String value = toTaint instanceof CharSequence ? toTaint.toString() : null;
     Source source = new Source(REQUEST_PARAMETER_VALUE, null, value);
     Range[] ranges = {new Range(start, length, source, NOT_MARKED)};
-
     // when
     if (toTaint instanceof String) {
       module.taintStringRange((String) toTaint, source.getOrigin(), start, length);
     } else {
       module.taintObjectRange(toTaint, source.getOrigin(), start, length);
     }
-
     // then
     assertTainted(getTaintedObject(toTaint), ranges);
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfTaintedKeepingRanges(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
     Range[] ranges = twoRanges(taintedSource());
-
     // when: input is not tainted
     taintIfTainted(target, input, true, NOT_MARKED);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfTainted(target, input, true, NOT_MARKED);
-
     // then
     TaintedObject tainted = getTaintedObject(target);
     if (target instanceof Taintable) {
@@ -460,25 +656,23 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfTaintedWithRanges(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
     Range[] ranges = {new Range(0, 2, taintedSource(), NOT_MARKED)};
-
     // when: input is not tainted
     taintIfRangeTainted(target, input, 0, 2);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input tainted but range does not overlap
     TaintedObject firstTaintedFrom = taintObject(input, ranges);
     taintIfRangeTainted(target, input, 4, 3);
-
     // then
     TaintedObject firstTainted = getTaintedObject(target);
     if (input instanceof Taintable) {
@@ -487,12 +681,10 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     } else {
       assertNull(firstTainted);
     }
-
     // when: input is tainted and range overlaps
     ctx.getTaintedObjects().clear();
     TaintedObject secondTaintedFrom = taintObject(input, ranges);
     taintIfRangeTainted(target, input, 0, 2);
-
     // then
     TaintedObject secondTainted = getTaintedObject(target);
     if (target instanceof Taintable) {
@@ -504,88 +696,89 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfTaintedKeepingRangesWithAMark(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
-    assumeFalse(target instanceof Taintable); // taintable does not support multiple ranges or marks
+    // taintable does not support multiple ranges or marks
+    assumeFalse(target instanceof Taintable);
     Range[] ranges = twoRanges(taintedSource());
     int mark = UNVALIDATED_REDIRECT_MARK;
-
     // when: input is not tainted
     taintIfTainted(target, input, true, mark);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfTainted(target, input, true, mark);
-
     // then
     assertTainted(getTaintedObject(target), taintedFrom.getRanges(), mark);
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfTaintedNotKeepingRanges(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
     Range[] ranges = twoRanges(taintedSource());
-
     // when: input is not tainted
     taintIfTainted(target, input, false, NOT_MARKED);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfTainted(target, input, false, NOT_MARKED);
-
     // then
     assertTainted(
-        getTaintedObject(target), new Range[] {highestPriorityRange(taintedFrom.getRanges())});
+        getTaintedObject(target),
+        new Range[] {highestPriorityRange(taintedFrom.getRanges())}
+    );
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfTaintedNotKeepingRangesWithAMark(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
-    assumeFalse(target instanceof Taintable); // taintable does not support marks
+    // taintable does not support marks
+    assumeFalse(target instanceof Taintable);
     Range[] ranges = twoRanges(taintedSource());
     int mark = LDAP_INJECTION_MARK;
-
     // when: input is not tainted
     taintIfTainted(target, input, false, mark);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfTainted(target, input, false, mark);
-
     // then
     assertTainted(
         getTaintedObject(target),
         new Range[] {highestPriorityRange(taintedFrom.getRanges())},
-        mark);
+        mark
+    );
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfAnyTaintedKeepingRanges(TargetType targetType, TargetType inputType) {
     // given
@@ -593,17 +786,13 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     Object input = inputType.create();
     Object[] inputs = {"test", input};
     Range[] ranges = twoRanges(taintedSource());
-
     // when: input is not tainted
     taintIfAnyTainted(target, inputs, true, NOT_MARKED);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfAnyTainted(target, inputs, true, NOT_MARKED);
-
     // then
     TaintedObject tainted = getTaintedObject(target);
     if (target instanceof Taintable) {
@@ -615,35 +804,36 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfAnyTaintedKeepingRangesWithAMark(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
-    assumeFalse(target instanceof Taintable); // taintable does not support multiple ranges or marks
+    // taintable does not support multiple ranges or marks
+    assumeFalse(target instanceof Taintable);
     Object[] inputs = {"test", input};
     Range[] ranges = twoRanges(taintedSource());
     int mark = UNVALIDATED_REDIRECT_MARK;
-
     // when: input is not tainted
     taintIfAnyTainted(target, inputs, true, mark);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfAnyTainted(target, inputs, true, mark);
-
     // then
     assertTainted(getTaintedObject(target), taintedFrom.getRanges(), mark);
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfAnyTaintedNotKeepingRanges(TargetType targetType, TargetType inputType) {
     // given
@@ -651,50 +841,48 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     Object input = inputType.create();
     Object[] inputs = {"test", input};
     Range[] ranges = twoRanges(taintedSource());
-
     // when: input is not tainted
     taintIfAnyTainted(target, inputs, false, NOT_MARKED);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfAnyTainted(target, inputs, false, NOT_MARKED);
-
     // then
     assertTainted(
-        getTaintedObject(target), new Range[] {highestPriorityRange(taintedFrom.getRanges())});
+        getTaintedObject(target),
+        new Range[] {highestPriorityRange(taintedFrom.getRanges())}
+    );
   }
 
   @TableTest({
-    "scenario                          | target                                    | input                                    ",
-    "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | {STRING, STRING_BUILDER, DATE, TAINTABLE}"
+      "scenario                          | target                                    | "
+      + "input                                    ",
+      "all target and input combinations | {STRING, STRING_BUILDER, DATE, TAINTABLE} | "
+      + "{STRING, STRING_BUILDER, DATE, TAINTABLE}"
   })
   void taintIfAnyTaintedNotKeepingRangesWithAMark(TargetType targetType, TargetType inputType) {
     // given
     Object target = targetType.create();
     Object input = inputType.create();
-    assumeFalse(target instanceof Taintable); // taintable does not support marks
+    // taintable does not support marks
+    assumeFalse(target instanceof Taintable);
     Object[] inputs = {"test", input};
     Range[] ranges = twoRanges(taintedSource());
     int mark = LDAP_INJECTION_MARK;
-
     // when: input is not tainted
     taintIfAnyTainted(target, inputs, false, mark);
-
     // then
     assertNull(getTaintedObject(target));
-
     // when: input is tainted
     TaintedObject taintedFrom = taintObject(input, ranges);
     taintIfAnyTainted(target, inputs, false, mark);
-
     // then
     assertTainted(
         getTaintedObject(target),
         new Range[] {highestPriorityRange(taintedFrom.getRanges())},
-        mark);
+        mark
+    );
   }
 
   @Test
@@ -703,27 +891,24 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     Map<String, Object> target = new HashMap<>();
     target.put("Hello", " World!");
     target.put("Age", 25);
-
     // when
     module.taintObjectDeeply(target, GRPC_BODY, clazz -> true);
-
     // then
     TaintedObjects taintedObjects = ctx.getTaintedObjects();
     for (String key : target.keySet()) {
       assertNotNull(taintedObjects.get(key));
     }
     assertNotNull(taintedObjects.get(target.get("Hello")));
-    assertEquals(3, taintedObjects.count()); // two keys and one string value
+    // two keys and one string value
+    assertEquals(3, taintedObjects.count());
   }
 
   @Test
   void taintDeeplyCharSequence() {
     // given
     StringBuilder target = new StringBuilder("taint me");
-
     // when
     module.taintObjectDeeply(target, GRPC_BODY, clazz -> true);
-
     // then
     TaintedObjects taintedObjects = ctx.getTaintedObjects();
     assertEquals(1, taintedObjects.count());
@@ -752,16 +937,12 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     if (source != null) {
       taintObject(target, source);
     }
-
     // when
     boolean isTainted = module.isTainted(target);
-
     // then
     assertEquals(source != null, isTainted);
-
     // when
     Taintable.Source foundSource = module.findSource(target);
-
     // then
     assertEquals(source, foundSource);
   }
@@ -776,14 +957,12 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     Object target = targetType.create(valueOverThreshold());
     String targetValue = target.toString();
     assertTrue(targetValue.length() > MAX_VALUE_LENGTH);
-
     // when
     if (target instanceof String) {
       module.taintString((String) target, REQUEST_PARAMETER_VALUE);
     } else {
       module.taintObject(target, REQUEST_PARAMETER_VALUE);
     }
-
     // then
     TaintedObject tainted = ctx.getTaintedObjects().get(target);
     assertNotNull(tainted);
@@ -810,19 +989,19 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     "date value, value tainted                 | DATE           | true      "
   })
   void sourceNamesAndValuesShouldNotMakeAStrongReferenceOverTheValue(
-      TargetType valueType, boolean taintValue) throws ReflectiveOperationException {
+      TargetType valueType,
+      boolean taintValue
+  ) throws ReflectiveOperationException {
     // given
     String name = new String("name");
     Object value = valueType == STRING ? name : valueType.create("name");
     Object toTaint = taintValue ? value : valueType.create("name");
-
     // when
     if (toTaint instanceof String) {
       module.taintString((String) toTaint, REQUEST_PARAMETER_NAME, name, (CharSequence) value);
     } else {
       module.taintObject(toTaint, REQUEST_PARAMETER_NAME, name, value);
     }
-
     // then
     TaintedObject tainted = ctx.getTaintedObjects().get(toTaint);
     Source source = tainted.getRanges()[0].getSource();
@@ -830,11 +1009,15 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     Object sourceValue = rawField(source, "value");
 
     assertNotSame(
-        toTaint, sourceName, "Source name should never be a strong reference to the tainted value");
+        toTaint,
+        sourceName,
+        "Source name should never be a strong reference to the tainted value"
+    );
     assertNotSame(
         toTaint,
         sourceValue,
-        "Source value should never be a strong reference to the tainted value");
+        "Source value should never be a strong reference to the tainted value"
+    );
 
     if (value instanceof String) {
       assertInstanceOf(Reference.class, sourceValue);
@@ -858,10 +1041,8 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     // given
     String toTaint = "hello";
     byte[] bytes = toTaint.getBytes();
-
     // when: tainting a non char sequence object
     module.taintObject(bytes, KAFKA_MESSAGE_KEY);
-
     // then
     Range[] bytesRanges = ctx.getTaintedObjects().get(bytes).getRanges();
     assertEquals(1, bytesRanges.length);
@@ -869,10 +1050,8 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     assertEquals(KAFKA_MESSAGE_KEY, bytesSource.getOrigin());
     assertSame(Source.PROPAGATION_PLACEHOLDER, rawField(bytesSource, "value"));
     assertNull(bytesSource.getValue());
-
     // when: the object is propagated
     module.taintStringIfTainted(toTaint, bytes);
-
     // then
     Range[] stringRanges = ctx.getTaintedObjects().get(toTaint).getRanges();
     assertEquals(1, stringRanges.length);
@@ -927,7 +1106,10 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   private static Arguments notTaintableCase(
-      String description, Consumer<PropagationModule> call, ContextCall contextCall) {
+      String description,
+      Consumer<PropagationModule> call,
+      ContextCall contextCall
+  ) {
     return arguments(description, call, contextCall);
   }
 
@@ -936,13 +1118,15 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
   }
 
   private static Date date() {
-    return new Date(1234567890); // Use a fixed date
+    // Use a fixed date
+    return new Date(1234567890);
   }
 
   private static String valueOverThreshold() {
-    return IntStream.rangeClosed(0, MAX_VALUE_LENGTH * 2)
-        .mapToObj(Integer::toString)
-        .collect(joining());
+    return IntStream
+      .rangeClosed(0, MAX_VALUE_LENGTH * 2)
+      .mapToObj(Integer::toString)
+      .collect(joining());
   }
 
   private static Source taintedSource() {
@@ -957,7 +1141,9 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     return new Range[] {new Range(0, 1, source, NOT_MARKED), new Range(1, 1, source, NOT_MARKED)};
   }
 
-  /** Reads a {@link Source} field without the conversions applied by its getters. */
+  /**
+   * Reads a {@link Source} field without the conversions applied by its getters.
+   */
   private static Object rawField(Source source, String fieldName)
       throws ReflectiveOperationException {
     Field field = Source.class.getDeclaredField(fieldName);
@@ -988,19 +1174,22 @@ class PropagationModuleTest extends IastModuleImplJavaTestBase {
     }
   }
 
-  /** Calls a module method taking a context as first argument. */
+  /**
+   * Calls a module method taking a context as first argument.
+   */
   @FunctionalInterface
   interface ContextCall {
     void call(PropagationModule module, IastContext ctx);
   }
 
-  /** Kind of object to taint, built fresh for each test case. */
+  /**
+   * Kind of object to taint, built fresh for each test case.
+   */
   enum TargetType {
     STRING("string"),
     STRING_BUILDER("stringBuilder"),
     DATE(null),
     TAINTABLE(null);
-
     private final String defaultValue;
 
     TargetType(String defaultValue) {

@@ -2,7 +2,6 @@ package datadog.trace.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.api.KnownTags;
 import datadog.trace.api.TagMap;
 import datadog.trace.api.config.TracerConfig;
@@ -23,7 +22,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class RootSpanTagsTest extends DDCoreJavaSpecification {
   private static final String CUSTOM_ROOT_TAG = "only_root";
-
   private CoreTracer tracer;
 
   @AfterEach
@@ -40,12 +38,14 @@ class RootSpanTagsTest extends DDCoreJavaSpecification {
     rootTags.put(CUSTOM_ROOT_TAG, "value");
     Properties properties = new Properties();
     properties.setProperty(
-        TracerConfig.TRACE_BUILDER_TAGS_PRECEDENCE_ENABLED, String.valueOf(builderTagsPrecedence));
+        TracerConfig.TRACE_BUILDER_TAGS_PRECEDENCE_ENABLED,
+        String.valueOf(builderTagsPrecedence)
+    );
     return tracerBuilder()
-        .withProperties(properties)
-        .writer(new ListWriter())
-        .localRootSpanTags(rootTags)
-        .build();
+      .withProperties(properties)
+      .writer(new ListWriter())
+      .localRootSpanTags(rootTags)
+      .build();
   }
 
   @ParameterizedTest

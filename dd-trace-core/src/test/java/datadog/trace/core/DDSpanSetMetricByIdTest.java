@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.KnownTags;
 import datadog.trace.common.writer.ListWriter;
 import java.util.HashMap;
@@ -54,10 +53,12 @@ class DDSpanSetMetricByIdTest extends DDCoreJavaSpecification {
 
       assertEquals(
           byName.getTag(KnownTags.HTTP_RESEND_COUNT_NAME),
-          span.getTag(KnownTags.HTTP_RESEND_COUNT_NAME));
+          span.getTag(KnownTags.HTTP_RESEND_COUNT_NAME)
+      );
       assertEquals(
           byName.getTag(KnownTags.RECORD_QUEUE_TIME_MS_NAME),
-          span.getTag(KnownTags.RECORD_QUEUE_TIME_MS_NAME));
+          span.getTag(KnownTags.RECORD_QUEUE_TIME_MS_NAME)
+      );
     } finally {
       byName.finish();
     }

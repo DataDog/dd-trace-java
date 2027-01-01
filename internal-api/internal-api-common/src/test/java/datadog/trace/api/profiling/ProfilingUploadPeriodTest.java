@@ -3,14 +3,12 @@ package datadog.trace.api.profiling;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class ProfilingUploadPeriodTest {
-
   @AfterEach
   void tearDown() {
     ProfilingUploadPeriod.reset();

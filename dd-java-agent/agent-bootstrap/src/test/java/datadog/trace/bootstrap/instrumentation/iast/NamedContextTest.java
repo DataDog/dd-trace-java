@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.Taintable.Source;
 import datadog.trace.api.iast.propagation.PropagationModule;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class NamedContextTest {
-
   private PropagationModule module;
   private final ContextStore<Object, NamedContext> store =
       testContextStore(Object.class, NamedContext.class);
@@ -44,32 +42,24 @@ class NamedContextTest {
     String name = "name";
     String value = "value";
     when(module.findSource(target)).thenReturn(source);
-
     // when
     NamedContext context = NamedContext.getOrCreate(store, target);
-
     // then
     assertSame(context, store.get(target));
     assertSame(context, NamedContext.getOrCreate(store, target));
     verify(module).findSource(target);
     verifyNoMoreInteractions(module);
-
     // when
     context.taintName(name);
-
     // then
     verify(module).taintString(any(), eq(name), eq(source.getOrigin()), eq(name), isNull());
     verifyNoMoreInteractions(module);
-
     // when
     context.taintName(name);
-
     // then
     verifyNoMoreInteractions(module);
-
     // when
     context.taintValue(value);
-
     // then
     verify(module).taintString(any(), eq(value), eq(source.getOrigin()), eq(name), isNull());
     verifyNoMoreInteractions(module);
@@ -79,22 +69,17 @@ class NamedContextTest {
   void testContextForNonTainted() {
     // when
     NamedContext context = NamedContext.getOrCreate(store, target);
-
     // then
     assertSame(context, store.get(target));
     assertSame(context, NamedContext.getOrCreate(store, target));
     verify(module).findSource(target);
     verifyNoMoreInteractions(module);
-
     // when
     context.taintName("name");
-
     // then
     verifyNoMoreInteractions(module);
-
     // when
     context.taintValue("value");
-
     // then
     verifyNoMoreInteractions(module);
   }

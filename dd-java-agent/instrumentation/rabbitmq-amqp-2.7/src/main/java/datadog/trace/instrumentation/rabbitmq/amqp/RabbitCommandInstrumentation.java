@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.CLIENT_DECORATE;
 import static datadog.trace.instrumentation.rabbitmq.amqp.RabbitDecorator.RABBITMQ_AMQP;
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
-
 import com.google.auto.service.AutoService;
 import com.rabbitmq.client.Command;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -20,8 +19,9 @@ import net.bytebuddy.matcher.ElementMatcher;
 
 @AutoService(InstrumenterModule.class)
 public class RabbitCommandInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public RabbitCommandInstrumentation() {
     super("amqp", "rabbitmq");
   }
@@ -40,7 +40,8 @@ public class RabbitCommandInstrumentation extends InstrumenterModule.Tracing
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isConstructor(),
-        RabbitCommandInstrumentation.class.getName() + "$CommandConstructorAdvice");
+        RabbitCommandInstrumentation.class.getName() + "$CommandConstructorAdvice"
+    );
   }
 
   public static class CommandConstructorAdvice {
@@ -51,12 +52,13 @@ public class RabbitCommandInstrumentation extends InstrumenterModule.Tracing
 
     @Advice.OnMethodExit
     public static void setResourceNameAddHeaders(
-        @Advice.This final Command command, @Advice.Enter final int callDepth) {
+        @Advice.This final Command command,
+        @Advice.Enter final int callDepth
+    ) {
       if (callDepth > 0) {
         return;
       }
       final AgentSpan span = activeSpan();
-
       // Consumer callbacks can create channels; preserve their delivery resource and tags.
       if (span != null
           && span.isOutbound()

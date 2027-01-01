@@ -3,14 +3,12 @@ package opentelemetry147.metrics;
 import static opentelemetry147.metrics.JvmOtlpRuntimeMetricsTest.forEachJvmPoint;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import datadog.trace.agent.jmxfetch.JvmOtlpRuntimeMetrics;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 // Forked because Config and JvmOtlpRuntimeMetrics cache process-wide state.
 class JvmOtlpRuntimeMetricsInjectionModeForkedTest {
-
   @BeforeAll
   static void setUp() {
     System.setProperty("dd.metrics.otel.enabled", "true");

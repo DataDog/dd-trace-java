@@ -1,7 +1,6 @@
 package datadog.trace.civisibility.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.compiler.annotations.SourceLines;
 import datadog.trace.civisibility.source.LinesResolver.Lines;
 import java.lang.reflect.Method;
@@ -9,7 +8,6 @@ import org.tabletest.junit.Scenario;
 import org.tabletest.junit.TableTest;
 
 class CompilerAidedLinesResolverTest {
-
   @TableTest({
     "scenario                           | expectedValid | expectedStart | expectedFinish",
     "methodWithNoLinesInfoInjected      | false         | -1            | -1            ",
@@ -17,14 +15,15 @@ class CompilerAidedLinesResolverTest {
     "methodWithUnknownLinesInfoInjected | false         | -1            | -1            "
   })
   void testSourceInfoRetrievalForMethod(
-      @Scenario String methodName, boolean expectedValid, int expectedStart, int expectedFinish)
-      throws NoSuchMethodException {
+      @Scenario String methodName,
+      boolean expectedValid,
+      int expectedStart,
+      int expectedFinish
+  ) throws NoSuchMethodException {
     CompilerAidedLinesResolver resolver = new CompilerAidedLinesResolver();
     Method method = TestClass.class.getDeclaredMethod(methodName);
-
     // when
     Lines lines = resolver.getMethodLines(method);
-
     // then
     assertLines(expectedValid, expectedStart, expectedFinish, lines);
   }
@@ -36,14 +35,15 @@ class CompilerAidedLinesResolverTest {
     "ClassWithUnknownLinesInfoInjected | false         | -1            | -1            "
   })
   void testSourceInfoRetrievalForClass(
-      @Scenario String className, boolean expectedValid, int expectedStart, int expectedFinish)
-      throws ClassNotFoundException {
+      @Scenario String className,
+      boolean expectedValid,
+      int expectedStart,
+      int expectedFinish
+  ) throws ClassNotFoundException {
     CompilerAidedLinesResolver resolver = new CompilerAidedLinesResolver();
     Class<?> classTested = nestedClass(className);
-
     // when
     Lines lines = resolver.getClassLines(classTested);
-
     // then
     assertLines(expectedValid, expectedStart, expectedFinish, lines);
   }
@@ -53,7 +53,11 @@ class CompilerAidedLinesResolverTest {
   }
 
   private static void assertLines(
-      boolean expectedValid, int expectedStart, int expectedFinish, Lines lines) {
+      boolean expectedValid,
+      int expectedStart,
+      int expectedFinish,
+      Lines lines
+  ) {
     assertEquals(expectedValid, lines.isValid());
     if (lines.isValid()) {
       assertEquals(expectedStart, lines.getStartLineNumber());
@@ -71,11 +75,14 @@ class CompilerAidedLinesResolverTest {
     void methodWithUnknownLinesInfoInjected() {}
   }
 
-  private static final class ClassWithNoLinesInfoInjected {}
+  private static final class ClassWithNoLinesInfoInjected {
+  }
 
   @SourceLines(start = 10, end = 20)
-  private static final class ClassWithLinesInfoInjected {}
+  private static final class ClassWithLinesInfoInjected {
+  }
 
   @SourceLines(start = -1, end = -1)
-  private static final class ClassWithUnknownLinesInfoInjected {}
+  private static final class ClassWithUnknownLinesInfoInjected {
+  }
 }

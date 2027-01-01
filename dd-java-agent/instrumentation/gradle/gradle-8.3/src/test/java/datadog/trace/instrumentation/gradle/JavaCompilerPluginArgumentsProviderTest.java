@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.gradle;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.civisibility.JavaModuleUtils;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -29,12 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class JavaCompilerPluginArgumentsProviderTest {
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
-  void argumentsProviderHandlesClasspathModularWhiteboxAddModulesAndReentrancy()
-      throws IOException {
+  void argumentsProviderHandlesClasspathModularWhiteboxAddModulesAndReentrancy() throws IOException {
     Project project = ProjectBuilder.builder().withProjectDir(tempDir.toFile()).build();
     project.getPluginManager().apply("java");
 
@@ -49,14 +47,16 @@ class JavaCompilerPluginArgumentsProviderTest {
     JavaCompile compileJava = (JavaCompile) project.getTasks().getByName("compileJava");
     JavaCompile compileTestJava = (JavaCompile) project.getTasks().getByName("compileTestJava");
 
-    JavaCompilerPluginArgumentsProvider mainProvider =
-        new JavaCompilerPluginArgumentsProvider(
-            compileJava.getSource().matching(p -> p.include("**/module-info.java")),
-            compileJava.getClasspath(),
-            compileJava.getModularity().getInferModulePath(),
-            compileJava.getOptions(),
-            compileJava.getJavaCompiler(),
-            compileJava.getTargetCompatibility());
+    JavaCompilerPluginArgumentsProvider mainProvider = new JavaCompilerPluginArgumentsProvider(
+        compileJava
+          .getSource()
+          .matching(p -> p.include("**/module-info.java")),
+        compileJava.getClasspath(),
+        compileJava.getModularity().getInferModulePath(),
+        compileJava.getOptions(),
+        compileJava.getJavaCompiler(),
+        compileJava.getTargetCompatibility()
+    );
     compileJava.getOptions().getCompilerArgumentProviders().add(mainProvider);
 
     assertEquals(
@@ -64,23 +64,27 @@ class JavaCompilerPluginArgumentsProviderTest {
             "-Xplugin:DatadogCompilerPlugin",
             "-Xlint:-processing",
             "--add-reads",
-            "example.app=ALL-UNNAMED"),
-        toList(mainProvider.asArguments()));
+            "example.app=ALL-UNNAMED"
+        ),
+        toList(mainProvider.asArguments())
+    );
 
-    JavaCompilerPluginArgumentsProvider testProvider =
-        new JavaCompilerPluginArgumentsProvider(
-            compileTestJava.getSource().matching(p -> p.include("**/module-info.java")),
-            compileTestJava.getClasspath(),
-            compileTestJava.getModularity().getInferModulePath(),
-            compileTestJava.getOptions(),
-            compileTestJava.getJavaCompiler(),
-            compileTestJava.getTargetCompatibility());
+    JavaCompilerPluginArgumentsProvider testProvider = new JavaCompilerPluginArgumentsProvider(
+        compileTestJava
+          .getSource()
+          .matching(p -> p.include("**/module-info.java")),
+        compileTestJava.getClasspath(),
+        compileTestJava.getModularity().getInferModulePath(),
+        compileTestJava.getOptions(),
+        compileTestJava.getJavaCompiler(),
+        compileTestJava.getTargetCompatibility()
+    );
     compileTestJava.getOptions().getCompilerArgumentProviders().add(testProvider);
 
     assertEquals(
         Arrays.asList("-Xplugin:DatadogCompilerPlugin", "-Xlint:-processing"),
-        toList(testProvider.asArguments()));
-
+        toList(testProvider.asArguments())
+    );
     // Unnamed compilation with --module-path + --add-modules resolves compiled module-info.class
     Path compiledDep = compileModule("example.dep", "dep", "Dep");
     JavaModuleUtils.ModuleInfo depInfo =
@@ -90,37 +94,39 @@ class JavaCompilerPluginArgumentsProviderTest {
     assertTrue(depInfo.requires.contains("java.base"));
 
     CommandLineArgumentProvider addModulesProvider =
-        () ->
-            Arrays.asList(
-                "--module-path",
-                compiledDep.toAbsolutePath().toString(),
-                "--add-modules",
-                "example.dep");
+        () -> Arrays.asList(
+            "--module-path",
+            compiledDep.toAbsolutePath().toString(),
+            "--add-modules",
+            "example.dep"
+    );
     compileTestJava.getOptions().getCompilerArgumentProviders().add(addModulesProvider);
     assertEquals(
         Arrays.asList(
             "-Xplugin:DatadogCompilerPlugin",
             "-Xlint:-processing",
             "--add-reads",
-            "example.dep=ALL-UNNAMED"),
-        toList(testProvider.asArguments()));
-
+            "example.dep=ALL-UNNAMED"
+        ),
+        toList(testProvider.asArguments())
+    );
     // Add a whitebox --patch-module provider and a re-entrant provider inspecting all providers
     CommandLineArgumentProvider whiteboxProvider =
         () -> Arrays.asList("--patch-module", "example.app=" + tempDir.resolve("src/test/java"));
     CommandLineArgumentProvider reentrantProvider =
         () -> {
-          List<String> nested = new ArrayList<>();
-          for (CommandLineArgumentProvider p :
-              compileTestJava.getOptions().getCompilerArgumentProviders()) {
-            if (p != null && p.getClass() == JavaCompilerPluginArgumentsProvider.class) {
-              for (String s : p.asArguments()) {
-                nested.add(s);
-              }
-            }
+      List<String> nested = new ArrayList<>();
+      for (CommandLineArgumentProvider p : compileTestJava
+        .getOptions()
+        .getCompilerArgumentProviders()) {
+        if (p != null && p.getClass() == JavaCompilerPluginArgumentsProvider.class) {
+          for (String s : p.asArguments()) {
+            nested.add(s);
           }
-          return Collections.emptyList();
-        };
+        }
+      }
+      return Collections.emptyList();
+    };
     compileTestJava.getOptions().getCompilerArgumentProviders().add(whiteboxProvider);
     compileTestJava.getOptions().getCompilerArgumentProviders().add(reentrantProvider);
 
@@ -131,8 +137,10 @@ class JavaCompilerPluginArgumentsProviderTest {
             "--add-reads",
             "example.app=ALL-UNNAMED",
             "--add-reads",
-            "example.dep=ALL-UNNAMED"),
-        toList(testProvider.asArguments()));
+            "example.dep=ALL-UNNAMED"
+        ),
+        toList(testProvider.asArguments())
+    );
   }
 
   @Test
@@ -143,15 +151,13 @@ class JavaCompilerPluginArgumentsProviderTest {
 
     JavaCompile compileTask = (JavaCompile) project.getTasks().getByName("compileTestJava");
     compileTask.getOptions().getRelease().set(17);
-
     // Multi-release JAR whose only module-info.class is under META-INF/versions/99/ (newer than 17)
     Path compiledFuture = compileModule("example.future", "future", "FutureLib");
     Path mrJar = tempDir.resolve("example-lib.jar");
     Manifest manifest = new Manifest();
     manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     manifest.getMainAttributes().putValue("Multi-Release", "true");
-    try (JarOutputStream jos =
-        new JarOutputStream(new FileOutputStream(mrJar.toFile()), manifest)) {
+    try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(mrJar.toFile()), manifest)) {
       jos.putNextEntry(new JarEntry("future/FutureLib.class"));
       jos.write(Files.readAllBytes(compiledFuture.resolve("future/FutureLib.class")));
       jos.closeEntry();
@@ -161,27 +167,29 @@ class JavaCompilerPluginArgumentsProviderTest {
     }
 
     compileTask
-        .getOptions()
-        .setCompilerArgs(
-            Arrays.asList(
-                "--module-path",
-                mrJar.toAbsolutePath().toString(),
-                "--add-modules",
-                "ALL-MODULE-PATH"));
+      .getOptions()
+      .setCompilerArgs(Arrays.asList(
+          "--module-path",
+          mrJar.toAbsolutePath().toString(),
+          "--add-modules",
+          "ALL-MODULE-PATH"
+      ));
 
-    JavaCompilerPluginArgumentsProvider provider =
-        new JavaCompilerPluginArgumentsProvider(
-            compileTask.getSource().matching(p -> p.include("**/module-info.java")),
-            compileTask.getClasspath(),
-            compileTask.getModularity().getInferModulePath(),
-            compileTask.getOptions(),
-            compileTask.getJavaCompiler(),
-            compileTask.getTargetCompatibility());
+    JavaCompilerPluginArgumentsProvider provider = new JavaCompilerPluginArgumentsProvider(
+        compileTask
+          .getSource()
+          .matching(p -> p.include("**/module-info.java")),
+        compileTask.getClasspath(),
+        compileTask.getModularity().getInferModulePath(),
+        compileTask.getOptions(),
+        compileTask.getJavaCompiler(),
+        compileTask.getTargetCompatibility()
+    );
 
     assertEquals(
         Arrays.asList("-Xplugin:DatadogCompilerPlugin", "-Xlint:-processing"),
-        toList(provider.asArguments()));
-
+        toList(provider.asArguments())
+    );
     // --limit-modules restricts ALL-MODULE-PATH to observable modules (dep + transitive, not other)
     Path modDir = tempDir.resolve("exploded-modules");
     Path depDir = compileModuleInto(modDir.resolve("example.dep"), "example.dep", "dep", "Dep");
@@ -189,24 +197,26 @@ class JavaCompilerPluginArgumentsProviderTest {
     assertTrue(Files.isRegularFile(depDir.resolve("module-info.class")));
 
     compileTask
-        .getOptions()
-        .setCompilerArgs(
-            Arrays.asList(
-                "--module-path",
-                modDir.toAbsolutePath().toString(),
-                "--add-modules",
-                "ALL-MODULE-PATH",
-                "--limit-modules",
-                "java.base,example.dep",
-                "-Werror"));
+      .getOptions()
+      .setCompilerArgs(Arrays.asList(
+          "--module-path",
+          modDir.toAbsolutePath().toString(),
+          "--add-modules",
+          "ALL-MODULE-PATH",
+          "--limit-modules",
+          "java.base,example.dep",
+          "-Werror"
+      ));
 
     assertEquals(
         Arrays.asList(
             "-Xplugin:DatadogCompilerPlugin",
             "-Xlint:-processing",
             "--add-reads",
-            "example.dep=ALL-UNNAMED"),
-        toList(provider.asArguments()));
+            "example.dep=ALL-UNNAMED"
+        ),
+        toList(provider.asArguments())
+    );
   }
 
   private Path compileModule(String moduleName, String pkg, String className) throws IOException {
@@ -224,23 +234,31 @@ class JavaCompilerPluginArgumentsProviderTest {
     Path classFile = pkgDir.resolve(className + ".java");
     Files.write(
         moduleInfoFile,
-        ("module " + moduleName + " { exports " + pkg + "; }\n").getBytes(StandardCharsets.UTF_8));
+        ("module " + moduleName + " { exports " + pkg + "; }\n").getBytes(StandardCharsets.UTF_8)
+    );
     Files.write(
         classFile,
-        ("package " + pkg + "; public class " + className + " { public " + className + "() {} }\n")
-            .getBytes(StandardCharsets.UTF_8));
+        ("package "
+        + pkg
+        + "; public class "
+        + className
+        + " { public "
+        + className
+        + "() {} }\n")
+          .getBytes(StandardCharsets.UTF_8)
+    );
 
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "System JavaCompiler is required for JPMS tests");
-    int rc =
-        compiler.run(
-            null,
-            null,
-            null,
-            "-d",
-            outDir.toAbsolutePath().toString(),
-            moduleInfoFile.toAbsolutePath().toString(),
-            classFile.toAbsolutePath().toString());
+    int rc = compiler.run(
+        null,
+        null,
+        null,
+        "-d",
+        outDir.toAbsolutePath().toString(),
+        moduleInfoFile.toAbsolutePath().toString(),
+        classFile.toAbsolutePath().toString()
+    );
     assertEquals(0, rc, "Failed to compile test module " + moduleName);
     assertTrue(new File(outDir.toFile(), "module-info.class").isFile());
     return outDir;

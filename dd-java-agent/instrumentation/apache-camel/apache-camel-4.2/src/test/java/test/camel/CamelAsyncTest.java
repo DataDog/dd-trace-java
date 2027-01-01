@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -39,66 +38,56 @@ class CamelAsyncTest extends AbstractCamelTest {
     AtomicReference<AgentSpan> before = new AtomicReference<>();
     AtomicReference<AgentSpan> after = new AtomicReference<>();
     AtomicReference<Throwable> failure = new AtomicReference<>();
-    Thread completion =
-        new Thread(
-            () -> {
-              Context original = Context.current();
-              try {
-                assertTrue(release.await(TIMEOUT_SECONDS, SECONDS));
-                pending.get().getMessage().setBody("completed");
-                callback.get().done(false);
-                assertSame(
-                    original, Context.current(), "callback must restore its worker's context");
-              } catch (Throwable error) {
-                failure.set(error);
-              }
-            },
-            "camel-external-completion");
+    Thread completion = new Thread(() -> {
+      Context original = Context.current();
+      try {
+        assertTrue(release.await(TIMEOUT_SECONDS, SECONDS));
+        pending.get().getMessage().setBody("completed");
+        callback.get().done(false);
+        assertSame(original, Context.current(), "callback must restore its worker's context");
+      } catch (Throwable error) {
+        failure.set(error);
+      }
+    }, "camel-external-completion");
     // This worker predates the request and is not an Executor instrumented at task submission.
     completion.start();
     AgentSpan parent = startSpan("test", "parent");
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:async")
-                  .routeId("async")
-                  .process(
-                      new AsyncProcessorSupport() {
-                        @Override
-                        public boolean process(Exchange exchange, AsyncCallback done) {
-                          before.set(activeSpan());
-                          pending.set(exchange);
-                          callback.set(done);
-                          entered.countDown();
-                          return false;
-                        }
-                      })
-                  .process(exchange -> after.set(activeSpan()));
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:async")
+            .routeId("async")
+            .process(new AsyncProcessorSupport() {
+              @Override
+              public boolean process(Exchange exchange, AsyncCallback done) {
+                before.set(activeSpan());
+                pending.set(exchange);
+                callback.set(done);
+                entered.countDown();
+                return false;
+              }
+            })
+            .process(exchange -> after.set(activeSpan()));
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         // Erase the capture type so synthetic lambda signatures do not expose bootstrap classes.
         Object callerParent = parent;
-        Thread caller =
-            new Thread(
-                () -> {
-                  Context original = Context.current();
-                  try (ContextScope ignored = activateSpan((AgentSpan) callerParent)) {
-                    assertEquals(
-                        "completed", producer.requestBody("direct:async", "input", String.class));
-                    assertSame(callerParent, activeSpan());
-                  } catch (Throwable error) {
-                    failure.set(error);
-                  } finally {
-                    if (Context.current() != original) {
-                      failure.set(new AssertionError("caller context leaked"));
-                    }
-                  }
-                },
-                "camel-request");
+        Thread caller = new Thread(() -> {
+          Context original = Context.current();
+          try (ContextScope ignored = activateSpan((AgentSpan) callerParent)) {
+            assertEquals("completed", producer.requestBody("direct:async", "input", String.class));
+            assertSame(callerParent, activeSpan());
+          } catch (Throwable error) {
+            failure.set(error);
+          } finally {
+            if (Context.current() != original) {
+              failure.set(new AssertionError("caller context leaked"));
+            }
+          }
+        }, "camel-request");
         caller.start();
         try {
           assertTrue(entered.await(TIMEOUT_SECONDS, SECONDS));
@@ -106,7 +95,8 @@ class CamelAsyncTest extends AbstractCamelTest {
           assertEquals(
               0,
               ((DDSpan) before.get()).getDurationNano(),
-              "an incomplete async route must remain open");
+              "an incomplete async route must remain open"
+          );
         } finally {
           release.countDown();
           caller.join(SECONDS.toMillis(TIMEOUT_SECONDS));
@@ -117,7 +107,8 @@ class CamelAsyncTest extends AbstractCamelTest {
         assertNull(failure.get(), "application request and callback assertions must succeed");
         assertTrue(
             ((DDSpan) before.get()).getDurationNano() > 0,
-            "the route must finish on callback completion, before Camel shuts down");
+            "the route must finish on callback completion, before Camel shuts down"
+        );
       }
     } finally {
       release.countDown();
@@ -125,8 +116,7 @@ class CamelAsyncTest extends AbstractCamelTest {
       parent.finish();
     }
     assertNull(failure.get(), "application request and callback assertions must succeed");
-    assertSame(
-        before.get(), after.get(), "downstream processing must reactivate the route context");
+    assertSame(before.get(), after.get(), "downstream processing must reactivate the route context");
     List<DDSpan> routes = routeSpans(1);
     assertEquals(1, routes.size());
     assertEquals(parent.getTraceId(), routes.get(0).getTraceId());
@@ -139,18 +129,17 @@ class CamelAsyncTest extends AbstractCamelTest {
     Map<String, AgentSpan> parents = new HashMap<>();
     CountDownLatch processed = new CountDownLatch(7);
     try (DefaultCamelContext context = new DefaultCamelContext()) {
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("seda:messages?concurrentConsumers=2")
-                  .routeId("queued")
-                  .process(exchange -> {
-                    observed.put(exchange.getIn().getBody(String.class), activeSpan());
-                    processed.countDown();
-                  });
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("seda:messages?concurrentConsumers=2")
+            .routeId("queued")
+            .process(exchange -> {
+              observed.put(exchange.getIn().getBody(String.class), activeSpan());
+              processed.countDown();
+            });
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         for (int i = 0; i < 6; i++) {
@@ -175,21 +164,21 @@ class CamelAsyncTest extends AbstractCamelTest {
       AgentSpan active = observed.get(item.getKey());
       assertNotNull(active);
       long activeId = active.getSpanId();
-      DDSpan route =
-          routes.stream()
-              .filter(span -> span.getSpanId() == activeId)
-              .findFirst()
-              .orElseThrow(AssertionError::new);
+      DDSpan route = routes
+        .stream()
+        .filter(span -> span.getSpanId() == activeId)
+        .findFirst()
+        .orElseThrow(AssertionError::new);
       assertEquals(item.getValue().getTraceId(), route.getTraceId());
       assertEquals(item.getValue().getSpanId(), route.getParentId());
     }
     AgentSpan unparented = observed.get("unparented");
     long unparentedId = unparented.getSpanId();
-    DDSpan last =
-        routes.stream()
-            .filter(span -> span.getSpanId() == unparentedId)
-            .findFirst()
-            .orElseThrow(AssertionError::new);
+    DDSpan last = routes
+      .stream()
+      .filter(span -> span.getSpanId() == unparentedId)
+      .findFirst()
+      .orElseThrow(AssertionError::new);
     assertEquals(0, last.getParentId(), "a reused SEDA worker must not retain a previous parent");
   }
 }

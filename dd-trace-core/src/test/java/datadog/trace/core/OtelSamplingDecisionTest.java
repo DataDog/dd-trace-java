@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.common.sampling.PrioritySampler;
 import datadog.trace.common.sampling.RateByServiceTraceSampler;
 import datadog.trace.common.sampling.Sampler;
@@ -79,7 +78,8 @@ class OtelSamplingDecisionTest extends DDCoreJavaSpecification {
     Properties properties = new Properties();
     properties.setProperty(
         traceRule ? TRACE_SAMPLING_RULES : TRACE_SAMPLE_RATE,
-        traceRule ? HALF_RATE_RULE : String.valueOf(HALF_RATE));
+        traceRule ? HALF_RATE_RULE : String.valueOf(HALF_RATE)
+    );
     properties.setProperty(TRACE_RATE_LIMIT, "10000000");
     PrioritySampler sampler = (PrioritySampler) Sampler.Builder.forConfig(properties);
     withRootSpan(span -> {
@@ -135,12 +135,11 @@ class OtelSamplingDecisionTest extends DDCoreJavaSpecification {
   }
 
   private static DDSpan newRootSpan(CoreTracer tracer) {
-    return (DDSpan)
-        tracer
-            .buildSpan("datadog", "operation")
-            .withServiceName("service")
-            .ignoreActiveSpan()
-            .start();
+    return (DDSpan) tracer
+      .buildSpan("datadog", "operation")
+      .withServiceName("service")
+      .ignoreActiveSpan()
+      .start();
   }
 
   private static String w3cHeader(DDSpan span) {

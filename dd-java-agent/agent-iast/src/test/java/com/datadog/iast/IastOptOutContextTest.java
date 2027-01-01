@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.model.Range;
 import com.datadog.iast.taint.TaintedObjects;
 import datadog.trace.api.gateway.RequestContext;
@@ -20,11 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class IastOptOutContextTest extends DDJavaSpecification {
-
   private static final AgentTracer.TracerAPI ORIGINAL_TRACER = AgentTracer.get();
-
   private RequestContext reqCtx;
-
   private IastOptOutContext.Provider provider;
 
   @BeforeEach
@@ -50,10 +46,8 @@ class IastOptOutContextTest extends DDJavaSpecification {
     // given
     IastContext iastReqCtx = provider.buildRequestContext();
     when(reqCtx.getData(RequestContextSlot.IAST)).thenReturn(iastReqCtx);
-
     // when
     IastContext resolvedCtx = provider.resolve();
-
     // then
     assertNotSame(iastReqCtx, resolvedCtx);
     assertSame(provider.optOutContext, resolvedCtx);
@@ -68,13 +62,10 @@ class IastOptOutContextTest extends DDJavaSpecification {
     IastContext ctx = provider.buildRequestContext();
     TaintedObjects taintedObjects = ctx.getTaintedObjects();
     taintedObjects.taint(UUID.randomUUID(), new Range[0]);
-
     // then
     assertEquals(0, taintedObjects.count());
-
     // when
     provider.releaseRequestContext(ctx);
-
     // then
     assertEquals(0, taintedObjects.count());
   }

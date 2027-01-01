@@ -1,7 +1,6 @@
 package datadog.context;
 
 import static datadog.context.ContextProviders.manager;
-
 import javax.annotation.Nullable;
 
 /**

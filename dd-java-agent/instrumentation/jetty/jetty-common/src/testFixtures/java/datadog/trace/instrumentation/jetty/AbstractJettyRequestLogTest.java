@@ -5,7 +5,6 @@ import static datadog.trace.agent.test.assertions.TraceMatcher.trace;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Pattern;
@@ -33,13 +32,13 @@ public abstract class AbstractJettyRequestLogTest extends AbstractInstrumentatio
     try {
       server.start();
       LocalConnector.LocalEndPoint endPoint =
-          connector.executeRequest(
-              "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+          connector.executeRequest("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
       assertTrue(requestLogged.await(10, SECONDS), "Jetty did not reach request logging");
       String response = endPoint.getOutputString();
       assertTrue(response.startsWith("HTTP/1.1 404 "), response);
       assertTraces(
-          trace(span().root().operationName(Pattern.compile("servlet\\.request")).type("web")));
+          trace(span().root().operationName(Pattern.compile("servlet\\.request")).type("web"))
+      );
       assertEquals(404, writer.firstTrace().get(0).getHttpStatusCode());
     } finally {
       server.stop();

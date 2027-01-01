@@ -69,12 +69,12 @@ import org.slf4j.LoggerFactory;
  * root) into one LCOV report, which is what is uploaded.
  */
 public class JacocoCoverageProcessor implements CoverageProcessor {
-
   public static final class Factory implements CoverageProcessor.Factory<JacocoCoverageProcessor> {
     private final Config config;
     private final RepoIndexProvider repoIndexProvider;
     private final CoverageReportUploader coverageReportUploader;
-    @Nullable private final String repoRoot;
+    @Nullable
+    private final String repoRoot;
     private final ModuleSignalRouter moduleSignalRouter;
     private final PackageResolver packageResolver;
 
@@ -84,7 +84,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
         CoverageReportUploader coverageReportUploader,
         @Nullable String repoRoot,
         ModuleSignalRouter moduleSignalRouter,
-        PackageResolver packageResolver) {
+        PackageResolver packageResolver
+    ) {
       this.config = config;
       this.repoIndexProvider = repoIndexProvider;
       this.coverageReportUploader = coverageReportUploader;
@@ -96,7 +97,13 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     @Override
     public JacocoCoverageProcessor sessionCoverage(long sessionId) {
       return new JacocoCoverageProcessor(
-          config, repoIndexProvider, coverageReportUploader, repoRoot, packageResolver, sessionId);
+          config,
+          repoIndexProvider,
+          coverageReportUploader,
+          repoRoot,
+          packageResolver,
+          sessionId
+      );
     }
 
     @Override
@@ -104,7 +111,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
         long moduleId,
         @Nullable BuildModuleLayout moduleLayout,
         ExecutionSettings executionSettings,
-        JacocoCoverageProcessor sessionCoverage) {
+        JacocoCoverageProcessor sessionCoverage
+    ) {
       return new JacocoCoverageProcessor(
           config,
           repoIndexProvider,
@@ -115,34 +123,27 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
           moduleId,
           moduleLayout,
           moduleSignalRouter,
-          sessionCoverage);
+          sessionCoverage
+      );
     }
   }
 
   private static final Logger LOGGER = LoggerFactory.getLogger(JacocoCoverageProcessor.class);
-
-  @Nullable private final JacocoCoverageProcessor parent;
-
+  @Nullable
+  private final JacocoCoverageProcessor parent;
   private final Config config;
-
   private final RepoIndexProvider repoIndexProvider;
-
-  @Nullable private final CoverageReportUploader coverageReportUploader;
-
-  @Nullable private final String repoRoot;
-
+  @Nullable
+  private final CoverageReportUploader coverageReportUploader;
+  @Nullable
+  private final String repoRoot;
   private final PackageResolver packageResolver;
-
   private final long eventId;
-
   private final Object coverageDataLock = new Object();
-
   @GuardedBy("coverageDataLock")
   private final ExecutionDataStore coverageData = new ExecutionDataStore();
-
   @GuardedBy("coverageDataLock")
   private final Map<String, BitSet> backendCoverageData = new HashMap<>();
-
   /**
    * Compiled classes folders of every module mapped to the module's source roots. A session gets
    * the layouts of all its modules, a module only its own.
@@ -156,7 +157,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
       @Nullable CoverageReportUploader coverageReportUploader,
       @Nullable String repoRoot,
       PackageResolver packageResolver,
-      long sessionId) {
+      long sessionId
+  ) {
     this.parent = null;
     this.config = config;
     this.repoIndexProvider = repoIndexProvider;
@@ -176,7 +178,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
       long moduleId,
       @Nullable BuildModuleLayout moduleLayout,
       ModuleSignalRouter moduleSignalRouter,
-      @Nonnull JacocoCoverageProcessor parent) {
+      @Nonnull JacocoCoverageProcessor parent
+  ) {
     this.parent = parent;
     this.config = config;
     this.repoIndexProvider = repoIndexProvider;
@@ -192,7 +195,10 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
 
     addModuleLayout(moduleLayout);
     moduleSignalRouter.registerModuleHandler(
-        moduleId, SignalType.MODULE_COVERAGE_DATA_JACOCO, this::addCoverageData);
+        moduleId,
+        SignalType.MODULE_COVERAGE_DATA_JACOCO,
+        this::addCoverageData
+    );
   }
 
   private void addModuleLayout(@Nullable BuildModuleLayout moduleLayout) {
@@ -213,7 +219,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     if (!classesDirs.isEmpty()) {
       synchronized (coverageDataLock) {
         // several test tasks of one module (e.g. Surefire and Failsafe) share one layout
-        moduleLayouts.computeIfAbsent(classesDirs, k -> new LinkedHashSet<>()).addAll(sourceDirs);
+        moduleLayouts
+          .computeIfAbsent(classesDirs, k -> new LinkedHashSet<>())
+          .addAll(sourceDirs);
       }
     }
     if (parent != null) {
@@ -221,7 +229,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     }
   }
 
-  /** Handles skipped tests' coverage data received from the backend */
+  /**
+   * Handles skipped tests' coverage data received from the backend
+   */
   private void addBackendCoverageData(@Nonnull Map<String, BitSet> skippableTestsCoverage) {
     synchronized (coverageDataLock) {
       for (Map.Entry<String, BitSet> e : skippableTestsCoverage.entrySet()) {
@@ -241,7 +251,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     return merged;
   }
 
-  /** Handles executed tests' coverage data received from a JVM that ran tests */
+  /**
+   * Handles executed tests' coverage data received from a JVM that ran tests
+   */
   private SignalResponse addCoverageData(ModuleCoverageDataJacoco moduleCoverageData) {
     byte[] rawCoverageData = moduleCoverageData.getCoverageData();
     ExecutionDataStore parsedCoverageData = parseCoverageData(rawCoverageData);
@@ -305,7 +317,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     return mergedCoverage.getCoveragePercentage();
   }
 
-  /** The coverage of one module's classes, and where to find their sources. */
+  /**
+   * The coverage of one module's classes, and where to find their sources.
+   */
   private static final class ModuleBundle {
     private final IBundleCoverage bundle;
     private final Collection<File> sourceDirs;
@@ -354,9 +368,10 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
       if (!coverageBuilder.skippedClasses.isEmpty()) {
         LOGGER.warn(
             "Classes folders {} have several different classes with the same name, "
-                + "left out of the coverage report: {}",
+            + "left out of the coverage report: {}",
             classesDirs,
-            coverageBuilder.skippedClasses);
+            coverageBuilder.skippedClasses
+        );
       }
       return coverageBuilder.getBundle(getBundleName(classesDirs));
     } catch (Exception e) {
@@ -400,9 +415,10 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
   }
 
   private static final class MergedCoverage {
-    /** Coverage of the source files that were resolved, by path relative to the repo root. */
+    /**
+     * Coverage of the source files that were resolved, by path relative to the repo root.
+     */
     private final Map<String, LinesCoverage> byRepoPath = new TreeMap<>();
-
     /**
      * Coverage of the source files that could not be resolved (typically generated sources). They
      * are not uploaded, but count in the coverage percentage.
@@ -473,12 +489,12 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     if (!unresolvedFiles.isEmpty()) {
       LOGGER.warn(
           "Could not find {} source file(s) in their modules' source roots, "
-              + "left out of the coverage report (expected for generated sources): {}",
+          + "left out of the coverage report (expected for generated sources): {}",
           unresolvedFiles.size(),
-          unresolvedFiles.size() <= 10 ? unresolvedFiles : unresolvedFiles.subList(0, 10));
+          unresolvedFiles.size() <= 10 ? unresolvedFiles : unresolvedFiles.subList(0, 10)
+      );
       LOGGER.debug("All source files left out of the coverage report: {}", unresolvedFiles);
     }
-
     // backendCoverage contains data for all modules in the repo,
     // but the bundles only have source files that are relevant for the given module/session,
     // so we are not taking into account any backend coverage that is not relevant
@@ -491,7 +507,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
           // Backend ITR coverage carries line hits only, not branch or instruction outcomes.
           // Clear partial-line flags and drop incomplete local branch counts on backfilled lines
           // so Datadog does not classify a backfilled line as partially covered.
-          for (int line = skippedTestsCoverage.nextSetBit(0);
+          for (
+              int line = skippedTestsCoverage.nextSetBit(0);
               line >= 0;
               line = skippedTestsCoverage.nextSetBit(line + 1)) {
             linesCoverage.partiallyCoveredLines.clear(line);
@@ -536,7 +553,10 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
         linesCoverage.branches.put(
             lineIdx,
             new LinesCoverage.Branches(
-                branchCounter.getTotalCount(), branchCounter.getCoveredCount()));
+                branchCounter.getTotalCount(),
+                branchCounter.getCoveredCount()
+            )
+        );
       }
     }
 
@@ -546,19 +566,24 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
   private File getCoverageReportFolder() {
     String coverageReportDumpDir = config.getCiVisibilityCodeCoverageReportDumpDir();
     if (coverageReportDumpDir != null) {
-      return Paths.get(
-              coverageReportDumpDir,
-              (parent == null ? "session" : "module") + "-" + eventId,
-              "aggregated")
-          .toAbsolutePath()
-          .toFile();
+      return Paths
+        .get(
+            coverageReportDumpDir,
+            (parent == null ? "session" : "module") + "-" + eventId,
+            "aggregated"
+        )
+        .toAbsolutePath()
+        .toFile();
     } else {
       return null;
     }
   }
 
   private void dumpCoverageReport(
-      List<ModuleBundle> moduleBundles, MergedCoverage mergedCoverage, File reportFolder) {
+      List<ModuleBundle> moduleBundles,
+      MergedCoverage mergedCoverage,
+      File reportFolder
+  ) {
     if (!reportFolder.exists() && !reportFolder.mkdirs()) {
       LOGGER.debug("Skipping report generation, could not create report dir: {}", reportFolder);
       return;
@@ -586,7 +611,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     }
   }
 
-  /** Writes one bundle as is, or several as one group per module (like report-aggregate). */
+  /**
+   * Writes one bundle as is, or several as one group per module (like report-aggregate).
+   */
   private void visitBundles(IReportVisitor visitor, List<ModuleBundle> moduleBundles)
       throws IOException {
     visitor.visitInfo(Collections.emptyList(), Collections.emptyList());
@@ -609,7 +636,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
 
   private static final class RepoIndexFileLocator extends InputStreamSourceFileLocator {
     private final RepoIndex repoIndex;
-    @Nonnull private final String repoRoot;
+    @Nonnull
+    private final String repoRoot;
 
     private RepoIndexFileLocator(RepoIndex repoIndex, @Nonnull String repoRoot) {
       super("utf-8", 4);
@@ -634,7 +662,8 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
   private static final class NoOpFileLocator implements ISourceFileLocator {
     private static final NoOpFileLocator INSTANCE = new NoOpFileLocator();
 
-    private NoOpFileLocator() {}
+    private NoOpFileLocator() {
+    }
 
     @Override
     public Reader getSourceFile(String s, String s1) {
@@ -664,7 +693,9 @@ public class JacocoCoverageProcessor implements CoverageProcessor {
     String lcovReport = LcovReportWriter.toString(coverageByRepoPath);
     try {
       coverageReportUploader.upload(
-          "lcov", new ByteArrayInputStream(lcovReport.getBytes(StandardCharsets.UTF_8)));
+          "lcov",
+          new ByteArrayInputStream(lcovReport.getBytes(StandardCharsets.UTF_8))
+      );
     } catch (IOException e) {
       LOGGER.error("Error while uploading coverage report", e);
     }

@@ -8,18 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
 
 class UnionDataBundleTest {
-
-  private final DataBundle dataBundle =
-      DataBundle.unionOf(
-          new SingletonDataBundle<>(REQUEST_URI_RAW, "/"),
-          new SingletonDataBundle<>(REQUEST_SCHEME, "http"));
+  private final DataBundle dataBundle = DataBundle.unionOf(
+      new SingletonDataBundle<>(REQUEST_URI_RAW, "/"),
+      new SingletonDataBundle<>(REQUEST_SCHEME, "http")
+  );
 
   @Test
   void sizeAndAllAddresses() {
@@ -36,7 +34,6 @@ class UnionDataBundleTest {
   void iteration() {
     // setup
     Iterator<Map.Entry<Address<?>, Object>> iterator = dataBundle.iterator();
-
     // expect
     assertTrue(iterator.hasNext());
     Map.Entry<Address<?>, Object> first = iterator.next();
@@ -49,7 +46,6 @@ class UnionDataBundleTest {
     assertEquals("http", second.getValue());
 
     assertFalse(iterator.hasNext());
-
     // when / then
     assertThrows(NoSuchElementException.class, iterator::next);
   }

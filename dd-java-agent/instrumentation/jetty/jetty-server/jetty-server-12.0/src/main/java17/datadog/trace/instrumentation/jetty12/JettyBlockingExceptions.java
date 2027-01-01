@@ -9,12 +9,17 @@ import datadog.appsec.api.blocking.BlockingException;
  * it without pulling {@code JettyDecorator} and its helpers.
  */
 final class JettyBlockingExceptions {
-  /** Bounds the cause walk so a cyclic or very deep cause chain cannot stall a Jetty thread. */
+  /**
+   * Bounds the cause walk so a cyclic or very deep cause chain cannot stall a Jetty thread.
+   */
   private static final int MAX_CAUSE_DEPTH = 16;
 
-  private JettyBlockingExceptions() {}
+  private JettyBlockingExceptions() {
+  }
 
-  /** Looks for a {@link BlockingException} in the cause chain and the top-level suppressed list. */
+  /**
+   * Looks for a {@link BlockingException} in the cause chain and the top-level suppressed list.
+   */
   static Throwable findBlockingException(final Throwable failure) {
     if (failure == null) {
       return null;

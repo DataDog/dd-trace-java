@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.common.writer.RemoteApi;
 import datadog.trace.core.otlp.common.OtlpPartialSuccess.Format;
 import java.io.ByteArrayOutputStream;
@@ -50,11 +49,15 @@ class OtlpPartialSuccessTest {
   @Test
   void loggedUrlHasNoCredentials() {
     Request request =
-        new Request.Builder().url("https://user:secret@collector:4318/v1/traces?token=t#f").build();
+        new Request.Builder()
+      .url("https://user:secret@collector:4318/v1/traces?token=t#f")
+      .build();
     Response response = response(new byte[0]).newBuilder().request(request).build();
 
     assertEquals(
-        "https://collector:4318/v1/traces", OtlpPartialSuccess.loggableUrl(response).toString());
+        "https://collector:4318/v1/traces",
+        OtlpPartialSuccess.loggableUrl(response).toString()
+    );
   }
 
   @Test
@@ -64,7 +67,7 @@ class OtlpPartialSuccessTest {
     assertEquals("a b c", loggable("a\0b\tc"));
     // a line separator, a paragraph separator, then two format characters: a bidi override and a
     // zero-width space
-    assertEquals("a b c d e", loggable("a\u2028b\u2029c\u202Ed\u200Be"));
+    assertEquals("a b c d e", loggable("a b c‮d​e"));
     assertEquals(xs(MAX_MESSAGE_CHARS), loggable(xs(MAX_MESSAGE_CHARS)));
     // a cut message keeps room for the suffix, so it's never longer than the limit
     String cut = xs(MAX_MESSAGE_CHARS - 3) + "...";
@@ -73,27 +76,32 @@ class OtlpPartialSuccessTest {
     // a surrogate pair across the cut is dropped whole
     assertEquals(
         xs(MAX_MESSAGE_CHARS - 4) + "...",
-        loggable(xs(MAX_MESSAGE_CHARS - 4) + "\uD83D\uDE00" + xs(4)));
+        loggable(xs(MAX_MESSAGE_CHARS - 4) + "😀" + xs(4))
+    );
   }
 
   @Test
   void protobufUnknownFieldsAreSkipped() {
-    byte[] partialSuccess =
-        new Buffer()
-            .write(varintField(9, 123)) // unknown varint
-            .write(new byte[] {(byte) (10 << 3 | 1), 1, 2, 3, 4, 5, 6, 7, 8}) // fixed64
-            .write(new byte[] {(byte) (11 << 3 | 5), 1, 2, 3, 4}) // fixed32
-            .write(lengthDelimited(12, "x".getBytes(UTF_8))) // unknown bytes
-            .write(varintField(1, 4))
-            .write(lengthDelimited(2, "why".getBytes(UTF_8)))
-            .readByteArray();
-    byte[] response =
-        new Buffer()
-            .write(lengthDelimited(2, "ignored".getBytes(UTF_8))) // unknown response field
-            .write(varintField(1, 99)) // field 1 with the wrong wire type is unknown
-            .write(lengthDelimited(1, partialSuccess))
-            .write(new byte[] {(byte) (3 << 3 | 5), 0, 0, 0, 0})
-            .readByteArray();
+    byte[] partialSuccess = new Buffer()
+      .write(varintField(9, 123))
+      // unknown varint
+      .write(new byte[] {(byte) (10 << 3 | 1), 1, 2, 3, 4, 5, 6, 7, 8})
+      // fixed64
+      .write(new byte[] {(byte) (11 << 3 | 5), 1, 2, 3, 4})
+      // fixed32
+      .write(lengthDelimited(12, "x".getBytes(UTF_8)))
+      // unknown bytes
+      .write(varintField(1, 4))
+      .write(lengthDelimited(2, "why".getBytes(UTF_8)))
+      .readByteArray();
+    byte[] response = new Buffer()
+      .write(lengthDelimited(2, "ignored".getBytes(UTF_8)))
+      // unknown response field
+      .write(varintField(1, 99))
+      // field 1 with the wrong wire type is unknown
+      .write(lengthDelimited(1, partialSuccess))
+      .write(new byte[] {(byte) (3 << 3 | 5), 0, 0, 0, 0})
+      .readByteArray();
 
     assertPartial(4, "why", read(response, Format.PROTOBUF));
   }
@@ -140,32 +148,31 @@ class OtlpPartialSuccessTest {
   void jsonUnknownFieldsAreSkipped() {
     String json =
         "{\"extra\":[1,{\"a\":true}],\"partialSuccess\":"
-            + "{\"other\":{\"x\":1},\"rejectedDataPoints\":2,\"errorMessage\":\"m\"},\"z\":null}";
+        + "{\"other\":{\"x\":1},\"rejectedDataPoints\":2,\"errorMessage\":\"m\"},\"z\":null}";
 
     assertPartial(2, "m", read(json.getBytes(UTF_8), Format.JSON));
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "",
-        "{}",
-        "{\"partialSuccess\":{}}",
-        "{\"partialSuccess\":null}",
-        "{\"partialSuccess\":{\"rejectedSpans\":null,\"errorMessage\":null}}",
-        "{\"partialSuccess\":{\"rejectedSpans\":\"0\",\"errorMessage\":\"\"}}",
-        "{\"partialSuccess\":{\"errorMessage\":\"slow down\"}}",
-        "{\"partialSuccess\":{\"rejectedSpans\":\"-3\"}}",
-        "{\"partialSuccess\":\"nope\"}",
-        "{\"partial_success\":{\"rejected_spans\":\"1\"}}",
-        "{\"partialSuccess\":{\"rejected_spans\":\"1\"}}",
-        "not json",
-        "[1,2]",
-        "{\"partialSuccess\":{\"rejectedSpans\":\"many\"}}",
-        "{\"partialSuccess\":{\"rejectedSpans\":1.5}}",
-        "{\"partialSuccess\":{\"rejectedSpans\":99999999999999999999}}",
-        "{\"partialSuccess\":{\"rejectedSpans\":3"
-      })
+  @ValueSource(strings = {
+      "",
+      "{}",
+      "{\"partialSuccess\":{}}",
+      "{\"partialSuccess\":null}",
+      "{\"partialSuccess\":{\"rejectedSpans\":null,\"errorMessage\":null}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":\"0\",\"errorMessage\":\"\"}}",
+      "{\"partialSuccess\":{\"errorMessage\":\"slow down\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":\"-3\"}}",
+      "{\"partialSuccess\":\"nope\"}",
+      "{\"partial_success\":{\"rejected_spans\":\"1\"}}",
+      "{\"partialSuccess\":{\"rejected_spans\":\"1\"}}",
+      "not json",
+      "[1,2]",
+      "{\"partialSuccess\":{\"rejectedSpans\":\"many\"}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":1.5}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":99999999999999999999}}",
+      "{\"partialSuccess\":{\"rejectedSpans\":3"
+  })
   void jsonWithoutRejectedItemsIsFullSuccess(String json) {
     assertNull(read(json.getBytes(UTF_8), Format.JSON));
   }
@@ -186,8 +193,8 @@ class OtlpPartialSuccessTest {
   @Test
   void otherwiseCompressedGrpcMessageIsFullSuccess() throws IOException {
     byte[] compressed = grpcFrame(1, gzip(protoResponse(6, null)));
-
-    assertNull(read(compressed, Format.GRPC)); // compressed flag without grpc-encoding
+    // compressed flag without grpc-encoding
+    assertNull(read(compressed, Format.GRPC));
     Response snappy = response(compressed, "grpc-encoding", "snappy");
     assertNull(OtlpPartialSuccess.read(snappy, Format.GRPC));
   }
@@ -197,8 +204,10 @@ class OtlpPartialSuccessTest {
     byte[] large = new byte[MAX_BODY_BYTES + 1];
     Response response = response(grpcFrame(1, gzip(large)), "grpc-encoding", "gzip");
 
-    assertThrows(
-        OtlpResponseTooLargeException.class, () -> OtlpPartialSuccess.read(response, Format.GRPC));
+    assertThrows(OtlpResponseTooLargeException.class, () -> OtlpPartialSuccess.read(
+        response,
+        Format.GRPC
+    ));
   }
 
   @TableTest({
@@ -208,7 +217,8 @@ class OtlpPartialSuccessTest {
   })
   void messageAtTheCapIsRead(Format format) {
     byte[] message = padded(protoResponse(1, null), MAX_BODY_BYTES);
-    byte[] body = format == Format.GRPC ? grpcFrame(0, message) : message; // gRPC: cap + 5 bytes
+    // gRPC: cap + 5 bytes
+    byte[] body = format == Format.GRPC ? grpcFrame(0, message) : message;
 
     assertPartial(1, null, read(body, format));
   }
@@ -232,7 +242,8 @@ class OtlpPartialSuccessTest {
       assertTrue(grpcError.getMessage().startsWith("gRPC status 8: "));
     } else {
       assertInstanceOf(OtlpResponseTooLargeException.class, error);
-      assertEquals(200, result.status().getAsInt()); // the receiver's status is kept
+      // the receiver's status is kept
+      assertEquals(200, result.status().getAsInt());
     }
   }
 
@@ -247,39 +258,37 @@ class OtlpPartialSuccessTest {
 
   @Test
   void missingBodyIsFullSuccess() throws IOException {
-    Response response =
-        new Response.Builder()
-            .request(REQUEST)
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .build();
+    Response response = new Response.Builder()
+      .request(REQUEST)
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .build();
 
     assertNull(OtlpPartialSuccess.read(response, Format.PROTOBUF));
   }
 
   @Test
   void emptyBodyIsNotRead() throws IOException {
-    Response response =
-        response(new byte[0])
-            .newBuilder()
-            .body(ResponseBody.create(null, 0, Okio.buffer(unreadableSource())))
-            .build();
+    Response response = response(new byte[0])
+      .newBuilder()
+      .body(ResponseBody.create(null, 0, Okio.buffer(unreadableSource())))
+      .build();
 
     assertNull(OtlpPartialSuccess.read(response, Format.PROTOBUF));
   }
 
   @Test
   void declaredOversizedBodyIsTooLargeWithoutReading() {
-    Response response =
-        response(new byte[0])
-            .newBuilder()
-            .body(ResponseBody.create(null, MAX_BODY_BYTES + 1L, Okio.buffer(unreadableSource())))
-            .build();
+    Response response = response(new byte[0])
+      .newBuilder()
+      .body(ResponseBody.create(null, MAX_BODY_BYTES + 1L, Okio.buffer(unreadableSource())))
+      .build();
 
-    assertThrows(
-        OtlpResponseTooLargeException.class,
-        () -> OtlpPartialSuccess.read(response, Format.PROTOBUF));
+    assertThrows(OtlpResponseTooLargeException.class, () -> OtlpPartialSuccess.read(
+        response,
+        Format.PROTOBUF
+    ));
   }
 
   @Test
@@ -289,24 +298,22 @@ class OtlpPartialSuccessTest {
     timeout.deadlineNanoTime(laterDeadline);
     long[] deadlineDuringRead = new long[1];
     byte[] message = protoResponse(2, null);
-    Source source =
-        new ForwardingSource(new Buffer().write(message)) {
-          @Override
-          public long read(Buffer sink, long byteCount) throws IOException {
-            deadlineDuringRead[0] = timeout.deadlineNanoTime();
-            return super.read(sink, byteCount);
-          }
+    Source source = new ForwardingSource(new Buffer().write(message)) {
+      @Override
+      public long read(Buffer sink, long byteCount) throws IOException {
+        deadlineDuringRead[0] = timeout.deadlineNanoTime();
+        return super.read(sink, byteCount);
+      }
 
-          @Override
-          public Timeout timeout() {
-            return timeout;
-          }
-        };
-    Response response =
-        response(new byte[0])
-            .newBuilder()
-            .body(ResponseBody.create(null, -1, Okio.buffer(source)))
-            .build();
+      @Override
+      public Timeout timeout() {
+        return timeout;
+      }
+    };
+    Response response = response(new byte[0])
+      .newBuilder()
+      .body(ResponseBody.create(null, -1, Okio.buffer(source)))
+      .build();
 
     assertPartial(2, null, OtlpPartialSuccess.read(response, Format.PROTOBUF));
     // the read timeout, not the later deadline, bounded the read
@@ -316,31 +323,31 @@ class OtlpPartialSuccessTest {
 
   @Test
   void unreadableBodyIsFullSuccess() throws IOException {
-    Source failing =
-        new Source() {
-          @Override
-          public long read(Buffer sink, long byteCount) throws IOException {
-            throw new IOException("stream reset");
-          }
+    Source failing = new Source() {
+      @Override
+      public long read(Buffer sink, long byteCount) throws IOException {
+        throw new IOException("stream reset");
+      }
 
-          @Override
-          public Timeout timeout() {
-            return Timeout.NONE;
-          }
+      @Override
+      public Timeout timeout() {
+        return Timeout.NONE;
+      }
 
-          @Override
-          public void close() {}
-        };
-    Response response =
-        response(new byte[0])
-            .newBuilder()
-            .body(ResponseBody.create(null, -1, Okio.buffer(failing)))
-            .build();
+      @Override
+      public void close() {}
+    };
+    Response response = response(new byte[0])
+      .newBuilder()
+      .body(ResponseBody.create(null, -1, Okio.buffer(failing)))
+      .build();
 
     assertNull(OtlpPartialSuccess.read(response, Format.PROTOBUF));
   }
 
-  /** A source that fails the test when read. */
+  /**
+   * A source that fails the test when read.
+   */
   private static Source unreadableSource() {
     return new Source() {
       @Override
@@ -358,7 +365,9 @@ class OtlpPartialSuccessTest {
     };
   }
 
-  /** An {@code Export*ServiceResponse} with the given {@code partial_success}. */
+  /**
+   * An {@code Export*ServiceResponse} with the given {@code partial_success}.
+   */
   static byte[] protoResponse(long rejected, @Nullable String errorMessage) {
     Buffer partialSuccess = new Buffer();
     if (rejected != 0) {
@@ -370,13 +379,15 @@ class OtlpPartialSuccessTest {
     return lengthDelimited(1, partialSuccess.readByteArray());
   }
 
-  /** A gRPC length-prefixed message. */
+  /**
+   * A gRPC length-prefixed message.
+   */
   static byte[] grpcFrame(int compressedFlag, byte[] message) {
     return new Buffer()
-        .writeByte(compressedFlag)
-        .writeInt(message.length)
-        .write(message)
-        .readByteArray();
+      .writeByte(compressedFlag)
+      .writeInt(message.length)
+      .write(message)
+      .readByteArray();
   }
 
   static byte[] gzip(byte[] bytes) throws IOException {
@@ -394,25 +405,31 @@ class OtlpPartialSuccessTest {
   }
 
   private static void assertPartial(
-      long rejected, @Nullable String errorMessage, @Nullable OtlpPartialSuccess partial) {
+      long rejected,
+      @Nullable String errorMessage,
+      @Nullable OtlpPartialSuccess partial
+  ) {
     assertNotNull(partial);
     assertEquals(rejected, partial.rejected);
     assertEquals(errorMessage, partial.errorMessage);
   }
 
-  /** Pads a protobuf message to {@code size} bytes with an unknown bytes field. */
+  /**
+   * Pads a protobuf message to {@code size} bytes with an unknown bytes field.
+   */
   private static byte[] padded(byte[] message, int size) {
-    int padding = size - message.length - 1; // the tag
+    // the tag
+    int padding = size - message.length - 1;
     while (padding + varint(padding).length > size - message.length - 1) {
-      padding--; // the length prefix takes some of the room
+      // the length prefix takes some of the room
+      padding--;
     }
-    byte[] bytes =
-        new Buffer()
-            .write(message)
-            .writeByte(15 << 3 | 2)
-            .write(varint(padding))
-            .write(new byte[padding])
-            .readByteArray();
+    byte[] bytes = new Buffer()
+      .write(message)
+      .writeByte(15 << 3 | 2)
+      .write(varint(padding))
+      .write(new byte[padding])
+      .readByteArray();
     assertEquals(size, bytes.length);
     return bytes;
   }
@@ -423,10 +440,10 @@ class OtlpPartialSuccessTest {
 
   private static byte[] lengthDelimited(int field, byte[] value) {
     return new Buffer()
-        .write(varint(field << 3 | 2))
-        .write(varint(value.length))
-        .write(value)
-        .readByteArray();
+      .write(varint(field << 3 | 2))
+      .write(varint(value.length))
+      .write(value)
+      .readByteArray();
   }
 
   private static byte[] varint(long value) {
@@ -465,11 +482,11 @@ class OtlpPartialSuccessTest {
 
   private static Response response(byte[] body) {
     return new Response.Builder()
-        .request(REQUEST)
-        .protocol(Protocol.HTTP_1_1)
-        .code(200)
-        .message("OK")
-        .body(ResponseBody.create(MediaType.get("application/x-protobuf"), body))
-        .build();
+      .request(REQUEST)
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .body(ResponseBody.create(MediaType.get("application/x-protobuf"), body))
+      .build();
   }
 }

@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.IdStore;
 import datadog.trace.api.SizingHint;
 import datadog.trace.api.config.TracerConfig;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.Test;
  */
 @WithConfig(key = TracerConfig.TRACE_DENSE_TAGS_ENABLED, value = "true")
 class SizingHintRecordingDenseForkedTest extends DDCoreJavaSpecification {
-
   @Test
   void theDenseStoreIsOn() {
     // guards the rest of this class: with the flag missed there are no hints at all
@@ -52,7 +50,6 @@ class SizingHintRecordingDenseForkedTest extends DDCoreJavaSpecification {
     span.setTag(HTTP_URL, "http://localhost/");
     span.setTag(PEER_PORT, 8080);
     span.finish();
-
     // the trace reached the writer, so it was recorded on the write path, not the tracer's drop
     // path
     verify(writer).write(singletonList(span));

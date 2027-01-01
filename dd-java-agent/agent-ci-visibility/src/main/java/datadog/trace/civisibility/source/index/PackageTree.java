@@ -32,19 +32,15 @@ import org.slf4j.LoggerFactory;
  * those that have more children will be coarsened first.
  */
 public class PackageTree {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(PackageTree.class);
-
   private final Node root = new Node(null, "");
-
   private final int rootPackagesLimit;
   private final boolean coverageIncludesAutoDetected;
 
   public PackageTree(Config config) {
     rootPackagesLimit = config.getCiVisibilityCoverageRootPackagesLimit();
-    coverageIncludesAutoDetected =
-        config.isCiVisibilityCodeCoverageEnabled()
-            && config.getCiVisibilityCodeCoverageIncludes().isEmpty();
+    coverageIncludesAutoDetected = config.isCiVisibilityCodeCoverageEnabled()
+        && config.getCiVisibilityCodeCoverageIncludes().isEmpty();
   }
 
   void add(Path packagePath) {
@@ -76,7 +72,6 @@ public class PackageTree {
       nodesByDepth.push(current);
       current = next;
     }
-
     // start truncating with the deepest nodes
     // (i.e. most specific packages names)
     while (!nodesByDepth.isEmpty()) {
@@ -92,9 +87,11 @@ public class PackageTree {
         } else {
           if (node == root && coverageIncludesAutoDetected) {
             LOGGER.warn(
+
                 "The repository has more than {} root packages, so the automatically detected code coverage includes were cleared. "
-                    + "If code coverage is collected, raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
-                rootPackagesLimit);
+                + "If code coverage is collected, raise the limit with DD_CIVISIBILITY_CODE_COVERAGE_ROOT_PACKAGES_LIMIT or list the packages with DD_CIVISIBILITY_CODE_COVERAGE_INCLUDES",
+                rootPackagesLimit
+            );
           }
           node.truncate();
         }
@@ -117,7 +114,6 @@ public class PackageTree {
     private int add(Iterator<Path> iterator) {
       if (leaf) {
         return 0;
-
       } else if (!iterator.hasNext()) {
         leaf = true;
         if (leafChildren == 0) {
@@ -130,7 +126,6 @@ public class PackageTree {
           leafChildren = 1;
           return delta;
         }
-
       } else {
         Path element = iterator.next();
         Node child =

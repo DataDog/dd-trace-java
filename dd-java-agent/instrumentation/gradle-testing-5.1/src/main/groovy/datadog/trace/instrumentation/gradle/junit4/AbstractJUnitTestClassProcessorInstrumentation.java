@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.gradle.junit4;
 
 import static datadog.trace.agent.tooling.bytebuddy.matcher.NameMatchers.named;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -12,8 +11,11 @@ import org.gradle.api.Action;
 import org.gradle.internal.actor.Actor;
 
 @AutoService(InstrumenterModule.class)
-public class AbstractJUnitTestClassProcessorInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
+public class AbstractJUnitTestClassProcessorInstrumentation
+    extends InstrumenterModule.CiVisibility
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public AbstractJUnitTestClassProcessorInstrumentation() {
     super("ci-visibility", "gradle", "junit4");
   }
@@ -32,8 +34,8 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("stop"),
-        AbstractJUnitTestClassProcessorInstrumentation.class.getName()
-            + "$ProcessAllTestClassesAdvice");
+        AbstractJUnitTestClassProcessorInstrumentation.class.getName() + "$ProcessAllTestClassesAdvice"
+    );
   }
 
   @Override
@@ -46,7 +48,8 @@ public class AbstractJUnitTestClassProcessorInstrumentation extends Instrumenter
     @Advice.OnMethodEnter
     public static void onStop(
         @Advice.FieldValue(value = "executor") final Action<String> executor,
-        @Advice.FieldValue(value = "resultProcessorActor") final Actor resultProcessorActor) {
+        @Advice.FieldValue(value = "resultProcessorActor") final Actor resultProcessorActor
+    ) {
       String testOrder = Config.get().getCiVisibilityTestOrder();
       if (!CIConstants.FAIL_FAST_TEST_ORDER.equalsIgnoreCase(testOrder)) {
         throw new IllegalArgumentException("Unknown test order: " + testOrder);

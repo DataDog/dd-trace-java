@@ -8,7 +8,6 @@ import static net.bytebuddy.matcher.ElementMatchers.not;
 import static net.bytebuddy.matcher.ElementMatchers.returns;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
@@ -31,8 +30,9 @@ import scala.Option;
  */
 @AutoService(InstrumenterModule.class)
 public final class PlayRouteParamsInstrumentation extends InstrumenterModule.Tracing
-    implements Instrumenter.ForTypeHierarchy, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForTypeHierarchy,
+    Instrumenter.HasMethodAdvice
+{
   public PlayRouteParamsInstrumentation() {
     super("play");
   }
@@ -61,18 +61,20 @@ public final class PlayRouteParamsInstrumentation extends InstrumenterModule.Tra
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("unapply")
-            .and(not(isStatic()))
-            .and(takesArguments(1))
-            .and(takesArgument(0, named("play.api.mvc.RequestHeader")))
-            .and(returns(named("scala.Option"))),
-        PlayRouteParamsInstrumentation.class.getName() + "$UnapplyAdvice");
+          .and(not(isStatic()))
+          .and(takesArguments(1))
+          .and(takesArgument(0, named("play.api.mvc.RequestHeader")))
+          .and(returns(named("scala.Option"))),
+        PlayRouteParamsInstrumentation.class.getName() + "$UnapplyAdvice"
+    );
   }
 
   public static class UnapplyAdvice {
     @Advice.OnMethodExit(suppress = Throwable.class)
     public static void after(
         @Advice.Argument(0) final RequestHeader request,
-        @Advice.Return final Option<RouteParams> result) {
+        @Advice.Return final Option<RouteParams> result
+    ) {
       // runs for every route tried: store Play's own map as is, converted only when tagging
       if (result == null || result.isEmpty() || !NormalizedRouteHelper.isEnabled()) {
         return;
@@ -82,9 +84,9 @@ public final class PlayRouteParamsInstrumentation extends InstrumenterModule.Tra
       if (path.isEmpty()) {
         return;
       }
-      InstrumentationContext.get(
-              "play.api.mvc.request.RequestTarget", "scala.collection.immutable.Map")
-          .put(request.target(), path);
+      InstrumentationContext
+        .get("play.api.mvc.request.RequestTarget", "scala.collection.immutable.Map")
+        .put(request.target(), path);
     }
   }
 }

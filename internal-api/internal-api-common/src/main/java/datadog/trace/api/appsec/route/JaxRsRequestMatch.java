@@ -16,13 +16,11 @@ import java.util.Map;
  * optional part is needed.
  */
 public final class JaxRsRequestMatch {
-
   /**
    * Stored instead of a match once a sub-resource locator handled the request: its route is
    * truncated, so the decorators set no normalized route and the capture advices keep this entry.
    */
   public static final JaxRsRequestMatch SUBRESOURCE = new JaxRsRequestMatch(null, null, null);
-
   private final String prefix;
   private final Map<String, ?> boundValues;
   private final Method resourceMethod;
@@ -33,7 +31,9 @@ public final class JaxRsRequestMatch {
     this.resourceMethod = resourceMethod;
   }
 
-  /** Same as {@link #of(String, Map, Method)} with an unknown resource method. */
+  /**
+   * Same as {@link #of(String, Map, Method)} with an unknown resource method.
+   */
   public static JaxRsRequestMatch of(String rawBasePath, Map<String, ?> boundValues) {
     return of(rawBasePath, boundValues, null);
   }
@@ -52,19 +52,26 @@ public final class JaxRsRequestMatch {
    *     is set
    */
   public static JaxRsRequestMatch of(
-      String rawBasePath, Map<String, ?> boundValues, Method resourceMethod) {
-    String prefix =
-        rawBasePath == null
-            ? null
-            : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath));
+      String rawBasePath,
+      Map<String, ?> boundValues,
+      Method resourceMethod
+  ) {
+    String prefix = rawBasePath == null
+        ? null
+        : RouteEncoding.decodePath(ServletMountPrefix.removeSemicolonContent(rawBasePath));
     if (hasDotSegment(prefix)) {
       return null;
     }
     return new JaxRsRequestMatch(
-        prefix, boundValues == null || boundValues.isEmpty() ? null : boundValues, resourceMethod);
+        prefix,
+        boundValues == null || boundValues.isEmpty() ? null : boundValues,
+        resourceMethod
+    );
   }
 
-  /** True when a {@code /}-separated segment of {@code path} is exactly {@code .} or {@code ..}. */
+  /**
+   * True when a {@code /}-separated segment of {@code path} is exactly {@code .} or {@code ..}.
+   */
   private static boolean hasDotSegment(String path) {
     if (path == null || path.indexOf('.') < 0) {
       return false;
@@ -87,12 +94,16 @@ public final class JaxRsRequestMatch {
     return false;
   }
 
-  /** Decoded mount prefix (context path, servlet mount, application path), or null for none. */
+  /**
+   * Decoded mount prefix (context path, servlet mount, application path), or null for none.
+   */
   public String prefix() {
     return prefix;
   }
 
-  /** The resource method the framework dispatched the request to, or null when unknown. */
+  /**
+   * The resource method the framework dispatched the request to, or null when unknown.
+   */
   public Method resourceMethod() {
     return resourceMethod;
   }
@@ -116,11 +127,13 @@ public final class JaxRsRequestMatch {
     Class<?> dispatchedClass = dispatched.getDeclaringClass();
     Class<?> decoratedClass = decorated.getDeclaringClass();
     return (dispatchedClass.isAssignableFrom(decoratedClass)
-            || decoratedClass.isAssignableFrom(dispatchedClass))
+        || decoratedClass.isAssignableFrom(dispatchedClass))
         && Arrays.equals(dispatched.getParameterTypes(), decorated.getParameterTypes());
   }
 
-  /** The framework's bound-values map, or null when none were bound. */
+  /**
+   * The framework's bound-values map, or null when none were bound.
+   */
   @VisibleForTesting
   Map<String, ?> boundValues() {
     return boundValues;

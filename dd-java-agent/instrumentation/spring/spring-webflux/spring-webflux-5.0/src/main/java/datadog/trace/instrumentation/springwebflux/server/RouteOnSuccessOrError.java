@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.springwebflux.server;
 
 import static datadog.trace.api.KnownTags.REQUEST_PREDICATE;
 import static datadog.trace.bootstrap.instrumentation.decorator.http.HttpResourceDecorator.HTTP_RESOURCE_DECORATOR;
-
 import datadog.trace.api.appsec.route.NormalizedRouteHelper;
 import datadog.trace.api.cache.DDCache;
 import datadog.trace.api.cache.DDCaches;
@@ -17,29 +16,27 @@ import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerRequest;
 
 public class RouteOnSuccessOrError implements Consumer<HandlerFunction<?>> {
-
   private static final Pattern SPECIAL_CHARACTERS_REGEX = Pattern.compile("[\\(\\)&|]");
   private static final Pattern SPACES_REGEX = Pattern.compile("[ \\t]+");
   private static final Pattern ROUTER_FUNCTION_REGEX = Pattern.compile("\\s*->.*$");
   private static final Pattern METHOD_REGEX =
       Pattern.compile("^(GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH) ");
   private static final Function<String, String> PATH_EXTRACTOR =
-      arg ->
-          METHOD_REGEX
-              .matcher(
-                  SPACES_REGEX
-                      .matcher(SPECIAL_CHARACTERS_REGEX.matcher(arg).replaceAll(""))
-                      .replaceAll(" ")
-                      .trim())
-              .replaceAll("");
-
+      arg -> METHOD_REGEX
+    .matcher(SPACES_REGEX
+      .matcher(SPECIAL_CHARACTERS_REGEX.matcher(arg).replaceAll(""))
+      .replaceAll(" ")
+      .trim()
+    )
+    .replaceAll("");
   private static final DDCache<String, String> PARSED_ROUTE_CACHE = DDCaches.newFixedSizeCache(64);
-
   private final RouterFunction routerFunction;
   private final ServerRequest serverRequest;
 
   public RouteOnSuccessOrError(
-      final RouterFunction routerFunction, final ServerRequest serverRequest) {
+      final RouterFunction routerFunction,
+      final ServerRequest serverRequest
+  ) {
     this.routerFunction = routerFunction;
     this.serverRequest = serverRequest;
   }
@@ -49,7 +46,8 @@ public class RouteOnSuccessOrError implements Consumer<HandlerFunction<?>> {
     // Router functions containing lambda predicates should not end up in span tags since they are
     // confusing
     if (routerFunctionString.startsWith(
-        "org.springframework.web.reactive.function.server.RequestPredicates$$Lambda")) {
+        "org.springframework.web.reactive.function.server.RequestPredicates$$Lambda"
+    )) {
       return null;
     } else {
       return ROUTER_FUNCTION_REGEX.matcher(routerFunctionString).replaceFirst("");
@@ -69,7 +67,9 @@ public class RouteOnSuccessOrError implements Consumer<HandlerFunction<?>> {
     }
     final String predicateString = parsePredicateString();
     if (predicateString != null) {
-      final AgentSpan span = (AgentSpan) serverRequest.attributes().get(AdviceUtils.SPAN_ATTRIBUTE);
+      final AgentSpan span = (AgentSpan) serverRequest
+        .attributes()
+        .get(AdviceUtils.SPAN_ATTRIBUTE);
       if (span != null) {
         span.setTag(REQUEST_PREDICATE, predicateString);
       }

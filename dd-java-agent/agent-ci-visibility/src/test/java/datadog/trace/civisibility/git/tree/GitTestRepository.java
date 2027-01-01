@@ -2,7 +2,6 @@ package datadog.trace.civisibility.git.tree;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.mockito.Mockito.mock;
-
 import datadog.communication.util.IOUtils;
 import datadog.trace.api.civisibility.telemetry.CiVisibilityMetricCollector;
 import datadog.trace.civisibility.utils.ShellCommandExecutor;
@@ -16,47 +15,47 @@ public final class GitTestRepository {
   static final String HEAD_SHA = "5b6f3a6dab5972d73a56dff737bd08d995255c08";
   static final String OLD_COMMIT_SHA = "98cd7c8e9cf71e02dc28bd9b13928bee0f85b74c";
 
-  private GitTestRepository() {}
+  private GitTestRepository() {
+  }
 
   static ShellCommandExecutor sha256Fixture(Path checkout) throws Exception {
     Files.createDirectories(checkout);
     ShellCommandExecutor command =
         new ShellCommandExecutor(checkout.toFile(), GIT_COMMAND_TIMEOUT_MILLIS);
     git(command, "init", "--object-format=sha256");
-    String tree =
-        command
-            .executeCommand(
-                IOUtils::readFully,
-                new byte[0],
-                "git",
-                "hash-object",
-                "-w",
-                "-t",
-                "tree",
-                "--stdin")
-            .trim();
+    String tree = command
+      .executeCommand(
+          IOUtils::readFully,
+          new byte[0],
+          "git",
+          "hash-object",
+          "-w",
+          "-t",
+          "tree",
+          "--stdin"
+      )
+      .trim();
     String person = "Test <test@example.com> " + System.currentTimeMillis() / 1000 + " +0000";
-    String head =
-        writeObject(
-            command,
-            "tree " + tree + "\nauthor " + person + "\ncommitter " + person + "\n\nhead\n");
+    String head = writeObject(
+        command,
+        "tree " + tree + "\nauthor " + person + "\ncommitter " + person + "\n\nhead\n"
+    );
     git(command, "update-ref", "HEAD", head);
     return command;
   }
 
   static String selectedCommit(ShellCommandExecutor command) throws Exception {
-    String selected =
-        writeCommit(
-            command,
-            git(command, "rev-parse", "HEAD^{tree}"),
-            git(command, "rev-parse", "HEAD"),
-            "selected");
+    String selected = writeCommit(
+        command,
+        git(command, "rev-parse", "HEAD^{tree}"),
+        git(command, "rev-parse", "HEAD"),
+        "selected"
+    );
     git(command, "update-ref", "refs/heads/selected", selected);
     return selected;
   }
 
-  static void replaceExecutor(ShellGitClient client, ShellCommandExecutor executor)
-      throws Exception {
+  static void replaceExecutor(ShellGitClient client, ShellCommandExecutor executor) throws Exception {
     java.lang.reflect.Field field = ShellGitClient.class.getDeclaredField("commandExecutor");
     field.setAccessible(true);
     field.set(client, executor);
@@ -79,7 +78,8 @@ public final class GitTestRepository {
         checkout.toString(),
         since,
         1000,
-        GIT_COMMAND_TIMEOUT_MILLIS);
+        GIT_COMMAND_TIMEOUT_MILLIS
+    );
   }
 
   static String writeObject(ShellCommandExecutor command, String object) throws Exception {
@@ -88,12 +88,22 @@ public final class GitTestRepository {
   }
 
   static String writeCommit(
-      ShellCommandExecutor command, String tree, String parent, String message) throws Exception {
+      ShellCommandExecutor command,
+      String tree,
+      String parent,
+      String message
+  ) throws Exception {
     String person = "Test <test@example.com> " + System.currentTimeMillis() / 1000 + " +0000";
     return writeObject(
         command,
         String.format(
             "tree %s\nparent %s\nauthor %s\ncommitter %s\n\n%s\n",
-            tree, parent, person, person, message));
+            tree,
+            parent,
+            person,
+            person,
+            message
+        )
+    );
   }
 }

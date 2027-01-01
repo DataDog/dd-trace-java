@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.redisson30;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.test.junit.utils.config.WithConfig;
 import datadog.trace.test.junit.utils.config.WithConfigExtension;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 // not that test carries a @WithConfig
 @ExtendWith(WithConfigExtension.class)
 class PoolValidationEnablementForkedTest {
-
   @Test
   void onByDefault() {
     assertTrue(RedissonInstrumentation.poolValidationEnabled());
@@ -29,7 +27,9 @@ class PoolValidationEnablementForkedTest {
     assertFalse(RedissonInstrumentation.poolValidationEnabled());
   }
 
-  /** The opt-out holds even when redisson is the only integration enabled. */
+  /**
+   * The opt-out holds even when redisson is the only integration enabled.
+   */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.redisson.enabled", value = "true")
@@ -38,7 +38,9 @@ class PoolValidationEnablementForkedTest {
     assertFalse(RedissonInstrumentation.poolValidationEnabled());
   }
 
-  /** Unset, it stays on when redisson is the only integration enabled. */
+  /**
+   * Unset, it stays on when redisson is the only integration enabled.
+   */
   @Test
   @WithConfig(key = "integrations.enabled", value = "false")
   @WithConfig(key = "trace.redisson.enabled", value = "true")

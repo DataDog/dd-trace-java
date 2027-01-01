@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import com.azure.cosmos.implementation.RxDocumentServiceResponse;
 import datadog.context.Context;
 import datadog.context.ContextScope;
@@ -16,38 +15,36 @@ import org.reactivestreams.Subscription;
 import reactor.core.CoreSubscriber;
 
 class TracingCosmosSubscriberTest extends AbstractInstrumentationTest {
-
   @Test
   void forwardsSubscriptionUnderParentAndDemandUnderRequestSpan() {
     AtomicLong onSubscribeSpan = new AtomicLong();
     AtomicLong demandSpan = new AtomicLong();
-    Subscription transport =
-        new Subscription() {
-          @Override
-          public void request(long n) {
-            demandSpan.set(activeSpanId());
-          }
+    Subscription transport = new Subscription() {
+      @Override
+      public void request(long n) {
+        demandSpan.set(activeSpanId());
+      }
 
-          @Override
-          public void cancel() {}
-        };
+      @Override
+      public void cancel() {}
+    };
     CoreSubscriber<RxDocumentServiceResponse> downstream =
         new CoreSubscriber<RxDocumentServiceResponse>() {
-          @Override
-          public void onSubscribe(Subscription subscription) {
-            onSubscribeSpan.set(activeSpanId());
-            subscription.request(1);
-          }
+      @Override
+      public void onSubscribe(Subscription subscription) {
+        onSubscribeSpan.set(activeSpanId());
+        subscription.request(1);
+      }
 
-          @Override
-          public void onNext(RxDocumentServiceResponse response) {}
+      @Override
+      public void onNext(RxDocumentServiceResponse response) {}
 
-          @Override
-          public void onError(Throwable error) {}
+      @Override
+      public void onError(Throwable error) {}
 
-          @Override
-          public void onComplete() {}
-        };
+      @Override
+      public void onComplete() {}
+    };
 
     AgentSpan parent = startSpan("test", "parent");
     AgentSpan request;

@@ -2,7 +2,6 @@ package org.example;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.intuit.karate.Results;
 import com.intuit.karate.Runner;
 import java.util.concurrent.Callable;
@@ -13,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 public class TestSucceedOverlappingRunnersKarate {
-
   @Test
   public void test() throws Exception {
     ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -30,11 +28,11 @@ public class TestSucceedOverlappingRunnersKarate {
 
   // Karate's report writing is not safe for concurrent runs sharing a report directory
   private static Callable<Results> run(String name) {
-    return () ->
-        Runner.path("classpath:org/example/test_overlapping_runners.feature")
-            .reportDir(KarateReports.OUTPUT_DIRECTORY + "/overlapping-" + name)
-            .backupReportDir(false)
-            .outputHtmlReport(false)
-            .parallel(1);
+    return () -> Runner
+      .path("classpath:org/example/test_overlapping_runners.feature")
+      .reportDir(KarateReports.OUTPUT_DIRECTORY + "/overlapping-" + name)
+      .backupReportDir(false)
+      .outputHtmlReport(false)
+      .parallel(1);
   }
 }

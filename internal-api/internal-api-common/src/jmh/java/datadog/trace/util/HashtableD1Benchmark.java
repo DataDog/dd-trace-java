@@ -1,7 +1,6 @@
 package datadog.trace.util;
 
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -167,10 +166,8 @@ import org.openjdk.jmh.infra.Blackhole;
 @OutputTimeUnit(MICROSECONDS)
 @Threads(8)
 public class HashtableD1Benchmark {
-
   static final int N_KEYS = 64;
   static final int CAPACITY = 128;
-
   static final String[] SOURCE_KEYS = new String[N_KEYS];
 
   static {
@@ -187,7 +184,9 @@ public class HashtableD1Benchmark {
     }
   }
 
-  /** Reusable iteration consumer — avoids per-call lambda capture allocation. */
+  /**
+   * Reusable iteration consumer — avoids per-call lambda capture allocation.
+   */
   static final class BhD1Consumer implements Consumer<D1Counter> {
     Blackhole bh;
 
@@ -274,7 +273,9 @@ public class HashtableD1Benchmark {
     s.table.forEach(s.consumer);
   }
 
-  /** {@link #iterate_hashtable} with the loop in this frame: a cursor instead of a consumer. */
+  /**
+   * {@link #iterate_hashtable} with the loop in this frame: a cursor instead of a consumer.
+   */
   @Benchmark
   public void iterate_hashtable_cursor(D1State s, Blackhole bh) {
     Cursor<D1Counter> cursor = s.table.cursor();

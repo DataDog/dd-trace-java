@@ -4,7 +4,9 @@ import datadog.trace.common.writer.RemoteApi;
 import javax.annotation.Nullable;
 import okhttp3.HttpUrl;
 
-/** Sends chunks of OTLP data. */
+/**
+ * Sends chunks of OTLP data.
+ */
 public interface OtlpSender {
   RemoteApi.Response send(OtlpPayload payload);
 

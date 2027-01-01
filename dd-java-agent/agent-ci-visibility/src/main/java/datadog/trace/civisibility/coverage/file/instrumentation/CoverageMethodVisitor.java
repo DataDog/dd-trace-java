@@ -11,7 +11,10 @@ public class CoverageMethodVisitor extends MethodVisitor {
   private boolean probeInserted;
 
   protected CoverageMethodVisitor(
-      MethodVisitor mv, String className, Predicate<String> instrumentationFilter) {
+      MethodVisitor mv,
+      String className,
+      Predicate<String> instrumentationFilter
+  ) {
     this(mv, className, instrumentationFilter, true);
   }
 
@@ -19,7 +22,8 @@ public class CoverageMethodVisitor extends MethodVisitor {
       MethodVisitor mv,
       String className,
       Predicate<String> instrumentationFilter,
-      boolean recordMethodEntry) {
+      boolean recordMethodEntry
+  ) {
     super(Opcodes.ASM9, mv);
     this.className = className;
     this.instrumentationFilter = instrumentationFilter;

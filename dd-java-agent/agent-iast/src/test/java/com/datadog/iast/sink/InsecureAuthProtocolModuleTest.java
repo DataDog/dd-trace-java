@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.RequestEndedHandler;
 import com.datadog.iast.model.Evidence;
@@ -26,12 +25,10 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class InsecureAuthProtocolModuleTest extends IastModuleImplJavaTestBase {
-
   private static final String BASIC_HEADER_VALUE = "Basic YWxhZGRpbjpvcGVuc2VzYW1l";
-
   private static final String DIGEST_HEADER_VALUE =
-      "Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102\", opaque=\"5ccc069c\"";
-
+      "Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102\", "
+      + "opaque=\"5ccc069c\"";
   private InsecureAuthProtocolModule module;
 
   @BeforeEach
@@ -56,10 +53,8 @@ class InsecureAuthProtocolModuleTest extends IastModuleImplJavaTestBase {
     RequestEndedHandler handler = new RequestEndedHandler(dependencies);
     ctx.setAuthorization(headerValue(value));
     when(span.getTags()).thenReturn(TagMap.fromMap(singletonMap("http.status_code", statusCode)));
-
     // when
     Flow<Void> flow = handler.apply(reqCtx, span);
-
     // then
     assertEquals(Flow.Action.Noop.INSTANCE, flow.getAction());
     assertNull(flow.getResult());
@@ -77,7 +72,6 @@ class InsecureAuthProtocolModuleTest extends IastModuleImplJavaTestBase {
   void ignoreIfContextIsNull() {
     // when
     module.onRequestEnd(null, null);
-
     // then
     verifyNoInteractions(reporter, traceSegment);
   }

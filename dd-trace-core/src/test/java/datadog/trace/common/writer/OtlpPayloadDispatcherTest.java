@@ -20,7 +20,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
@@ -55,12 +54,11 @@ import org.tabletest.junit.TableTest;
 
 @ExtendWith(MockitoExtension.class)
 class OtlpPayloadDispatcherTest {
-  @Mock OtlpSender sender;
-
+  @Mock
+  OtlpSender sender;
   private static final String INFLIGHT = "otel.sdk.exporter.span.inflight";
   private static final String EXPORTED = "otel.sdk.exporter.span.exported";
   private static final String DURATION = "otel.sdk.exporter.operation.duration";
-
   TestCollector collector = new TestCollector();
 
   @BeforeAll
@@ -83,7 +81,6 @@ class OtlpPayloadDispatcherTest {
     dispatcher.addTrace(trace);
     assertEquals(collector.spansToExport, trace);
     dispatcher.flush();
-
     // expect two spans to be exported
     ArgumentCaptor<OtlpPayload> captor = ArgumentCaptor.forClass(OtlpPayload.class);
     verify(sender).send(captor.capture());
@@ -122,7 +119,6 @@ class OtlpPayloadDispatcherTest {
     dispatcher.addTrace(asList(drop1, keep, drop2));
     assertEquals(collector.spansToExport, singletonList(keep));
     dispatcher.flush();
-
     // expect only one span to be exported
     ArgumentCaptor<OtlpPayload> captor = ArgumentCaptor.forClass(OtlpPayload.class);
     verify(sender).send(captor.capture());
@@ -145,7 +141,6 @@ class OtlpPayloadDispatcherTest {
     collector.fakeSizeInBytes = Integer.MAX_VALUE;
 
     dispatcher.addTrace(singletonList(sampledSpan()));
-
     // no explicit dispatcher.flush() call
     ArgumentCaptor<OtlpPayload> captor = ArgumentCaptor.forClass(OtlpPayload.class);
     verify(sender).send(captor.capture());
@@ -155,7 +150,8 @@ class OtlpPayloadDispatcherTest {
   @Test
   void belowFlushThresholdDoesNotTriggerProactiveFlush() {
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
-    collector.fakeSizeInBytes = (5 << 20) - 1; // one byte under FLUSH_THRESHOLD_BYTES
+    // one byte under FLUSH_THRESHOLD_BYTES
+    collector.fakeSizeInBytes = (5 << 20) - 1;
 
     dispatcher.addTrace(singletonList(sampledSpan()));
 
@@ -165,7 +161,8 @@ class OtlpPayloadDispatcherTest {
   @Test
   void atFlushThresholdTriggersProactiveFlush() {
     OtlpPayloadDispatcher dispatcher = dispatcher(HTTP_PROTOBUF, NO_OP);
-    collector.fakeSizeInBytes = 5 << 20; // exactly FLUSH_THRESHOLD_BYTES
+    // exactly FLUSH_THRESHOLD_BYTES
+    collector.fakeSizeInBytes = 5 << 20;
 
     dispatcher.addTrace(singletonList(sampledSpan()));
 
@@ -266,7 +263,11 @@ class OtlpPayloadDispatcherTest {
   })
   // spotless:on
   void successfulExportRecordsSpanExporterMetrics(
-      OtlpConfig.Protocol protocol, String type, String statusKey, String status) {
+      OtlpConfig.Protocol protocol,
+      String type,
+      String statusKey,
+      String status
+  ) {
     String host = "collector-ok-" + protocol.name().toLowerCase();
     OtlpPayloadDispatcher dispatcher = metricsDispatcher(protocol, host);
 
@@ -276,7 +277,8 @@ class OtlpPayloadDispatcherTest {
     OtelMetricCollector metrics = collect();
     assertEquals(0L, onlyPoint(metrics, INFLIGHT, host).value.longValue());
     DataPointEntry exported = onlyPoint(metrics, EXPORTED, host);
-    assertEquals(2L, exported.value.longValue()); // the dropped span isn't exported
+    // the dropped span isn't exported
+    assertEquals(2L, exported.value.longValue());
     assertEquals(type, exported.attrs.get("otel.component.type"));
     assertEquals("4318", exported.attrs.get("server.port"));
     assertFalse(exported.attrs.containsKey("error.type"));
@@ -308,7 +310,8 @@ class OtlpPayloadDispatcherTest {
     OtlpPayloadDispatcher dispatcher = metricsDispatcher(HTTP_PROTOBUF, host);
 
     dispatcher.addTrace(singletonList(sampledSpan()));
-    dispatcher.flush(); // the exception is still swallowed
+    // the exception is still swallowed
+    dispatcher.flush();
 
     OtelMetricCollector metrics = collect();
     assertEquals(0L, onlyPoint(metrics, INFLIGHT, host).value.longValue());
@@ -334,12 +337,17 @@ class OtlpPayloadDispatcherTest {
   }
 
   private OtlpPayloadDispatcher dispatcher(
-      OtlpConfig.Protocol protocol, HealthMetrics healthMetrics) {
+      OtlpConfig.Protocol protocol,
+      HealthMetrics healthMetrics
+  ) {
     return new OtlpPayloadDispatcher(
         sender,
         collector,
         ExportRecorder.create(
-            healthMetrics, OtelExporterId.otlp(SPAN, protocol, sender.destination())));
+            healthMetrics,
+            OtelExporterId.otlp(SPAN, protocol, sender.destination())
+        )
+    );
   }
 
   /**
@@ -360,10 +368,11 @@ class OtlpPayloadDispatcherTest {
   }
 
   private static DataPointEntry onlyPoint(OtelMetricCollector metrics, String metric, String host) {
-    List<DataPointEntry> points =
-        metrics.points(metric).stream()
-            .filter(point -> host.equals(point.attrs.get("server.address")))
-            .collect(toList());
+    List<DataPointEntry> points = metrics
+      .points(metric)
+      .stream()
+      .filter(point -> host.equals(point.attrs.get("server.address")))
+      .collect(toList());
     assertEquals(1, points.size(), metric + " points of " + host);
     return points.get(0);
   }
@@ -401,10 +410,8 @@ class OtlpPayloadDispatcherTest {
    */
   private static class TestCollector extends OtlpTraceCollector {
     final List<CoreSpan<?>> spansToExport = new ArrayList<>();
-
     // lets tests drive the proactive-flush threshold independently of spansToExport
     int fakeSizeInBytes;
-
     // lets tests simulate a collectTraces() failure, e.g. a buffer overflow on the held-back span
     boolean throwOnCollect;
 
@@ -431,7 +438,10 @@ class OtlpPayloadDispatcherTest {
         // number of bytes returned represents the number of exported spans
         int contentLength = spansToExport.size();
         return new OtlpPayload(
-            ByteBuffer.allocate(contentLength), "application/octet-stream", contentLength);
+            ByteBuffer.allocate(contentLength),
+            "application/octet-stream",
+            contentLength
+        );
       } finally {
         spansToExport.clear();
       }

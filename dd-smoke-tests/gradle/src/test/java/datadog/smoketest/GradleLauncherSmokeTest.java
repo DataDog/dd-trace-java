@@ -31,22 +31,17 @@ import org.tabletest.junit.TableTest;
  * injected into the Gradle Daemon.
  */
 class GradleLauncherSmokeTest extends AbstractGradleTest {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(GradleLauncherSmokeTest.class);
-
   private static final int GRADLE_BUILD_TIMEOUT_MILLIS = 90_000;
   private static final int GRADLE_STOP_TIMEOUT_MILLIS = 30_000;
   private static final int GRADLE_WRAPPER_RETRIES = 3;
-
   private static final String[] WRAPPER_FILES = {
-    "gradlew",
-    "gradlew.bat",
-    "gradle/wrapper/gradle-wrapper.jar",
-    "gradle/wrapper/gradle-wrapper.properties"
+      "gradlew",
+      "gradlew.bat",
+      "gradle/wrapper/gradle-wrapper.jar",
+      "gradle/wrapper/gradle-wrapper.properties"
   };
-
   private static final String JAVA_HOME = buildJavaHome();
-
   private Path gradleUserHome;
   private Path wrapperCacheDir;
   private final Set<String> exercisedVersions = new LinkedHashSet<>();
@@ -109,13 +104,15 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     "latest-from-cmd-line     | latest        | -Duser.country=VALUE_FROM_CMD_LINE"
   })
   void testGradleLauncherInjectsTracerIntoGradleDaemon(
-      String gradleVersion, String gradleDaemonCmdLineParams) throws Exception {
+      String gradleVersion,
+      String gradleDaemonCmdLineParams
+  ) throws Exception {
     String resolvedGradleVersion =
         "latest".equals(gradleVersion) ? LATEST_GRADLE_VERSION : gradleVersion;
-    String cmdLineParams =
-        (gradleDaemonCmdLineParams == null || gradleDaemonCmdLineParams.isEmpty())
-            ? null
-            : gradleDaemonCmdLineParams;
+    String cmdLineParams = (gradleDaemonCmdLineParams == null
+        || gradleDaemonCmdLineParams.isEmpty())
+        ? null
+        : gradleDaemonCmdLineParams;
 
     givenGradleVersionIsCompatibleWithCurrentJvm(resolvedGradleVersion);
     Path outerDistDir = ensureDependenciesDownloaded(resolvedGradleVersion);
@@ -125,7 +122,9 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     Map<String, String> versionMap = new HashMap<>();
     versionMap.put("gradle-version", resolvedGradleVersion);
     versionMap.put(
-        "gradle-distribution-url", GradleDistribution.uriPropertiesValueFor(resolvedGradleVersion));
+        "gradle-distribution-url",
+        GradleDistribution.uriPropertiesValueFor(resolvedGradleVersion)
+    );
     replacements.put("gradle-wrapper.properties", versionMap);
     givenGradleProjectFiles("test-gradle-wrapper", replacements);
     // we want to check that instrumentation works with different wrapper versions too
@@ -141,7 +140,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
         // Verify that existing Gradle Daemon JVM args are preserved: org.gradle.jvmargs provided
         // on the command line (if present), otherwise org.gradle.jvmargs from gradle.properties.
         // "user.country" is used, as Gradle will filter out properties it is not aware of.
-        cmdLineParams != null ? cmdLineParams : "-Duser.country=VALUE_FROM_GRADLE_PROPERTIES_FILE");
+        cmdLineParams != null ? cmdLineParams : "-Duser.country=VALUE_FROM_GRADLE_PROPERTIES_FILE"
+    );
   }
 
   private void givenGradleWrapper(String gradleVersion) throws Exception {
@@ -169,17 +169,20 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
             "--no-daemon",
             "wrapper",
             "--gradle-version",
-            gradleVersion);
+            gradleVersion
+        );
         GradleDistribution.rewriteWrapperDistributionUrl(projectFolder, gradleVersion);
         cacheWrapperFiles(projectFolder, cachedVersionDir);
         return;
       } catch (ShellCommandExecutor.ShellCommandFailedException e) {
         LOGGER.warn("Failed gradle wrapper resolution with exception: ", e);
-        Thread.sleep(2000); // small delay for rapid retries on network issues
+        // small delay for rapid retries on network issues
+        Thread.sleep(2000);
       }
     }
     throw new AssertionError(
-        "Tried " + GRADLE_WRAPPER_RETRIES + " times to execute gradle wrapper command and failed");
+        "Tried " + GRADLE_WRAPPER_RETRIES + " times to execute gradle wrapper command and failed"
+    );
   }
 
   /**
@@ -192,13 +195,13 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     if (targetGradleUserHome == null || outerDistDir == null || !Files.isDirectory(outerDistDir)) {
       return;
     }
-    Path outerDistsRoot =
-        GradleUserHomeLookup.gradleUserHome()
-            .toPath()
-            .toAbsolutePath()
-            .normalize()
-            .resolve("wrapper")
-            .resolve("dists");
+    Path outerDistsRoot = GradleUserHomeLookup
+      .gradleUserHome()
+      .toPath()
+      .toAbsolutePath()
+      .normalize()
+      .resolve("wrapper")
+      .resolve("dists");
     Path normalizedOuterDistDir = outerDistDir.toAbsolutePath().normalize();
     Path outerChecksumDir = normalizedOuterDistDir.getParent();
     if (outerChecksumDir == null
@@ -232,7 +235,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
       LOGGER.warn(
           "Could not seed private wrapper distribution from {}; wrapper will download locally",
           outerDistDir,
-          e);
+          e
+      );
     }
   }
 
@@ -241,8 +245,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
       return false;
     }
     try (Stream<Path> entries = Files.list(checksumDir)) {
-      return entries.anyMatch(
-          entry -> Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".ok"));
+      return entries.anyMatch(entry -> Files.isRegularFile(entry)
+          && entry.getFileName().toString().endsWith(".ok"));
     } catch (IOException e) {
       return false;
     }
@@ -250,35 +254,32 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
 
   private static void mirrorDirectory(Path sourceRoot, Path targetRoot) throws IOException {
     boolean[] hardlinkSupported = {true};
-    Files.walkFileTree(
-        sourceRoot,
-        new SimpleFileVisitor<Path>() {
-          @Override
-          public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
-              throws IOException {
-            Files.createDirectories(targetRoot.resolve(sourceRoot.relativize(dir)));
-            return FileVisitResult.CONTINUE;
-          }
+    Files.walkFileTree(sourceRoot, new SimpleFileVisitor<Path>() {
+      @Override
+      public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+          throws IOException {
+        Files.createDirectories(targetRoot.resolve(sourceRoot.relativize(dir)));
+        return FileVisitResult.CONTINUE;
+      }
 
-          @Override
-          public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
-              throws IOException {
-            Path target = targetRoot.resolve(sourceRoot.relativize(file));
-            if (Files.exists(target)) {
-              return FileVisitResult.CONTINUE;
-            }
-            if (hardlinkSupported[0]) {
-              try {
-                Files.createLink(target, file);
-                return FileVisitResult.CONTINUE;
-              } catch (UnsupportedOperationException | IOException e) {
-                hardlinkSupported[0] = false;
-              }
-            }
-            Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES);
+      @Override
+      public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+        Path target = targetRoot.resolve(sourceRoot.relativize(file));
+        if (Files.exists(target)) {
+          return FileVisitResult.CONTINUE;
+        }
+        if (hardlinkSupported[0]) {
+          try {
+            Files.createLink(target, file);
             return FileVisitResult.CONTINUE;
+          } catch (UnsupportedOperationException | IOException e) {
+            hardlinkSupported[0] = false;
           }
-        });
+        }
+        Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES);
+        return FileVisitResult.CONTINUE;
+      }
+    });
   }
 
   private static void cacheWrapperFiles(Path sourceProjectDir, Path cachedVersionDir)
@@ -334,8 +335,7 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
     }
 
     try {
-      return shellCommandExecutor.executeCommand(
-          IOUtils::readFully, command.toArray(new String[0]));
+      return shellCommandExecutor.executeCommand(IOUtils::readFully, command.toArray(new String[0]));
     } catch (Exception e) {
       System.out.println("==============================================================");
       System.out.println("Gradle Launcher execution failed with exception:\n " + e.getMessage());
@@ -357,7 +357,8 @@ class GradleLauncherSmokeTest extends AbstractGradleTest {
         throw new AssertionFailedError(
             "Gradle Daemon start command does not contain " + token,
             token,
-            String.valueOf(daemonStartCommandLog));
+            String.valueOf(daemonStartCommandLog)
+        );
       }
     }
   }

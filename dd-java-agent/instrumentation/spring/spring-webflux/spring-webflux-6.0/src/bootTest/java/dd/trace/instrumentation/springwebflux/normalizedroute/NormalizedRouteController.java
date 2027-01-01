@@ -4,10 +4,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
-/** Annotated routes of {@link NormalizedRouteApplication}. */
+/**
+ * Annotated routes of {@link NormalizedRouteApplication}.
+ */
 @RestController
 public class NormalizedRouteController {
-
   @GetMapping("/regex/{id:\\d+}")
   public Mono<String> regex() {
     return Mono.just("ok");

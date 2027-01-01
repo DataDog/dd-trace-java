@@ -3,7 +3,6 @@ package com.datadog.iast.taint;
 import static datadog.trace.api.iast.SourceTypes.NONE;
 import static datadog.trace.api.iast.VulnerabilityMarks.NOT_MARKED;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import datadog.trace.api.iast.Taintable;
@@ -15,14 +14,15 @@ import java.util.List;
  * marked section becomes a tainted range.
  */
 public final class TaintUtils {
-
   public static final String OPEN_MARK = "==>";
-
   public static final String CLOSE_MARK = "<==";
 
-  private TaintUtils() {}
+  private TaintUtils() {
+  }
 
-  /** Renders {@code s} with each range surrounded by the open and close marks. */
+  /**
+   * Renders {@code s} with each range surrounded by the open and close marks.
+   */
   public static String taintFormat(final String s, final Range[] ranges) {
     if (ranges == null || ranges.length == 0) {
       return s;
@@ -52,7 +52,9 @@ public final class TaintUtils {
     return fromTaintFormat(s, NOT_MARKED);
   }
 
-  /** Parses the marked sections of {@code s} as ranges with the given mark. */
+  /**
+   * Parses the marked sections of {@code s} as ranges with the given mark.
+   */
   public static Range[] fromTaintFormat(final String s, final int mark) {
     if (s == null || s.isEmpty()) {
       return null;
@@ -78,7 +80,9 @@ public final class TaintUtils {
     return ranges.isEmpty() ? null : ranges.toArray(new Range[0]);
   }
 
-  /** Removes the marks from {@code s}, always returning a new string instance. */
+  /**
+   * Removes the marks from {@code s}, always returning a new string instance.
+   */
   public static String getStringFromTaintFormat(final String s) {
     if (s == null) {
       return null;
@@ -112,12 +116,19 @@ public final class TaintUtils {
   }
 
   public static TaintedObject taintObject(
-      final TaintedObjects tos, final Object target, final Source source) {
+      final TaintedObjects tos,
+      final Object target,
+      final Source source
+  ) {
     return taintObject(tos, target, source, NOT_MARKED);
   }
 
   public static TaintedObject taintObject(
-      final TaintedObjects tos, final Object target, final Source source, final int mark) {
+      final TaintedObjects tos,
+      final Object target,
+      final Source source,
+      final int mark
+  ) {
     if (target instanceof Taintable) {
       ((Taintable) target).$$DD$setSource(source);
     } else if (target instanceof CharSequence) {
@@ -132,9 +143,10 @@ public final class TaintUtils {
     return addFromTaintFormat(tos, s, NOT_MARKED);
   }
 
-  /** Taints the unmarked version of {@code s} with the marked ranges and returns it. */
-  public static String addFromTaintFormat(
-      final TaintedObjects tos, final String s, final int mark) {
+  /**
+   * Taints the unmarked version of {@code s} with the marked ranges and returns it.
+   */
+  public static String addFromTaintFormat(final TaintedObjects tos, final String s, final int mark) {
     Range[] ranges = fromTaintFormat(s, mark);
     if (ranges == null || ranges.length == 0) {
       return s;

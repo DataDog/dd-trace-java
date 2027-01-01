@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.datadog.iast.model.Range;
@@ -38,9 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class TaintedMapTest extends DDJavaSpecification {
-
   private static final Range[] NO_RANGES = new Range[0];
-
   private Logger logger;
   private Level defaultLevel;
 
@@ -61,25 +58,19 @@ class TaintedMapTest extends DDJavaSpecification {
     TaintedMap map = new TaintedMap.TaintedMapImpl();
     Object object = new Object();
     TaintedObject tainted = new TaintedObject(object, NO_RANGES);
-
     // expect
     assertEquals(0, size(map));
     assertEquals(0, map.count());
-
     // when
     map.put(tainted);
-
     // then
     assertEquals(1, size(map));
     assertEquals(1, map.count());
-
     // and
     assertNotNull(map.get(object));
     assertSame(object, map.get(object).get());
-
     // when
     map.clear();
-
     // then
     assertEquals(0, size(map));
     assertEquals(0, map.count());
@@ -90,7 +81,6 @@ class TaintedMapTest extends DDJavaSpecification {
     // given
     TaintedMap map = new TaintedMap.TaintedMapImpl();
     Object object = new Object();
-
     // expect
     assertNull(map.get(object));
     assertEquals(0, size(map));
@@ -109,10 +99,8 @@ class TaintedMapTest extends DDJavaSpecification {
     map.put(new TaintedObject(second, NO_RANGES));
     TaintedObject originalThird = new TaintedObject(third, NO_RANGES);
     map.put(originalThird);
-
     // when
     map.put(new TaintedObject(third, NO_RANGES));
-
     // then
     assertEquals(3, map.count());
     assertSame(originalThird, map.get(third));
@@ -124,7 +112,6 @@ class TaintedMapTest extends DDJavaSpecification {
     int capacity = 256;
     TaintedMap map = new TaintedMap.TaintedMapImpl();
     int nTotalObjects = capacity * 10;
-
     // expect
     for (int index = 0; index < nTotalObjects; index++) {
       Object object = new Object();
@@ -146,7 +133,6 @@ class TaintedMapTest extends DDJavaSpecification {
     AtomicInteger atomic = new AtomicInteger();
     ObjectGen gen = new ObjectGen(capacity, () -> "object_" + atomic.incrementAndGet());
     CircularBuffer<Object> objectBuffer = new CircularBuffer<>(iters);
-
     // when
     for (int iter = 0; iter < iters; iter++) {
       List<TaintedObject> queue = new ArrayList<>();
@@ -168,14 +154,15 @@ class TaintedMapTest extends DDJavaSpecification {
       objectBuffer.add(object);
       map.put(tainted);
     }
-
     // then
     List<TaintedObject> entries = toList(map);
     assertEquals(iters, size(map), entries::toString);
     assertEquals(iters, map.count());
-    long liveEntries = entries.stream().filter(entry -> entry.get() != null).count();
+    long liveEntries = entries
+      .stream()
+      .filter(entry -> entry.get() != null)
+      .count();
     assertEquals(iters, liveEntries);
-
     // and: all objects are as expected
     for (Object object : objectBuffer) {
       TaintedObject tainted = map.get(object);
@@ -191,34 +178,29 @@ class TaintedMapTest extends DDJavaSpecification {
     int nThreads = 16;
     int nObjectsPerThread = 1000;
     TaintedMap map = new TaintedMap.TaintedMapImpl(capacity, nObjectsPerThread, 1, TimeUnit.HOURS);
-
     // and
     ObjectGen gen = new ObjectGen(capacity);
     ExecutorService executorService = Executors.newFixedThreadPool(nThreads);
     try {
       CountDownLatch latch = new CountDownLatch(nThreads);
       List<List<Object>> buckets = gen.genBuckets(nThreads, nObjectsPerThread, ObjectGen.TRUE);
-
       // when: puts from different threads to different buckets
       List<Future<?>> futures = new ArrayList<>();
       for (List<Object> bucket : buckets) {
-        futures.add(
-            executorService.submit(() -> {
-              latch.countDown();
-              latch.await();
-              for (Object object : bucket) {
-                map.put(new TaintedObject(object, NO_RANGES));
-              }
-              return null;
-            }));
+        futures.add(executorService.submit(() -> {
+          latch.countDown();
+          latch.await();
+          for (Object object : bucket) {
+            map.put(new TaintedObject(object, NO_RANGES));
+          }
+          return null;
+        }));
       }
       for (Future<?> future : futures) {
         future.get();
       }
-
       // then
       assertEquals(nThreads, buckets.size());
-
       // and: all objects are as expected
       for (List<Object> bucket : buckets) {
         for (Object object : bucket) {
@@ -237,14 +219,12 @@ class TaintedMapTest extends DDJavaSpecification {
     int capacity = 128;
     int nObjectsPerThread = 32;
     TaintedMap map = new TaintedMap.TaintedMapImpl(capacity, nObjectsPerThread, 1, TimeUnit.HOURS);
-
     // and
     int nThreads = 16;
     ObjectGen gen = new ObjectGen(capacity);
     ExecutorService executorService = Executors.newFixedThreadPool(nThreads);
     try {
       CountDownLatch latch = new CountDownLatch(nThreads);
-
       // when: puts from different threads to any buckets
       List<Future<?>> futures = new ArrayList<>();
       for (int thread = 0; thread < nThreads; thread++) {
@@ -257,24 +237,22 @@ class TaintedMapTest extends DDJavaSpecification {
         }
         Collections.shuffle(taintedObjects);
 
-        futures.add(
-            executorService.submit(() -> {
-              latch.countDown();
-              latch.await();
-              for (TaintedObject tainted : taintedObjects) {
-                if (System.identityHashCode(tainted) % 10 == 0) {
-                  map.clear();
-                }
-                map.put(tainted);
-              }
-              return null;
-            }));
+        futures.add(executorService.submit(() -> {
+          latch.countDown();
+          latch.await();
+          for (TaintedObject tainted : taintedObjects) {
+            if (System.identityHashCode(tainted) % 10 == 0) {
+              map.clear();
+            }
+            map.put(tainted);
+          }
+          return null;
+        }));
       }
       for (Future<?> future : futures) {
         future.get();
       }
       map.clear();
-
       // then
       assertEquals(0, size(map));
       assertEquals(0, map.count());
@@ -286,37 +264,32 @@ class TaintedMapTest extends DDJavaSpecification {
   @Test
   void mapPurgesElementsOnPutGet() {
     // given
-    int capacity = 1; // single bucket
+    // single bucket
+    int capacity = 1;
     TaintedMap map = new TaintedMap.TaintedMapImpl(capacity);
     ObjectGen gen = new ObjectGen(capacity);
     List<TaintedObject> tainted = new ArrayList<>();
     for (Object object : gen.genObjects(5, ObjectGen.TRUE)) {
       tainted.add(new TaintedObject(object, NO_RANGES));
     }
-
     // when: purging the head with put
     map.put(tainted.get(0));
     tainted.get(0).clear();
     map.put(tainted.get(1));
-
     // then
     assertEquals(1, size(map));
     assertEquals(1, map.count());
-
     // when: purging an element in the middle with put
     map.put(tainted.get(2));
     map.put(tainted.get(3));
     tainted.get(2).clear();
     map.put(tainted.get(4));
-
     // then
     assertEquals(3, size(map));
     assertEquals(3, map.count());
-
     // when: purging the tail with get
     tainted.get(4).clear();
     map.get("I am not in the map!!!");
-
     // then
     assertEquals(2, size(map));
     assertEquals(2, map.count());
@@ -327,11 +300,9 @@ class TaintedMapTest extends DDJavaSpecification {
     // setup
     TaintedMap instance = TaintedMap.NoOp.INSTANCE;
     String toTaint = "test";
-
     // when
     // put returns void, the Spock `tainted == null` check was always true
     instance.put(new TaintedObject(toTaint, NO_RANGES));
-
     // then
     assertNull(instance.get(toTaint));
     assertEquals(0, instance.count());
@@ -342,21 +313,23 @@ class TaintedMapTest extends DDJavaSpecification {
   @Test
   void debugInstance() {
     // setup
-    TaintedMap map =
-        new TaintedMap.Debug(
-            new TaintedMap.TaintedMapImpl(
-                TaintedMap.DEFAULT_CAPACITY, Integer.MAX_VALUE, 1, TimeUnit.HOURS));
+    TaintedMap map = new TaintedMap.Debug(
+        new TaintedMap.TaintedMapImpl(
+            TaintedMap.DEFAULT_CAPACITY,
+            Integer.MAX_VALUE,
+            1,
+            TimeUnit.HOURS
+        )
+    );
     int capacity = TaintedMap.Debug.COMPUTE_STATISTICS_INTERVAL;
     ObjectGen gen = new ObjectGen(capacity);
     logger.setLevel(Level.ALL);
-
     // when
     assertDoesNotThrow(() -> {
       for (Object object : gen.genObjects(capacity, ObjectGen.TRUE)) {
         map.put(new TaintedObject(object, NO_RANGES));
       }
     });
-
     // then
     assertEquals(capacity, size(map));
   }
@@ -367,9 +340,13 @@ class TaintedMapTest extends DDJavaSpecification {
     int maxAge = 0;
     TimeUnit maxAgeUnit = TimeUnit.MILLISECONDS;
     MockAgentTaskScheduler purge = new MockAgentTaskScheduler();
-    TaintedMap map =
-        new TaintedMap.TaintedMapImpl(
-            4, TaintedMap.DEFAULT_MAX_BUCKET_SIZE, maxAge, maxAgeUnit, purge);
+    TaintedMap map = new TaintedMap.TaintedMapImpl(
+        4,
+        TaintedMap.DEFAULT_MAX_BUCKET_SIZE,
+        maxAge,
+        maxAgeUnit,
+        purge
+    );
     List<String> items = new ArrayList<>();
     for (int index = 0; index <= 10; index++) {
       items.add(String.valueOf(index));
@@ -377,16 +354,12 @@ class TaintedMapTest extends DDJavaSpecification {
     for (String item : items) {
       map.put(new TaintedObject(item, NO_RANGES));
     }
-
     // when: first purge is called
     purge.triggerAll();
-
     // then: all the items remain in the map and the generation changes
     assertEquals(items.size(), map.count());
-
     // when: second purge is called
     purge.triggerAll();
-
     // then: the items are removed from the map as they belong to the previous generation
     assertEquals(0, map.count());
   }
@@ -401,7 +374,6 @@ class TaintedMapTest extends DDJavaSpecification {
   void flatMode(Verbosity verbosity) {
     // given
     WithConfigExtension.injectSysConfig(IAST_TELEMETRY_VERBOSITY, verbosity.name());
-
     // and
     // the global collector is a no-op until IastSystem starts, register a real one
     IastMetricCollector previousCollector = IastMetricCollector.get();
@@ -411,26 +383,25 @@ class TaintedMapTest extends DDJavaSpecification {
       // and
       // single bucket and only one entry per bucket
       TaintedMap map = new TaintedMap.TaintedMapImpl(1, 1, 1, TimeUnit.HOURS);
-
       // when
       map.put(new TaintedObject("test1", NO_RANGES));
-
       // then
       assertEquals(1, map.count());
       assertEquals("test1", map.iterator().next().get());
       assertTrue(fetchMetrics(collector).isEmpty());
-
       // when
       map.put(new TaintedObject("test2", NO_RANGES));
-
       // then
       assertEquals(1, map.count());
       assertEquals("test2", map.iterator().next().get());
       Collection<IastMetricData> metrics = fetchMetrics(collector);
       if (IastMetric.TAINTED_FLAT_MODE.isEnabled(verbosity)) {
         assertTrue(
-            metrics.stream().anyMatch(data -> data.getMetric() == IastMetric.TAINTED_FLAT_MODE),
-            metrics::toString);
+            metrics
+              .stream()
+              .anyMatch(data -> data.getMetric() == IastMetric.TAINTED_FLAT_MODE),
+            metrics::toString
+        );
       } else {
         assertTrue(metrics.isEmpty(), metrics::toString);
       }
@@ -444,7 +415,9 @@ class TaintedMapTest extends DDJavaSpecification {
     return collector.drain();
   }
 
-  /** Number of entries returned by the map iterator (Groovy {@code Iterable.size()}). */
+  /**
+   * Number of entries returned by the map iterator (Groovy {@code Iterable.size()}).
+   */
   private static int size(TaintedMap map) {
     return toList(map).size();
   }
@@ -458,7 +431,6 @@ class TaintedMapTest extends DDJavaSpecification {
   }
 
   private static class MockAgentTaskScheduler extends AgentTaskScheduler {
-
     private final Map<Object, Task<?>> tasks = new WeakHashMap<>();
 
     MockAgentTaskScheduler() {
@@ -474,7 +446,12 @@ class TaintedMapTest extends DDJavaSpecification {
 
     @Override
     public <T> void weakScheduleAtFixedRate(
-        Task<T> task, T target, long initialDelay, long period, TimeUnit unit) {
+        Task<T> task,
+        T target,
+        long initialDelay,
+        long period,
+        TimeUnit unit
+    ) {
       tasks.put(target, task);
     }
   }

@@ -3,7 +3,6 @@ package com.datadog.openfeature.internal.delivery;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.unmodifiableList;
-
 import com.datadog.openfeature.internal.RuntimeServices;
 import java.net.URI;
 import java.util.ArrayList;
@@ -25,7 +24,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class FlagSelectionRequest {
   private static final Logger LOGGER = LoggerFactory.getLogger(FlagSelectionRequest.class);
-
   // The endpoint limits, shared by every SDK:
   // https://github.com/DataDog/ffe-system-test-data/blob/main/flag-selection/README.md
   static final int MAX_VALUES = 31;
@@ -33,52 +31,54 @@ public final class FlagSelectionRequest {
   // Fastly answers URLs over 8 KB with 414 URI Too Long:
   // https://docs.fastly.com/products/network-services-resource-limits
   static final int MAX_URL_BYTES = 8192;
-
   static final String IGNORED_HEADER = "DD-Flag-Selection-Ignored";
   static final String DROPPED_METRIC = "flag_selection.dropped";
   static final String IGNORED_METRIC = "flag_selection.ignored";
-
   private static final String MALFORMED_SELECTION = "malformed_selection";
   private static final String TOO_MANY_VALUES = "too_many_values";
   private static final String INVALID_KEY_PATTERN = "invalid_key_pattern";
   private static final String INVALID_TAG = "invalid_tag";
   private static final String UNKNOWN_REASON = "unknown";
-  private static final Set<String> IGNORED_REASONS =
-      Set.of(
-          MALFORMED_SELECTION,
-          TOO_MANY_VALUES,
-          INVALID_KEY_PATTERN,
-          INVALID_TAG,
-          "tag_load_failed");
-
+  private static final Set<String> IGNORED_REASONS = Set.of(
+      MALFORMED_SELECTION,
+      TOO_MANY_VALUES,
+      INVALID_KEY_PATTERN,
+      INVALID_TAG,
+      "tag_load_failed"
+  );
   private static final String MALFORMED_LIMIT =
       "flagSelection must be an object with optional tags and keyPatterns string lists";
-  private static final String VALUES_LIMIT = "each list accepts at most " + MAX_VALUES + " values";
+  private static final String VALUES_LIMIT = "each list accepts at most "
+      + MAX_VALUES
+      + " values";
   private static final String KEY_PATTERN_LIMIT =
       "each key pattern is at most " + MAX_VALUE_BYTES + " UTF-8 bytes";
-  private static final String TAG_LIMIT = "each tag is at most " + MAX_VALUE_BYTES + " UTF-8 bytes";
-  private static final String URL_LIMIT = "the request URL is at most " + MAX_URL_BYTES + " bytes";
-
+  private static final String TAG_LIMIT = "each tag is at most "
+      + MAX_VALUE_BYTES
+      + " UTF-8 bytes";
+  private static final String URL_LIMIT = "the request URL is at most "
+      + MAX_URL_BYTES
+      + " bytes";
   private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
   private static final Object[] NO_VALUES = new Object[0];
   private static final char[] HEX = "0123456789ABCDEF".toCharArray();
-
-  /** No selection: all the flags are loaded. */
+  /**
+   * No selection: all the flags are loaded.
+   */
   public static final FlagSelectionRequest NONE = new FlagSelectionRequest(null, null);
-
   private static final FlagSelectionRequest URL_TOO_LONG =
       new FlagSelectionRequest(TOO_MANY_VALUES, URL_LIMIT);
-
   private final List<String> tags;
   private final List<String> keyPatterns;
   // The UTF-8 encodings of the values, computed once for sorting and reused for the request URL.
   private final List<byte[]> utf8Tags;
   private final List<byte[]> utf8KeyPatterns;
-  @Nullable private final String dropReason;
-  @Nullable private final String dropLimit;
+  @Nullable
+  private final String dropReason;
+  @Nullable
+  private final String dropLimit;
 
-  private FlagSelectionRequest(
-      @Nullable final String dropReason, @Nullable final String dropLimit) {
+  private FlagSelectionRequest(@Nullable final String dropReason, @Nullable final String dropLimit) {
     this(emptyList(), emptyList(), dropReason, dropLimit);
   }
 
@@ -86,7 +86,8 @@ public final class FlagSelectionRequest {
       final List<Map.Entry<String, byte[]>> tags,
       final List<Map.Entry<String, byte[]>> keyPatterns,
       @Nullable final String dropReason,
-      @Nullable final String dropLimit) {
+      @Nullable final String dropLimit
+  ) {
     this.tags = keys(tags);
     this.keyPatterns = keys(keyPatterns);
     this.utf8Tags = values(tags);
@@ -104,13 +105,16 @@ public final class FlagSelectionRequest {
    * @return the canonical selection, {@link #NONE}, or the reason it is not sent.
    */
   public static FlagSelectionRequest of(
-      @Nullable final List<?> tags, @Nullable final List<?> keyPatterns) {
+      @Nullable final List<?> tags,
+      @Nullable final List<?> keyPatterns
+  ) {
     final Object[] rawTags;
     final Object[] rawKeyPatterns;
     try {
       rawTags = tags == null ? NO_VALUES : Objects.requireNonNull(tags.toArray());
-      rawKeyPatterns =
-          keyPatterns == null ? NO_VALUES : Objects.requireNonNull(keyPatterns.toArray());
+      rawKeyPatterns = keyPatterns == null
+          ? NO_VALUES
+          : Objects.requireNonNull(keyPatterns.toArray());
     } catch (final RuntimeException e) {
       // For example a list that the application modifies concurrently, or a toArray() that breaks
       // its contract by returning null.
@@ -219,14 +223,14 @@ public final class FlagSelectionRequest {
     return (c >= '\t' && c <= '\r')
         || c == ' '
         || c == '\u0085'
-        || c == '\u00A0'
-        || c == '\u1680'
-        || (c >= '\u2000' && c <= '\u200A')
-        || c == '\u2028'
-        || c == '\u2029'
-        || c == '\u202F'
-        || c == '\u205F'
-        || c == '\u3000';
+        || c == ' '
+        || c == ' '
+        || (c >= ' ' && c <= ' ')
+        || c == ' '
+        || c == ' '
+        || c == ' '
+        || c == ' '
+        || c == '　';
   }
 
   private static boolean anyOverLimit(final List<Map.Entry<String, byte[]>> entries) {
@@ -283,13 +287,12 @@ public final class FlagSelectionRequest {
     if (!hasValues()) {
       return endpoint;
     }
-    final StringBuilder url =
-        new StringBuilder()
-            .append(endpoint.getScheme())
-            .append("://")
-            .append(endpoint.getRawAuthority())
-            .append(endpoint.getRawPath())
-            .append('?');
+    final StringBuilder url = new StringBuilder()
+      .append(endpoint.getScheme())
+      .append("://")
+      .append(endpoint.getRawAuthority())
+      .append(endpoint.getRawPath())
+      .append('?');
     final String query = endpoint.getRawQuery();
     boolean first = query == null || query.isEmpty();
     if (!first) {
@@ -313,7 +316,11 @@ public final class FlagSelectionRequest {
   }
 
   private static void appendParameter(
-      final StringBuilder url, final boolean first, final String name, final byte[] utf8Value) {
+      final StringBuilder url,
+      final boolean first,
+      final String name,
+      final byte[] utf8Value
+  ) {
     if (!first) {
       url.append('&');
     }
@@ -357,7 +364,8 @@ public final class FlagSelectionRequest {
     error(
         "flagSelection was not sent ({}: {}). Loading the full flag configuration.",
         reason,
-        this.dropLimit);
+        this.dropLimit
+    );
   }
 
   /**
@@ -401,25 +409,32 @@ public final class FlagSelectionRequest {
       count(services, IGNORED_METRIC, reason);
       error(
           "flagSelection was ignored by the server ({}). Loaded the full flag configuration.",
-          reason);
+          reason
+      );
     }
   }
 
-  /** Warns, once, that a provider's selection differs from the one already in use. */
+  /**
+   * Warns, once, that a provider's selection differs from the one already in use.
+   */
   public static void warnSecondSelection() {
     if (REPORTED.add("second_selection")) {
       warn(
           "flagSelection differs from the flag selection already in use in this process. Using"
-              + " the first selection.");
+          + " the first selection."
+      );
     }
   }
 
-  /** Warns, once, that Remote Configuration delivery does not support a selection. */
+  /**
+   * Warns, once, that Remote Configuration delivery does not support a selection.
+   */
   public static void warnRemoteConfiguration() {
     if (REPORTED.add("remote_configuration")) {
       warn(
           "flagSelection is not supported when flags are delivered through Remote Config. Loading"
-              + " the full flag configuration.");
+          + " the full flag configuration."
+      );
     }
   }
 
@@ -429,7 +444,10 @@ public final class FlagSelectionRequest {
 
   // A failing metrics or logging backend must not fail the provider.
   private static void count(
-      final RuntimeServices services, final String metric, final String reason) {
+      final RuntimeServices services,
+      final String metric,
+      final String reason
+  ) {
     try {
       services.countMetric(metric, 1, reason);
     } catch (final RuntimeException | LinkageError ignored) {

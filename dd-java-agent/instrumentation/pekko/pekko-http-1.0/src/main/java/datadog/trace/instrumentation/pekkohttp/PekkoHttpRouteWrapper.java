@@ -12,9 +12,12 @@ import scala.runtime.AbstractPartialFunction;
 import scala.runtime.BoxedUnit;
 import scala.util.Try;
 
-/** Isolates a directive invocation until its route result is known. */
+/**
+ * Isolates a directive invocation until its route result is known.
+ */
 public final class PekkoHttpRouteWrapper
-    extends AbstractFunction1<RequestContext, Future<RouteResult>> {
+    extends AbstractFunction1<RequestContext, Future<RouteResult>>
+{
   private final Function1<RequestContext, Future<RouteResult>> delegate;
 
   private PekkoHttpRouteWrapper(Function1<RequestContext, Future<RouteResult>> delegate) {
@@ -22,7 +25,8 @@ public final class PekkoHttpRouteWrapper
   }
 
   public static Function1<RequestContext, Future<RouteResult>> wrap(
-      Function1<RequestContext, Future<RouteResult>> route) {
+      Function1<RequestContext, Future<RouteResult>> route
+  ) {
     return route instanceof PekkoHttpRouteWrapper ? route : new PekkoHttpRouteWrapper(route);
   }
 
@@ -60,12 +64,16 @@ public final class PekkoHttpRouteWrapper
               return BoxedUnit.UNIT;
             }
           },
-          request.executionContext());
+          request.executionContext()
+      );
     }
   }
 
   private static void select(
-      PekkoHttpRouteState parent, PekkoHttpRouteState child, Try<RouteResult> result) {
+      PekkoHttpRouteState parent,
+      PekkoHttpRouteState child,
+      Try<RouteResult> result
+  ) {
     // Exceptions may be converted to a response by an enclosing exception handler.
     if (result.isFailure() || result.get() instanceof RouteResult.Complete) {
       parent.select(child);

@@ -1,7 +1,6 @@
 package com.datadog.openfeature.internal.delivery;
 
 import static com.datadog.openfeature.internal.delivery.Retries.isRetryableStatus;
-
 import com.datadog.openfeature.internal.ConfigurationService;
 import com.datadog.openfeature.internal.RuntimeServices;
 import com.datadog.openfeature.internal.bridge.v1.HealthMetrics;
@@ -33,10 +32,11 @@ import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Polls the flag configuration from the Datadog managed CDN, or a custom HTTP endpoint. */
+/**
+ * Polls the flag configuration from the Datadog managed CDN, or a custom HTTP endpoint.
+ */
 public final class CdnConfigurationSource implements ConfigurationService {
   private static final Logger LOGGER = LoggerFactory.getLogger(CdnConfigurationSource.class);
-
   static final String UFC_RULES_BASED_SERVER_PATH =
       "/api/v2/feature-flagging/config/rules-based/server";
   static final int MAX_ATTEMPTS = 3;
@@ -48,12 +48,13 @@ public final class CdnConfigurationSource implements ConfigurationService {
   private static final long WARNING_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(5);
   // The Agent cuts a service to this many bytes of UTF-8.
   private static final int MAX_SERVICE_BYTES = 100;
-
   private final URI endpoint;
   private final FlagSelectionRequest selection;
   private final boolean selectionSent;
-  @Nullable private final String apiKey;
-  @Nullable private final String service;
+  @Nullable
+  private final String apiKey;
+  @Nullable
+  private final String service;
   private final long pollIntervalMillis;
   private final Duration requestTimeout;
   private final HttpClient httpClient;
@@ -72,13 +73,15 @@ public final class CdnConfigurationSource implements ConfigurationService {
   private volatile String etag;
   // The SHA-256 of the last body the listener accepted, guarded by lifecycleLock. It lets a poll
   // skip parsing an unchanged body when the endpoint sends no ETag.
-  @Nullable private byte[] appliedBodyHash;
+  @Nullable
+  private byte[] appliedBodyHash;
   private long lastWarningNanos;
 
   public CdnConfigurationSource(
       final Settings settings,
       final RuntimeServices services,
-      final FlagSelectionRequest selection) {
+      final FlagSelectionRequest selection
+  ) {
     this(
         endpoint(settings),
         selection,
@@ -86,15 +89,16 @@ public final class CdnConfigurationSource implements ConfigurationService {
         usageService(settings.untrimmedService()),
         TimeUnit.SECONDS.toMillis(settings.agentlessPollIntervalSeconds()),
         Duration.ofSeconds(settings.agentlessRequestTimeoutSeconds()),
-        HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(settings.agentlessRequestTimeoutSeconds()))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build(),
-        Executors.newSingleThreadScheduledExecutor(
-            task -> services.newThread("configuration", task)),
+        HttpClient
+          .newBuilder()
+          .connectTimeout(Duration.ofSeconds(settings.agentlessRequestTimeoutSeconds()))
+          .followRedirects(HttpClient.Redirect.NEVER)
+          .build(),
+        Executors.newSingleThreadScheduledExecutor(task -> services.newThread("configuration", task)),
         null,
         () -> ThreadLocalRandom.current().nextDouble(1 - RETRY_JITTER, 1 + RETRY_JITTER),
-        services);
+        services
+    );
   }
 
   CdnConfigurationSource(
@@ -106,7 +110,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
       final HttpClient httpClient,
       final ScheduledExecutorService executor,
       @Nullable final Retries.Sleeper retrySleeper,
-      final DoubleSupplier jitter) {
+      final DoubleSupplier jitter
+  ) {
     this(
         endpoint,
         FlagSelectionRequest.NONE,
@@ -118,7 +123,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
         executor,
         retrySleeper,
         jitter,
-        new RuntimeServices(HealthMetrics.NOOP));
+        new RuntimeServices(HealthMetrics.NOOP)
+    );
   }
 
   CdnConfigurationSource(
@@ -132,7 +138,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
       final ScheduledExecutorService executor,
       @Nullable final Retries.Sleeper retrySleeper,
       final DoubleSupplier jitter,
-      final RuntimeServices services) {
+      final RuntimeServices services
+  ) {
     // The endpoint is fixed for the life of the source, so the URL check holds for every request.
     final URI selected = selection.appendTo(endpoint);
     this.endpoint = selected == null ? endpoint : selected;
@@ -144,10 +151,9 @@ public final class CdnConfigurationSource implements ConfigurationService {
     this.requestTimeout = requestTimeout;
     this.httpClient = httpClient;
     this.executor = executor;
-    this.retrySleeper =
-        retrySleeper != null
-            ? retrySleeper
-            : delay -> this.closedSignal.await(delay, TimeUnit.MILLISECONDS);
+    this.retrySleeper = retrySleeper != null
+        ? retrySleeper
+        : delay -> this.closedSignal.await(delay, TimeUnit.MILLISECONDS);
     this.jitter = jitter;
     this.services = services;
   }
@@ -174,24 +180,27 @@ public final class CdnConfigurationSource implements ConfigurationService {
     pollOnceSafely();
     synchronized (this.lifecycleLock) {
       if (!this.closed) {
-        this.scheduledPoll =
-            this.executor.scheduleWithFixedDelay(
-                this::pollOnceSafely,
-                this.pollIntervalMillis,
-                this.pollIntervalMillis,
-                TimeUnit.MILLISECONDS);
+        this.scheduledPoll = this.executor.scheduleWithFixedDelay(
+            this::pollOnceSafely,
+            this.pollIntervalMillis,
+            this.pollIntervalMillis,
+            TimeUnit.MILLISECONDS
+        );
       }
     }
     // Logged last: a diagnostic must not keep the polling from starting.
-    LOGGER.debug(
-        "Feature Flags agentless configuration source started: endpoint={}://{}{}, pollIntervalMillis={}, requestTimeout={}",
-        // The origin only: the userinfo, the path and the query of a custom endpoint can carry a
-        // credential.
-        this.endpoint.getScheme(),
-        this.endpoint.getHost(),
-        this.endpoint.getPort() < 0 ? "" : ":" + this.endpoint.getPort(),
-        this.pollIntervalMillis,
-        this.requestTimeout);
+    LOGGER
+      .debug(
+          "Feature Flags agentless configuration source started: endpoint={}://{}{}, "
+          + "pollIntervalMillis={}, requestTimeout={}",
+          // The origin only: the userinfo, the path and the query of a custom endpoint can carry a
+          // credential.
+          this.endpoint.getScheme(),
+          this.endpoint.getHost(),
+          this.endpoint.getPort() < 0 ? "" : ":" + this.endpoint.getPort(),
+          this.pollIntervalMillis,
+          this.requestTimeout
+      );
   }
 
   @Override
@@ -220,7 +229,9 @@ public final class CdnConfigurationSource implements ConfigurationService {
     LOGGER.debug("Feature Flags agentless configuration source stopped");
   }
 
-  /** Test seam: sets the configuration listener without starting the polling. */
+  /**
+   * Test seam: sets the configuration listener without starting the polling.
+   */
   void setListenerForTest(final Consumer<ServerConfiguration> listener) {
     this.listener = listener;
   }
@@ -273,7 +284,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
       warn(
           "Feature Flags configuration endpoint failed after {} attempts with HTTP {}",
           MAX_ATTEMPTS,
-          status);
+          status
+      );
       return false;
     }
     synchronized (this.lifecycleLock) {
@@ -291,7 +303,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
         || status == HttpURLConnection.HTTP_FORBIDDEN) {
       warn(
           "Feature Flags configuration endpoint returned HTTP {}; verify endpoint authentication",
-          status);
+          status
+      );
       return false;
     }
     if (status != HttpURLConnection.HTTP_OK || response.body() == null) {
@@ -307,11 +320,12 @@ public final class CdnConfigurationSource implements ConfigurationService {
     // An endpoint without ETags (a custom one, for example) gets no 304s, so each poll would parse
     // the whole configuration again and replace it with an identical one: a new graph promoted and
     // the old one dying in the old generation, every poll.
-    final String ignoredReason =
-        this.selectionSent
-            ? FlagSelectionRequest.ignoredReasonOfFields(
-                response.headers().allValues(FlagSelectionRequest.IGNORED_HEADER))
-            : null;
+    final String ignoredReason = this.selectionSent
+        ? FlagSelectionRequest.ignoredReasonOfFields(response
+      .headers()
+      .allValues(FlagSelectionRequest.IGNORED_HEADER)
+    )
+        : null;
     final byte[] bodyHash = sha256(body);
     if (Arrays.equals(bodyHash, this.appliedBodyHash)) {
       LOGGER.debug("Feature Flags agentless configuration unchanged (same content)");
@@ -331,7 +345,8 @@ public final class CdnConfigurationSource implements ConfigurationService {
     }
     if (configuration == null) {
       LOGGER.debug(
-          "Feature Flags configuration endpoint returned no flag data; retaining the current configuration");
+          "Feature Flags configuration endpoint returned no flag data; retaining the current configuration"
+      );
       return false;
     }
     this.listener.accept(configuration);
@@ -355,13 +370,17 @@ public final class CdnConfigurationSource implements ConfigurationService {
 
   private static boolean malformedPayload(final Exception e) {
     LOGGER.debug(
-        "Feature Flags configuration endpoint returned a malformed payload ({}); retaining the current configuration",
+        "Feature Flags configuration endpoint returned a malformed payload ({}); retaining "
+        + "the current configuration",
         e.getClass().getSimpleName(),
-        e);
+        e
+    );
     return false;
   }
 
-  /** The SHA-256 of a body. Every Java platform is required to provide SHA-256. */
+  /**
+   * The SHA-256 of a body. Every Java platform is required to provide SHA-256.
+   */
   private static byte[] sha256(final byte[] body) {
     try {
       return MessageDigest.getInstance("SHA-256").digest(body);
@@ -373,40 +392,45 @@ public final class CdnConfigurationSource implements ConfigurationService {
   private HttpResponse<byte[]> fetchWithRetries() throws IOException, InterruptedException {
     final HttpRequest request = buildRequest();
     return Retries.send(
-        () -> {
-          synchronized (this.lifecycleLock) {
-            if (this.closed) {
-              throw new IOException("Feature Flags configuration source is closed");
+          () -> {
+            synchronized (this.lifecycleLock) {
+              if (this.closed) {
+                throw new IOException("Feature Flags configuration source is closed");
+              }
+              this.activeCall = new HttpCall<>(
+                  this.httpClient,
+                  request,
+                  HttpResponse.BodyHandlers.ofByteArray()
+              );
+              return this.activeCall;
             }
-            this.activeCall =
-                new HttpCall<>(this.httpClient, request, HttpResponse.BodyHandlers.ofByteArray());
-            return this.activeCall;
-          }
-        },
-        (response, attempt) -> {
-          if (response != null && !isRetryableStatus(response.statusCode())) {
-            return -1;
-          }
-          final long delayMillis =
-              retryDelayMillis(this.pollIntervalMillis, attempt, this.jitter.getAsDouble());
-          LOGGER.debug(
-              "Feature Flags agentless configuration poll attempt {}/{} {}; retrying in {} ms",
-              attempt,
-              MAX_ATTEMPTS,
-              response == null ? "failed" : "returned HTTP " + response.statusCode(),
-              delayMillis);
-          return delayMillis;
-        },
+          },
+          (response, attempt) -> {
+            if (response != null && !isRetryableStatus(response.statusCode())) {
+              return -1;
+            }
+            final long delayMillis =
+            retryDelayMillis(this.pollIntervalMillis, attempt, this.jitter.getAsDouble());
+            LOGGER.debug(
+                "Feature Flags agentless configuration poll attempt {}/{} {}; retrying in {} ms",
+                attempt,
+                MAX_ATTEMPTS,
+                response == null ? "failed" : "returned HTTP " + response.statusCode(),
+                delayMillis
+            );
+            return delayMillis;
+          },
         MAX_ATTEMPTS,
         this.retrySleeper,
-        () -> this.closed);
+        () -> this.closed
+    );
   }
 
   private HttpRequest buildRequest() {
-    final HttpRequest.Builder request =
-        HttpRequest.newBuilder(this.endpoint)
-            .timeout(this.requestTimeout)
-            .header("Accept-Encoding", "gzip");
+    final HttpRequest.Builder request = HttpRequest
+      .newBuilder(this.endpoint)
+      .timeout(this.requestTimeout)
+      .header("Accept-Encoding", "gzip");
     Headers.addMetadata(request);
     Headers.addClientLibrary(request);
     if (this.apiKey != null) {
@@ -439,9 +463,10 @@ public final class CdnConfigurationSource implements ConfigurationService {
       final String env = settings.env();
       return URI.create(
           "https://"
-              + managedHost(settings)
-              + UFC_RULES_BASED_SERVER_PATH
-              + (env == null ? "" : "?dd_env=" + URLEncoder.encode(env, StandardCharsets.UTF_8)));
+          + managedHost(settings)
+          + UFC_RULES_BASED_SERVER_PATH
+          + (env == null ? "" : "?dd_env=" + URLEncoder.encode(env, StandardCharsets.UTF_8))
+      );
     }
     // The errors omit the URL and its parse error: its userinfo, path, or query can carry a
     // credential, and the provider reports the error message.
@@ -455,13 +480,15 @@ public final class CdnConfigurationSource implements ConfigurationService {
     if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
         || parsed.getHost() == null) {
       throw new IllegalArgumentException(
-          "Feature Flags configuration source URL must use HTTP or HTTPS and include a host");
+          "Feature Flags configuration source URL must use HTTP or HTTPS and include a host"
+      );
     }
     final String path = parsed.getRawPath();
     if (path == null || path.isEmpty() || "/".equals(path)) {
       final String query = parsed.getRawQuery();
       return parsed.resolve(
-          query == null ? UFC_RULES_BASED_SERVER_PATH : UFC_RULES_BASED_SERVER_PATH + "?" + query);
+          query == null ? UFC_RULES_BASED_SERVER_PATH : UFC_RULES_BASED_SERVER_PATH + "?" + query
+      );
     }
     return parsed;
   }
@@ -485,7 +512,9 @@ public final class CdnConfigurationSource implements ConfigurationService {
       return normalized;
     }
     LOGGER.debug(
-        "Feature Flags: service {} has an empty APM name; DD-Service header not sent", service);
+        "Feature Flags: service {} has an empty APM name; DD-Service header not sent",
+        service
+    );
     return null;
   }
 
@@ -549,7 +578,10 @@ public final class CdnConfigurationSource implements ConfigurationService {
   }
 
   static long retryDelayMillis(
-      final long pollIntervalMillis, final int attempt, final double jitter) {
+      final long pollIntervalMillis,
+      final int attempt,
+      final double jitter
+  ) {
     final long baseDelay;
     if (attempt == 1) {
       baseDelay = clamp(pollIntervalMillis / 6, FIRST_RETRY_MIN_MILLIS, FIRST_RETRY_MAX_MILLIS);

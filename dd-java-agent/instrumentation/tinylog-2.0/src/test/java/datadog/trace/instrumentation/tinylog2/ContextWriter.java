@@ -11,14 +11,16 @@ import org.tinylog.core.LogEntry;
 import org.tinylog.core.LogEntryValue;
 import org.tinylog.writers.Writer;
 
-/** Records the correlation context seen by tinylog writers. */
+/**
+ * Records the correlation context seen by tinylog writers.
+ */
 public class ContextWriter implements Writer {
   public static final List<Map<String, String>> CONTEXTS = new CopyOnWriteArrayList<>();
   private static final AtomicInteger INSTANCES = new AtomicInteger();
-
   private final String id = String.valueOf(INSTANCES.getAndIncrement());
 
-  public ContextWriter(Map<String, String> properties) {}
+  public ContextWriter(Map<String, String> properties) {
+  }
 
   @Override
   public Collection<LogEntryValue> getRequiredLogEntryValues() {

@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
 import com.datadog.iast.model.Vulnerability;
@@ -53,23 +52,17 @@ import org.snakeyaml.engine.v2.api.LoadSettings;
 
 @WithConfig(key = IAST_REDACTION_ENABLED, value = "true")
 class EvidenceRedactionTest extends DDJavaSpecification {
-
   private static final Type SOURCE_LIST_TYPE = Types.newParameterizedType(List.class, Source.class);
-
-  private static final Moshi TEST_MOSHI =
-      new Moshi.Builder()
-          .add(new TestVulnerabilityAdapter())
-          .add(new TestSourceIndexAdapter())
-          .add(new TestSourceTypeStringAdapter())
-          .add(new TestRangeAdapter())
-          .build();
-
+  private static final Moshi TEST_MOSHI = new Moshi.Builder()
+    .add(new TestVulnerabilityAdapter())
+    .add(new TestSourceIndexAdapter())
+    .add(new TestSourceTypeStringAdapter())
+    .add(new TestRangeAdapter())
+    .build();
   private static final JsonAdapter<List<Source>> SOURCES_PARSER =
       TEST_MOSHI.adapter(SOURCE_LIST_TYPE);
-
   private static final JsonAdapter<List<Vulnerability>> VULNERABILITIES_PARSER =
       TEST_MOSHI.adapter(Types.newParameterizedType(List.class, Vulnerability.class));
-
   private static final JsonAdapter<Map<String, String>> CONTEXT_PARSER =
       TEST_MOSHI.adapter(Types.newParameterizedType(Map.class, String.class, String.class));
 
@@ -79,10 +72,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     // given:
     JsonWriter writer = mock(JsonWriter.class);
     AdapterFactory.Context ctx = new AdapterFactory.Context();
-
     // when:
     part.write(ctx, writer);
-
     // then:
     verifyNoInteractions(writer);
   }
@@ -94,10 +85,13 @@ class EvidenceRedactionTest extends DDJavaSpecification {
         arguments("null redacted", new RedactedValuePart(null)),
         arguments(
             "null redacted tainted",
-            new TaintedValuePart(sourceAdapterMock(), null, null, true, null)),
+            new TaintedValuePart(sourceAdapterMock(), null, null, true, null)
+        ),
         arguments(
             "null non redacted tainted",
-            new TaintedValuePart(sourceAdapterMock(), null, null, false, null)));
+            new TaintedValuePart(sourceAdapterMock(), null, null, false, null)
+        )
+    );
   }
 
   @ParameterizedTest(name = "test {0}")
@@ -107,10 +101,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     assumeFalse(suite.ignored, "Ignored test");
     Type type = suite.type == SuiteType.SOURCES ? SOURCE_LIST_TYPE : VulnerabilityBatch.class;
     JsonAdapter<Object> adapter = MOSHI.adapter(type);
-
     // when:
     String redacted = adapter.toJson(suite.input);
-
     // then:
     JSONAssert.assertEquals(suite.description, suite.expected, redacted, JSONCompareMode.LENIENT);
   }
@@ -125,13 +117,15 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     // given:
     assumeFalse(suite.ignored, "Ignored test");
     JsonAdapter<VulnerabilityBatch> adapter = MOSHI.adapter(VulnerabilityBatch.class);
-
     // when:
     String redacted = adapter.toJson((VulnerabilityBatch) suite.input);
-
     // then:
     JSONAssert.assertEquals(
-        suite.description, suite.expected, redacted, JSONCompareMode.NON_EXTENSIBLE);
+        suite.description,
+        suite.expected,
+        redacted,
+        JSONCompareMode.NON_EXTENSIBLE
+    );
   }
 
   static Stream<TestSuite> testSecureMarksArguments() throws IOException {
@@ -147,9 +141,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
   private static List<TestSuite> readTestSuite(String fileName) throws IOException {
     Map<String, Object> tests;
     try (InputStream stream = ClassLoader.getSystemResourceAsStream(fileName)) {
-      tests =
-          (Map<String, Object>)
-              new Load(LoadSettings.builder().build()).loadFromInputStream(stream);
+      tests = (Map<String, Object>) new Load(LoadSettings.builder().build())
+        .loadFromInputStream(stream);
     }
     Number version = (Number) tests.get("version");
     List<Map<String, Object>> items = (List<Map<String, Object>>) tests.get("suite");
@@ -165,7 +158,9 @@ class EvidenceRedactionTest extends DDJavaSpecification {
                   replaceAll((String) item.get("description"), params),
                   replaceAll((String) item.get("context"), params),
                   replaceAll((String) item.get("input"), params),
-                  replaceAll((String) item.get("expected"), params)));
+                  replaceAll((String) item.get("expected"), params)
+              )
+          );
         }
       } else {
         result.add(
@@ -175,7 +170,9 @@ class EvidenceRedactionTest extends DDJavaSpecification {
                 (String) item.get("description"),
                 (String) item.get("context"),
                 (String) item.get("input"),
-                (String) item.get("expected")));
+                (String) item.get("expected")
+            )
+        );
       }
     }
     return result;
@@ -187,8 +184,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
       String description,
       String context,
       String input,
-      String expected)
-      throws IOException {
+      String expected
+  ) throws IOException {
     TestSuite suite = new TestSuite(version, SuiteType.valueOf(type), description, context);
     suite.expected = expected;
     if (suite.type == SuiteType.SOURCES) {
@@ -214,9 +211,10 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     return suite;
   }
 
-  /** Builds the cartesian product of all the parameter values, keeping the declaration order. */
-  private static List<Map<String, String>> combine(
-      List<Map.Entry<String, List<String>>> parameters) {
+  /**
+   * Builds the cartesian product of all the parameter values, keeping the declaration order.
+   */
+  private static List<Map<String, String>> combine(List<Map.Entry<String, List<String>>> parameters) {
     List<Map<String, String>> result = new ArrayList<>();
     if (parameters.isEmpty()) {
       result.add(emptyMap());
@@ -242,9 +240,10 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     }
     String result = pattern;
     for (Map.Entry<String, String> entry : parameters.entrySet()) {
-      result =
-          result.replaceAll(
-              Pattern.quote(entry.getKey()), Matcher.quoteReplacement(entry.getValue()));
+      result = result.replaceAll(
+          Pattern.quote(entry.getKey()),
+          Matcher.quoteReplacement(entry.getValue())
+      );
     }
     return result;
   }
@@ -279,7 +278,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
   static class TestVulnerabilityAdapter {
     @FromJson
     VulnerabilityType fromJson(@Nonnull JsonReader reader)
-        throws IOException, ReflectiveOperationException {
+        throws IOException,
+        ReflectiveOperationException {
       return vulnerabilityType(reader.nextString());
     }
 
@@ -330,7 +330,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
   static class TestRangeAdapter {
     @FromJson
     Range fromJson(JsonReader reader, JsonAdapter<Source> adapter)
-        throws IOException, ReflectiveOperationException {
+        throws IOException,
+        ReflectiveOperationException {
       reader.beginObject();
       int start = -1;
       int length = -1;
@@ -361,7 +362,8 @@ class EvidenceRedactionTest extends DDJavaSpecification {
     }
 
     private static int calculateMarks(JsonReader reader)
-        throws IOException, ReflectiveOperationException {
+        throws IOException,
+        ReflectiveOperationException {
       int marks = 0;
       reader.beginArray();
       while (reader.hasNext()) {

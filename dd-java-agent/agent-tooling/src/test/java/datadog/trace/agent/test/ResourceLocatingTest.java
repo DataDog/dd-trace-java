@@ -3,7 +3,6 @@ package datadog.trace.agent.test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.agent.tooling.bytebuddy.DDLocationStrategy;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
@@ -19,16 +18,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class ResourceLocatingTest extends DDJavaSpecification {
   private static final AtomicReference<String> lastLookup = new AtomicReference<>();
-
   private static final ClassLoader childLoader =
       new ClassLoader(ResourceLocatingTest.class.getClassLoader()) {
-        @Override
-        public URL getResource(String name) {
-          lastLookup.set(name);
-          // do not delegate resource lookup
-          return findResource(name);
-        }
-      };
+    @Override
+    public URL getResource(String name) {
+      lastLookup.set(name);
+      // do not delegate resource lookup
+      return findResource(name);
+    }
+  };
 
   @AfterEach
   void resetLastLookup() {
@@ -41,7 +39,9 @@ class ResourceLocatingTest extends DDJavaSpecification {
         arguments(
             "LocationStrategy.ForClassLoader.STRONG",
             AgentBuilder.LocationStrategy.ForClassLoader.STRONG,
-            false));
+            false
+        )
+    );
   }
 
   @ParameterizedTest(name = "finds resources from parent classloader {0}")
@@ -49,8 +49,8 @@ class ResourceLocatingTest extends DDJavaSpecification {
   void findsResourcesFromParentClassloader(
       String description,
       AgentBuilder.LocationStrategy locationStrategy,
-      boolean usesProvidedClassloader)
-      throws IOException {
+      boolean usesProvidedClassloader
+  ) throws IOException {
     ClassFileLocator locator = locationStrategy.classFileLocator(childLoader, null);
 
     assertEquals(usesProvidedClassloader, locator.locate("java/lang/Object").isResolved());

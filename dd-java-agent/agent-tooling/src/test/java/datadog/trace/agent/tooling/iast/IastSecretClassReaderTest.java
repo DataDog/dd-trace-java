@@ -3,7 +3,6 @@ package datadog.trace.agent.tooling.iast;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.function.TriConsumer;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.io.IOException;
@@ -14,7 +13,6 @@ import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Test;
 
 class IastSecretClassReaderTest extends DDJavaSpecification {
-
   @Test
   @SuppressWarnings("unchecked")
   void readClassReportsHardcodedSecrets() throws IOException {
@@ -26,10 +24,8 @@ class IastSecretClassReaderTest extends DDJavaSpecification {
     secrets.put(WithHardcodedSecret.getSecret2(), githubSecret);
     byte[] classFile = readClassBytes(WithHardcodedSecret.class);
     TriConsumer<String, String, Integer> consumer = mock(TriConsumer.class);
-
     // when
     IastSecretClassReader.INSTANCE.readClass(secrets, classFile, consumer);
-
     // then
     verify(consumer).accept("getSecret", ageSecret, 9);
     verify(consumer).accept("getSecret2", githubSecret, 13);

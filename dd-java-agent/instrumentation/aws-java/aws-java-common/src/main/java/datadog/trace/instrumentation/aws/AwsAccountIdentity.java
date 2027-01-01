@@ -20,10 +20,12 @@ package datadog.trace.instrumentation.aws;
  * </ul>
  */
 public final class AwsAccountIdentity {
+  private AwsAccountIdentity() {
+  }
 
-  private AwsAccountIdentity() {}
-
-  /** {@code true} for exactly twelve ASCII digits. */
+  /**
+   * {@code true} for exactly twelve ASCII digits.
+   */
   public static boolean isAccountId(final String value) {
     if (value == null || value.length() != 12) {
       return false;

@@ -9,10 +9,10 @@ import java.util.Locale;
 import javax.annotation.Nonnull;
 
 public class WeakCipherModuleImpl extends SinkModuleBase implements WeakCipherModule {
-
   private final Config config;
-
-  /** Whether {@code Cipher.getInstance} skips leading '/' delimiters (JDK versions before 21). */
+  /**
+   * Whether {@code Cipher.getInstance} skips leading '/' delimiters (JDK versions before 21).
+   */
   private final boolean skipLeadingSlash;
 
   public WeakCipherModuleImpl(final Dependencies dependencies) {

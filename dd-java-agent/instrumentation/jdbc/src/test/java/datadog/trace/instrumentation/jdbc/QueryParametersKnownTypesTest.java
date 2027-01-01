@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.jdbc;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,17 +14,15 @@ import org.junit.jupiter.params.provider.ValueSource;
  * config, where the capture is off.
  */
 class QueryParametersKnownTypesTest {
-
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "org.mariadb.jdbc.BasePrepareStatement",
-        "org.mariadb.jdbc.CallableProcedureStatement",
-        "org.mariadb.jdbc.CallableFunctionStatement",
-        "org.mariadb.jdbc.BasePreparedStatement",
-        "org.mariadb.jdbc.BaseCallableStatement",
-        "org.mariadb.jdbc.FunctionStatement"
-      })
+  @ValueSource(strings = {
+      "org.mariadb.jdbc.BasePrepareStatement",
+      "org.mariadb.jdbc.CallableProcedureStatement",
+      "org.mariadb.jdbc.CallableFunctionStatement",
+      "org.mariadb.jdbc.BasePreparedStatement",
+      "org.mariadb.jdbc.BaseCallableStatement",
+      "org.mariadb.jdbc.FunctionStatement"
+  })
   void mariaDbBaseClassesAreOnlyKnownToTheCapture(String type) {
     List<String> captureTypes =
         asList(new PreparedStatementQueryParametersInstrumentation().knownMatchingTypes());
@@ -36,11 +33,13 @@ class QueryParametersKnownTypesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {"org.mariadb.jdbc.ServerPreparedStatement", "org.h2.jdbc.JdbcPreparedStatement"})
+  @ValueSource(strings = {
+      "org.mariadb.jdbc.ServerPreparedStatement",
+      "org.h2.jdbc.JdbcPreparedStatement"
+  })
   void theCaptureKnowsEveryTypeOfTheSpanModule(String type) {
-    assertTrue(
-        asList(new PreparedStatementQueryParametersInstrumentation().knownMatchingTypes())
-            .contains(type));
+    assertTrue(asList(new PreparedStatementQueryParametersInstrumentation().knownMatchingTypes())
+      .contains(type)
+    );
   }
 }

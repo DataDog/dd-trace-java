@@ -3,7 +3,6 @@ package datadog.trace.instrumentation.junit4;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -17,10 +16,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.runner.Description;
 import org.slf4j.LoggerFactory;
 
-/** Scenario descriptions whose unique ID is not a Cucumber pickle ID. */
+/**
+ * Scenario descriptions whose unique ID is not a Cucumber pickle ID.
+ */
 class CucumberUtilsTest {
-
-  /** A plain JUnit description: its unique ID is its display name, not a PickleId. */
+  /**
+   * A plain JUnit description: its unique ID is its display name, not a PickleId.
+   */
   private static final Description NOT_A_PICKLE =
       Description.createTestDescription("Feature Name", "Scenario Name");
 
@@ -49,11 +51,11 @@ class CucumberUtilsTest {
     logger.addAppender(appender);
     try {
       T result = call.get();
-      List<String> errors =
-          appender.list.stream()
-              .filter(event -> event.getLevel() == Level.ERROR)
-              .map(ILoggingEvent::getFormattedMessage)
-              .collect(Collectors.toList());
+      List<String> errors = appender.list
+        .stream()
+        .filter(event -> event.getLevel() == Level.ERROR)
+        .map(ILoggingEvent::getFormattedMessage)
+        .collect(Collectors.toList());
       assertTrue(errors.isEmpty(), () -> "errors logged: " + errors);
       return result;
     } finally {

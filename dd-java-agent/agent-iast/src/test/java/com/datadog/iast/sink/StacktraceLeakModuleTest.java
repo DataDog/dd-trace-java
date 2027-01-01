@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Vulnerability;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
-
   private StacktraceLeakModule module;
 
   @BeforeEach
@@ -32,10 +30,8 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
     String moduleName = "moduleName";
     String className = "className";
     String methodName = "methodName";
-
     // when
     module.onStacktraceLeak(throwable, moduleName, className, methodName);
-
     // then
     verify(tracer).activeSpan();
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
@@ -45,7 +41,8 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
     assertEquals(VulnerabilityType.STACKTRACE_LEAK, vuln.getType());
     assertEquals(
         new Evidence("ExceptionHandler in moduleName \r\nthrown java.lang.Exception"),
-        vuln.getEvidence());
+        vuln.getEvidence()
+    );
     assertNotNull(vuln.getLocation());
     verifyNoMoreInteractions(tracer, reporter);
   }
@@ -54,7 +51,6 @@ class StacktraceLeakModuleTest extends IastModuleImplJavaTestBase {
   void iastStacktraceLeakNoException() {
     // when
     module.onStacktraceLeak(null, null, null, null);
-
     // then
     verifyNoInteractions(tracer, reporter);
   }

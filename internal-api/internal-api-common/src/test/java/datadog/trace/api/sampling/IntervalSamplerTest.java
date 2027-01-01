@@ -2,14 +2,12 @@ package datadog.trace.api.sampling;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.time.ControllableTimeSource;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class IntervalSamplerTest {
-
   @TableTest({
     "scenario        | intervalSeconds",
     "1 per 2 seconds | 2              ",

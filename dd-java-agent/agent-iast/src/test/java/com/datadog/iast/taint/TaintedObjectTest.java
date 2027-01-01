@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
@@ -23,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.tabletest.junit.TableTest;
 
 class TaintedObjectTest {
-
   private static final String NULL_RANGE = "null";
 
   @Test
@@ -34,10 +32,8 @@ class TaintedObjectTest {
     for (int index = 0; index < ranges.length; index++) {
       ranges[index] = new Range(index, 1, new Source(REQUEST_HEADER_NAME, "a", "b"), NOT_MARKED);
     }
-
     // when
     TaintedObject tainted = new TaintedObject("test", ranges);
-
     // then
     assertTrue(ranges.length > max);
     assertEquals(max, tainted.getRanges().length);
@@ -59,9 +55,10 @@ class TaintedObjectTest {
   void objectsAreNotTaintedIfNullRangesAreProvided(List<String> ranges, boolean taint) {
     // setup
     String toTaint = UUID.randomUUID().toString();
-    TaintedObject taintedObject =
-        new TaintedObject(
-            toTaint, Ranges.forCharSequence(toTaint, new Source((byte) 1, "a", "b"), NOT_MARKED));
+    TaintedObject taintedObject = new TaintedObject(
+        toTaint,
+        Ranges.forCharSequence(toTaint, new Source((byte) 1, "a", "b"), NOT_MARKED)
+    );
     // TaintedObject.LOGGER is private, logback returns the same instance for the class name
     Logger logger = (Logger) LoggerFactory.getLogger(TaintedObject.class);
     @SuppressWarnings("unchecked")
@@ -70,7 +67,6 @@ class TaintedObjectTest {
     try {
       // when
       assertDoesNotThrow(() -> taintedObject.setRanges(toRanges(ranges)));
-
       // then
       if (taint) {
         assertEquals(ranges.size(), taintedObject.getRanges().length);
@@ -92,10 +88,9 @@ class TaintedObjectTest {
     Range[] ranges = new Range[origins.size()];
     for (int index = 0; index < ranges.length; index++) {
       String origin = origins.get(index);
-      ranges[index] =
-          NULL_RANGE.equals(origin)
-              ? null
-              : new Range(0, 10, new Source(Byte.parseByte(origin), "a", "b"), 1);
+      ranges[index] = NULL_RANGE.equals(origin)
+          ? null
+          : new Range(0, 10, new Source(Byte.parseByte(origin), "a", "b"), 1);
     }
     return ranges;
   }

@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import dev.openfeature.sdk.ErrorCode;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class FlagEvalMetricsTest {
-
   @Test
   void recordBasicAttributes() {
     LongCounter counter = mock(LongCounter.class);
@@ -150,19 +148,25 @@ class FlagEvalMetricsTest {
   }
 
   private static void assertAttribute(Attributes attrs, String key, String expected) {
-    String value =
-        attrs.asMap().entrySet().stream()
-            .filter(e -> e.getKey().getKey().equals(key))
-            .map(e -> e.getValue().toString())
-            .findFirst()
-            .orElse(null);
+    String value = attrs
+      .asMap()
+      .entrySet()
+      .stream()
+      .filter(e -> e.getKey().getKey().equals(key))
+      .map(e -> e.getValue().toString())
+      .findFirst()
+      .orElse(null);
     if (!expected.equals(value)) {
       throw new AssertionError("Expected attribute " + key + "=" + expected + " but got " + value);
     }
   }
 
   private static void assertNoAttribute(Attributes attrs, String key) {
-    boolean present = attrs.asMap().keySet().stream().anyMatch(k -> k.getKey().equals(key));
+    boolean present = attrs
+      .asMap()
+      .keySet()
+      .stream()
+      .anyMatch(k -> k.getKey().equals(key));
     if (present) {
       throw new AssertionError("Expected no attribute " + key + " but it was present");
     }
@@ -171,12 +175,10 @@ class FlagEvalMetricsTest {
   @Test
   void skipsOnlyAnOpenTelemetryWhoseMeterProviderRecordsNothing() {
     assertTrue(FlagEvalMetrics.recordsNothing(OpenTelemetry.noop()));
-
     // Older APIs wrap the no-op instance in another one with the same no-op meter provider.
     final OpenTelemetry wrappedNoop = mock(OpenTelemetry.class);
     when(wrappedNoop.getMeterProvider()).thenReturn(MeterProvider.noop());
     assertTrue(FlagEvalMetrics.recordsNothing(wrappedNoop));
-
     // dd-java-agent with DD_METRICS_OTEL_ENABLED makes the no-op instance return its own meter
     // provider, which records: the evaluations must still be counted there.
     final OpenTelemetry agentRewritten = mock(OpenTelemetry.class);

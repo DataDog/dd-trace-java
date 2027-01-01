@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.currentContext;
 import static datadog.trace.instrumentation.grpc.client.GrpcClientDecorator.DECORATE;
 import static datadog.trace.instrumentation.grpc.client.GrpcInjectAdapter.SETTER;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.annotation.AppliesOn;
 import datadog.trace.bootstrap.InstrumentationContext;
@@ -15,7 +14,8 @@ import io.grpc.Metadata;
 import net.bytebuddy.asm.Advice;
 
 public final class GrpcClientCallAdvice {
-  private GrpcClientCallAdvice() {}
+  private GrpcClientCallAdvice() {
+  }
 
   @AppliesOn(CONTEXT_TRACKING)
   public static final class InjectContext {

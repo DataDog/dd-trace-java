@@ -8,7 +8,6 @@ import static datadog.trace.api.datastreams.DataStreamsTags.create;
 import static datadog.trace.bootstrap.instrumentation.api.AgentSpan.fromContext;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.traceConfig;
-
 import datadog.context.Context;
 import datadog.context.propagation.CarrierSetter;
 import datadog.trace.api.Config;
@@ -31,9 +30,12 @@ import java.util.Set;
 import java.util.function.Function;
 
 public class GrpcClientDecorator extends ClientDecorator {
-  public static final CharSequence OPERATION_NAME =
-      UTF8BytesString.create(
-          SpanNaming.instance().namingSchema().client().operationForProtocol("grpc"));
+  public static final CharSequence OPERATION_NAME = UTF8BytesString.create(SpanNaming
+    .instance()
+    .namingSchema()
+    .client()
+    .operationForProtocol("grpc")
+  );
   public static final CharSequence COMPONENT_NAME = UTF8BytesString.create("grpc-client");
   public static final CharSequence GRPC_MESSAGE = UTF8BytesString.create("grpc.message");
 
@@ -42,10 +44,8 @@ public class GrpcClientDecorator extends ClientDecorator {
   }
 
   public static final GrpcClientDecorator DECORATE = new GrpcClientDecorator();
-
   private static final Set<String> IGNORED_METHODS = Config.get().getGrpcIgnoredOutboundMethods();
   private static final BitSet CLIENT_ERROR_STATUSES = Config.get().getGrpcClientErrorStatuses();
-
   private static final ClassValue<UTF8BytesString> MESSAGE_TYPES =
       GenericClassValue.of(
           // Uses inner class for predictable name for Instrumenter.Default.helperClassNames()
@@ -55,7 +55,6 @@ public class GrpcClientDecorator extends ClientDecorator {
               return UTF8BytesString.create(input.getName());
             }
           });
-
   private static final DDCache<String, String> RPC_SERVICE_CACHE = DDCaches.newFixedSizeCache(64);
 
   public UTF8BytesString requestMessageType(MethodDescriptor<?, ?> method) {
@@ -69,8 +68,9 @@ public class GrpcClientDecorator extends ClientDecorator {
   private UTF8BytesString messageType(MethodDescriptor.Marshaller<?> marshaller) {
     if (marshaller instanceof MethodDescriptor.ReflectableMarshaller) {
       try {
-        return MESSAGE_TYPES.get(
-            ((MethodDescriptor.ReflectableMarshaller<?>) marshaller).getMessageClass());
+        return MESSAGE_TYPES.get(((MethodDescriptor.ReflectableMarshaller<?>) marshaller)
+          .getMessageClass()
+        );
       } catch (UnsupportedOperationException ignored) {
         // Vert.x JSON marshallers can expose a prototype without a message class.
       }
@@ -104,15 +104,17 @@ public class GrpcClientDecorator extends ClientDecorator {
       // happen
       return AgentTracer.blackholeSpan();
     }
-    AgentSpan span =
-        startSpan(COMPONENT_NAME.toString(), OPERATION_NAME)
-            .setTag("request.type", requestMessageType(method))
-            .setTag("response.type", responseMessageType(method))
-            // method.getServiceName() may not be available on some grpc versions
-            .setTag(
-                Tags.RPC_SERVICE,
-                RPC_SERVICE_CACHE.computeIfAbsent(
-                    method.getFullMethodName(), MethodDescriptor::extractFullServiceName));
+    AgentSpan span = startSpan(COMPONENT_NAME.toString(), OPERATION_NAME)
+      .setTag("request.type", requestMessageType(method))
+      .setTag("response.type", responseMessageType(method))
+      // method.getServiceName() may not be available on some grpc versions
+      .setTag(
+          Tags.RPC_SERVICE,
+          RPC_SERVICE_CACHE.computeIfAbsent(
+              method.getFullMethodName(),
+              MethodDescriptor::extractFullServiceName
+          )
+      );
     span.setResourceName(method.getFullMethodName());
     afterStart(span);
     return span;
@@ -122,9 +124,8 @@ public class GrpcClientDecorator extends ClientDecorator {
     if (clientSpan == null || !OPERATION_NAME.equals(clientSpan.getOperationName())) {
       return null;
     }
-    AgentSpan messageSpan =
-        startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
-            .setTag("message.type", clientSpan.getTag("response.type"));
+    AgentSpan messageSpan = startSpan(COMPONENT_NAME.toString(), GRPC_MESSAGE)
+      .setTag("message.type", clientSpan.getTag("response.type"));
     afterStart(messageSpan);
     return messageSpan;
   }
@@ -150,7 +151,6 @@ public class GrpcClientDecorator extends ClientDecorator {
     span.setTag("grpc.status.code", status.getCode().name());
     span.setTag(InstrumentationTags.GRPC_STATUS_CODE, status.getCode().value());
     span.setTag("status.description", status.getDescription());
-
     // TODO why is there a mismatch between client / server for calling the onError method?
     onError(span, status.getCause());
     span.setError(CLIENT_ERROR_STATUSES.get(status.getCode().value()));

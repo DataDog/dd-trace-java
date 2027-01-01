@@ -2,7 +2,6 @@ package datadog.trace.instrumentation.play26;
 
 import static datadog.trace.bootstrap.ContextStores.getContextStore;
 import static datadog.trace.bootstrap.ContextStores.getContextStoreId;
-
 import datadog.trace.bootstrap.ContextStore;
 import java.util.Collections;
 import java.util.HashMap;
@@ -18,16 +17,17 @@ import scala.util.Either;
  * carries over when it copies the request after routing.
  */
 public final class PlayRouteParams {
-
   static final String REQUEST_TARGET = "play.api.mvc.request.RequestTarget";
   static final String BOUND_VALUES = "scala.collection.immutable.Map";
-
   private static final ContextStore<Object, Object> STORE =
       getContextStore(getContextStoreId(REQUEST_TARGET, BOUND_VALUES));
 
-  private PlayRouteParams() {}
+  private PlayRouteParams() {
+  }
 
-  /** Marker value of a parameter Play matched but failed to decode: present, value unknown. */
+  /**
+   * Marker value of a parameter Play matched but failed to decode: present, value unknown.
+   */
   static final String UNDECODED = "?";
 
   /**
@@ -35,7 +35,8 @@ public final class PlayRouteParams {
    * captured. A {@code Left} value (matched, decoding failed) maps to {@link #UNDECODED}.
    */
   public static Map<String, String> boundValues(
-      final scala.collection.immutable.Map<String, Either<Throwable, String>> path) {
+      final scala.collection.immutable.Map<String, Either<Throwable, String>> path
+  ) {
     if (path == null) {
       return null;
     }
@@ -66,7 +67,8 @@ public final class PlayRouteParams {
    */
   @SuppressWarnings("unchecked")
   public static scala.collection.immutable.Map<String, Either<Throwable, String>> capturedFor(
-      final RequestHeader request) {
+      final RequestHeader request
+  ) {
     final Object values = STORE.get(request.target());
     return values instanceof scala.collection.immutable.Map
         ? (scala.collection.immutable.Map<String, Either<Throwable, String>>) values

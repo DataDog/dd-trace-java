@@ -23,7 +23,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.serialization.Writable;
 import datadog.metrics.api.statsd.StatsDClient;
@@ -61,7 +60,6 @@ import org.mockito.ArgumentCaptor;
 import org.tabletest.junit.TableTest;
 
 class PayloadDispatcherImplTest extends DDJavaSpecification {
-
   static final MonitoringImpl monitoring =
       new MonitoringImpl(StatsDClient.NO_OP, 1, TimeUnit.SECONDS);
 
@@ -79,20 +77,21 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     when(discovery.getTraceEndpoint()).thenReturn(traceEndpoint);
     DDAgentApi api = mock(DDAgentApi.class);
-    when(api.sendSerializedTraces(any()))
-        .thenAnswer(inv -> {
-          flushed.set(true);
-          return RemoteApi.Response.success(200);
-        });
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(discovery), api, healthMetrics, monitoring);
+    when(api.sendSerializedTraces(any())).thenAnswer(inv -> {
+      flushed.set(true);
+      return RemoteApi.Response.success(200);
+    });
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        healthMetrics,
+        monitoring
+    );
     List<DDSpan> trace = Collections.singletonList(realSpan());
 
     while (!flushed.get()) {
       dispatcher.addTrace(trace);
     }
-
     // the dispatcher has flushed
     assertTrue(flushed.get());
   }
@@ -112,9 +111,12 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     DDAgentApi api = mock(DDAgentApi.class);
     when(discovery.getTraceEndpoint()).thenReturn(traceEndpoint);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(discovery), api, healthMetrics, monitoring);
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        healthMetrics,
+        monitoring
+    );
     List<DDSpan> trace = Collections.singletonList(realSpan());
 
     for (int i = 0; i < traceCount; ++i) {
@@ -136,16 +138,18 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     "v0.5 10 traces  | 'v0.5/traces' | 10        ",
     "v0.5 100 traces | 'v0.5/traces' | 100       "
   })
-  void testShouldReportFailedRequestToMonitor(String traceEndpoint, int traceCount)
-      throws Exception {
+  void testShouldReportFailedRequestToMonitor(String traceEndpoint, int traceCount) throws Exception {
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     DDAgentApi api = mock(DDAgentApi.class);
     when(discovery.getTraceEndpoint()).thenReturn(traceEndpoint);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.failed(400));
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(discovery), api, healthMetrics, monitoring);
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        healthMetrics,
+        monitoring
+    );
     List<DDSpan> trace = Collections.singletonList(realSpan());
 
     for (int i = 0; i < traceCount; ++i) {
@@ -164,9 +168,12 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     DDAgentApi api = mock(DDAgentApi.class);
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     when(discovery.getTraceEndpoint()).thenReturn(null);
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(discovery), api, healthMetrics, monitoring);
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        healthMetrics,
+        monitoring
+    );
     List<DDSpan> trace = Collections.singletonList(realSpan());
 
     dispatcher.addTrace(trace);
@@ -180,23 +187,22 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     DDAgentApi api = mock(DDAgentApi.class);
     DDAgentFeaturesDiscovery discovery = mock(DDAgentFeaturesDiscovery.class);
     when(discovery.getTraceEndpoint()).thenReturn("v0.4/traces");
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new DDAgentMapperDiscovery(discovery), api, healthMetrics, monitoring);
-
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new DDAgentMapperDiscovery(discovery),
+        api,
+        healthMetrics,
+        monitoring
+    );
     // add traces and dropped counts
     dispatcher.addTrace(Collections.emptyList());
     dispatcher.onDroppedTrace(20);
     dispatcher.onDroppedTrace(2);
     Payload payload = dispatcher.newPayload(1, singletonList(ByteBuffer.allocate(0)));
-
     // dropped counts are accumulated
     assertEquals(22, payload.droppedSpans());
     assertEquals(2, payload.droppedTraces());
-
     // create another payload
     Payload newPayload = dispatcher.newPayload(1, singletonList(ByteBuffer.allocate(0)));
-
     // counts are reset after access
     assertEquals(0, newPayload.droppedSpans());
     assertEquals(0, newPayload.droppedTraces());
@@ -210,12 +216,10 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     dispatcher.flush();
     int sent = dispatcher.bufferedChunks();
     assertTrue(sent >= 4, "the send keeps the chunks the payload used");
-
     // idle, but not yet for the delay: the burst's chunks are kept
     time.advance(IDLE_TRIM_DELAY_NANOS - 1);
     dispatcher.flush();
     assertEquals(sent, dispatcher.bufferedChunks());
-
     // idle for the delay: each idle flush halves the surplus, down to one chunk
     time.advance(1);
     int kept = sent;
@@ -235,7 +239,6 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     List<DDSpan> trace = Collections.singletonList(realSpan());
     int traces = fillToChunks(dispatcher, 4);
     dispatcher.flush();
-
     // a second payload of the same size, just inside the delay
     time.advance(IDLE_TRIM_DELAY_NANOS - 1);
     for (int i = 0; i < traces; ++i) {
@@ -243,66 +246,68 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     }
     dispatcher.flush();
     int sent = dispatcher.bufferedChunks();
-
     // the delay counts from the latest payload, not the first
     time.advance(IDLE_TRIM_DELAY_NANOS - 1);
     dispatcher.flush();
     assertEquals(sent, dispatcher.bufferedChunks());
   }
 
-  /** The buffer is in use until a send returns, so a slow send doesn't eat into the delay. */
+  /**
+   * The buffer is in use until a send returns, so a slow send doesn't eat into the delay.
+   */
   @Test
   void theIdleDelayStartsWhenTheSendFinishes() throws Exception {
     ControllableTimeSource time = new ControllableTimeSource();
     DDAgentApi api = mock(DDAgentApi.class);
-    when(api.sendSerializedTraces(any()))
-        .thenAnswer(invocation -> {
-          time.advance(IDLE_TRIM_DELAY_NANOS);
-          return RemoteApi.Response.success(200);
-        });
+    when(api.sendSerializedTraces(any())).thenAnswer(invocation -> {
+      time.advance(IDLE_TRIM_DELAY_NANOS);
+      return RemoteApi.Response.success(200);
+    });
     PayloadDispatcherImpl dispatcher = newDispatcher(time, api);
     fillToChunks(dispatcher, 4);
-    dispatcher.flush(); // a send that takes the whole delay
+    // a send that takes the whole delay
+    dispatcher.flush();
     int sent = dispatcher.bufferedChunks();
 
     dispatcher.flush();
     assertEquals(sent, dispatcher.bufferedChunks());
   }
 
-  /** A protocol change lets the old buffer go before discovery, which can fail to allocate. */
+  /**
+   * A protocol change lets the old buffer go before discovery, which can fail to allocate.
+   */
   @Test
   void aProtocolChangeReleasesTheOldBufferBeforeDiscovery() throws Exception {
     RemoteMapper mapper = new TraceMapperV0_4();
     boolean[] outdated = {false};
-    RemoteMapperDiscovery discovery =
-        new RemoteMapperDiscovery() {
-          @Override
-          public void discover() {
-            if (outdated[0]) {
-              throw new OutOfMemoryError("the new mapper's dictionary");
-            }
-          }
+    RemoteMapperDiscovery discovery = new RemoteMapperDiscovery() {
+      @Override
+      public void discover() {
+        if (outdated[0]) {
+          throw new OutOfMemoryError("the new mapper's dictionary");
+        }
+      }
 
-          @Override
-          public RemoteMapper getMapper() {
-            return outdated[0] ? null : mapper;
-          }
+      @Override
+      public RemoteMapper getMapper() {
+        return outdated[0] ? null : mapper;
+      }
 
-          @Override
-          public boolean isOutdated() {
-            return outdated[0];
-          }
-        };
+      @Override
+      public boolean isOutdated() {
+        return outdated[0];
+      }
+    };
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            discovery,
-            api,
-            mock(HealthMetrics.class),
-            monitoring,
-            ExportRecorder.NO_OP,
-            new ControllableTimeSource());
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        discovery,
+        api,
+        mock(HealthMetrics.class),
+        monitoring,
+        ExportRecorder.NO_OP,
+        new ControllableTimeSource()
+    );
     fillToChunks(dispatcher, 4);
     dispatcher.flush();
     assertTrue(dispatcher.bufferedChunks() >= 4);
@@ -327,10 +332,13 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
         mock(HealthMetrics.class),
         monitoring,
         ExportRecorder.NO_OP,
-        time);
+        time
+    );
   }
 
-  /** Adds traces to an empty buffer until it uses {@code chunks} chunks; returns how many. */
+  /**
+   * Adds traces to an empty buffer until it uses {@code chunks} chunks; returns how many.
+   */
   private int fillToChunks(PayloadDispatcherImpl dispatcher, int chunks) throws Exception {
     List<DDSpan> trace = Collections.singletonList(realSpan());
     int traces = 0;
@@ -358,7 +366,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     assertEquals(V0_4, sent.get(1).protocol());
   }
 
-  /** The Agent starts advertising the preferred endpoint while a v0.4 payload is in progress. */
+  /**
+   * The Agent starts advertising the preferred endpoint while a v0.4 payload is in progress.
+   */
   @Test
   void aProtocolChangeMidPayloadSwitchesAtTheNextPayload() throws Exception {
     AgentFixture agent = new AgentFixture("v0.4/traces");
@@ -393,11 +403,10 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     SwitchingDiscovery discovery = new SwitchingDiscovery(v05);
     DDAgentApi api = mock(DDAgentApi.class);
     List<Payload> sent = new ArrayList<>();
-    when(api.sendSerializedTraces(any()))
-        .thenAnswer(invocation -> {
-          sent.add(invocation.getArgument(0));
-          return RemoteApi.Response.success(200);
-        });
+    when(api.sendSerializedTraces(any())).thenAnswer(invocation -> {
+      sent.add(invocation.getArgument(0));
+      return RemoteApi.Response.success(200);
+    });
     PayloadDispatcherImpl dispatcher =
         new PayloadDispatcherImpl(discovery, api, mock(HealthMetrics.class), monitoring);
 
@@ -417,7 +426,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     assertEquals(V0_4, afterSwitch.get(1).protocol(), "the next payload uses the new protocol");
   }
 
-  /** A trace that overflows a partly filled buffer is retried as a retry, as the writer does. */
+  /**
+   * A trace that overflows a partly filled buffer is retried as a retry, as the writer does.
+   */
   @Test
   void aTraceRetriedAfterAFullBufferIsMappedAsARetry() throws Exception {
     List<DDSpan> trace = singletonList(realSpan());
@@ -425,9 +436,12 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
         new RecordingMapper(new TraceMapperV0_4(2 * payloadSize(new TraceMapperV0_4(), trace)));
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new SwitchingDiscovery(mapper), api, mock(HealthMetrics.class), monitoring);
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new SwitchingDiscovery(mapper),
+        api,
+        mock(HealthMetrics.class),
+        monitoring
+    );
 
     int sends = 0;
     for (int i = 0; i < 200 && sends == 0; i++) {
@@ -442,7 +456,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     assertEquals(true, retries.get(retries.size() - 1));
   }
 
-  /** A trace too large for an empty buffer is mapped once and rejected; nothing is sent. */
+  /**
+   * A trace too large for an empty buffer is mapped once and rejected; nothing is sent.
+   */
   @Test
   void aTraceTooLargeForAnEmptyBufferIsRejectedWithoutARetry() throws Exception {
     List<DDSpan> trace = singletonList(realSpan());
@@ -473,7 +489,6 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     PayloadDispatcherImpl dispatcher = countingDispatcher(mapper, api, healthMetrics);
-
     // traces of 1 and 2 spans in turn, so a count including the retried trace shows
     List<Integer> traceSizes = new ArrayList<>();
     for (int i = 0; i < 12; i++) {
@@ -497,7 +512,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     assertEquals(expected, exportedSpanCounts(healthMetrics));
   }
 
-  /** A trace too large for an empty buffer is rejected, and its spans aren't counted. */
+  /**
+   * A trace too large for an empty buffer is rejected, and its spans aren't counted.
+   */
   @Test
   void aRejectedTraceIsNotCounted() throws Exception {
     DDSpan span = realSpan();
@@ -508,19 +525,25 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
     HealthMetrics healthMetrics = mock(HealthMetrics.class);
     PayloadDispatcherImpl dispatcher = countingDispatcher(mapper, api, healthMetrics);
-
-    dispatcher.addTrace(tooLarge); // into the empty buffer
+    // into the empty buffer
+    dispatcher.addTrace(tooLarge);
     dispatcher.addTrace(oneSpan);
-    dispatcher.addTrace(tooLarge); // sends the one-span trace, then is rejected
+    // sends the one-span trace, then is rejected
+    dispatcher.addTrace(tooLarge);
     dispatcher.addTrace(oneSpan);
     dispatcher.flush();
 
     assertEquals(asList(1L, 1L), exportedSpanCounts(healthMetrics));
   }
 
-  /** A dispatcher reporting each send's span export to {@code healthMetrics}. */
+  /**
+   * A dispatcher reporting each send's span export to {@code healthMetrics}.
+   */
   private static PayloadDispatcherImpl countingDispatcher(
-      RemoteMapper mapper, RemoteApi api, HealthMetrics healthMetrics) {
+      RemoteMapper mapper,
+      RemoteApi api,
+      HealthMetrics healthMetrics
+  ) {
     when(healthMetrics.recordsExports()).thenReturn(true);
     OtelExporterId exporter =
         new OtelExporterId(SPAN, OtelComponentId.next("test_span_exporter"), null, false);
@@ -529,17 +552,22 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
         api,
         healthMetrics,
         monitoring,
-        ExportRecorder.create(healthMetrics, exporter));
+        ExportRecorder.create(healthMetrics, exporter)
+    );
   }
 
-  /** The span count of each export reported to {@code healthMetrics}, in order. */
+  /**
+   * The span count of each export reported to {@code healthMetrics}, in order.
+   */
   private static List<Long> exportedSpanCounts(HealthMetrics healthMetrics) {
     ArgumentCaptor<Long> counts = ArgumentCaptor.forClass(Long.class);
     verify(healthMetrics, atLeast(0)).onExportStart(any(), counts.capture());
     return counts.getAllValues();
   }
 
-  /** Records each map call's retry flag, then encodes with {@code delegate}. */
+  /**
+   * Records each map call's retry flag, then encodes with {@code delegate}.
+   */
   private static final class RecordingMapper implements RemoteMapper {
     private final RemoteMapper delegate;
     final List<Boolean> retries = new ArrayList<>();
@@ -581,13 +609,18 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     }
   }
 
-  /** The size of a one-trace payload encoded with {@code mapper}. */
+  /**
+   * The size of a one-trace payload encoded with {@code mapper}.
+   */
   private int payloadSize(RemoteMapper mapper, List<DDSpan> trace) {
     DDAgentApi api = mock(DDAgentApi.class);
     when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
-    PayloadDispatcherImpl dispatcher =
-        new PayloadDispatcherImpl(
-            new SwitchingDiscovery(mapper), api, mock(HealthMetrics.class), monitoring);
+    PayloadDispatcherImpl dispatcher = new PayloadDispatcherImpl(
+        new SwitchingDiscovery(mapper),
+        api,
+        mock(HealthMetrics.class),
+        monitoring
+    );
     dispatcher.addTrace(trace);
     dispatcher.flush();
     ArgumentCaptor<Payload> payload = ArgumentCaptor.forClass(Payload.class);
@@ -595,7 +628,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     return payload.getValue().sizeInBytes();
   }
 
-  /** A discovery that reports itself outdated once {@link #switchTo} names a new mapper. */
+  /**
+   * A discovery that reports itself outdated once {@link #switchTo} names a new mapper.
+   */
   private static final class SwitchingDiscovery implements RemoteMapperDiscovery {
     private RemoteMapper current;
     private RemoteMapper next;
@@ -627,7 +662,9 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     }
   }
 
-  /** A dispatcher over a real mapper discovery, with the agent's features and API mocked. */
+  /**
+   * A dispatcher over a real mapper discovery, with the agent's features and API mocked.
+   */
   private static final class AgentFixture {
     final DDAgentFeaturesDiscovery features = mock(DDAgentFeaturesDiscovery.class);
     final DDAgentApi api = mock(DDAgentApi.class);
@@ -636,9 +673,12 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     AgentFixture(String traceEndpoint) {
       when(features.getTraceEndpoint()).thenReturn(traceEndpoint);
       when(api.sendSerializedTraces(any())).thenReturn(RemoteApi.Response.success(200));
-      dispatcher =
-          new PayloadDispatcherImpl(
-              new DDAgentMapperDiscovery(features), api, mock(HealthMetrics.class), monitoring);
+      dispatcher = new PayloadDispatcherImpl(
+          new DDAgentMapperDiscovery(features),
+          api,
+          mock(HealthMetrics.class),
+          monitoring
+      );
     }
 
     List<Payload> sentPayloads(int count) {
@@ -654,53 +694,49 @@ class PayloadDispatcherImplTest extends DDJavaSpecification {
     CoreTracer tracer = CoreTracer.builder().writer(new ListWriter()).build();
     Object traceConfig = tracer.captureTraceConfig();
     tracer.close();
-
     // getTracer() and mapServiceName() are package-private in TraceCollector; use a custom
     // Answer to handle them at runtime without compile-time accessibility issues
-    PendingTrace trace =
-        mock(
-            PendingTrace.class,
-            invocation -> {
-              Class<?> returnType = invocation.getMethod().getReturnType();
-              if (CoreTracer.class.isAssignableFrom(returnType)) {
-                // Use RETURNS_DEFAULTS so getTagInterceptor() returns null (matching Groovy Stub
-                // behavior)
-                return mock(CoreTracer.class);
-              }
-              if (returnType.getSimpleName().equals("ConfigSnapshot")) {
-                return traceConfig;
-              }
-              if (returnType == String.class) {
-                Object[] args = invocation.getArguments();
-                // mapServiceName(String) - return the argument unchanged
-                if (args.length > 0 && args[0] instanceof String) {
-                  return args[0];
-                }
-                return "";
-              }
-              return org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
-            });
-    DDSpanContext context =
-        new DDSpanContext(
-            DDTraceId.ONE,
-            1L,
-            DDSpanId.ZERO,
-            null,
-            "",
-            "",
-            "",
-            PrioritySampling.UNSET,
-            "",
-            Collections.emptyMap(),
-            false,
-            "",
-            trace,
-            NoopPathwayContext.INSTANCE,
-            false,
-            PropagationTags.factory().empty());
+    PendingTrace trace = mock(PendingTrace.class, invocation -> {
+      Class<?> returnType = invocation.getMethod().getReturnType();
+      if (CoreTracer.class.isAssignableFrom(returnType)) {
+        // Use RETURNS_DEFAULTS so getTagInterceptor() returns null (matching Groovy Stub
+        // behavior)
+        return mock(CoreTracer.class);
+      }
+      if (returnType.getSimpleName().equals("ConfigSnapshot")) {
+        return traceConfig;
+      }
+      if (returnType == String.class) {
+        Object[] args = invocation.getArguments();
+        // mapServiceName(String) - return the argument unchanged
+        if (args.length > 0 && args[0] instanceof String) {
+          return args[0];
+        }
+        return "";
+      }
+      return org.mockito.Mockito.RETURNS_DEFAULTS.answer(invocation);
+    });
+    DDSpanContext context = new DDSpanContext(
+        DDTraceId.ONE,
+        1L,
+        DDSpanId.ZERO,
+        null,
+        "",
+        "",
+        "",
+        PrioritySampling.UNSET,
+        "",
+        Collections.emptyMap(),
+        false,
+        "",
+        trace,
+        NoopPathwayContext.INSTANCE,
+        false,
+        PropagationTags.factory().empty()
+    );
     Constructor<DDSpan> ctor =
-        DDSpan.class.getDeclaredConstructor(
-            String.class, long.class, DDSpanContext.class, List.class);
+        DDSpan.class
+      .getDeclaredConstructor(String.class, long.class, DDSpanContext.class, List.class);
     ctor.setAccessible(true);
     return ctor.newInstance("test", 0L, context, null);
   }

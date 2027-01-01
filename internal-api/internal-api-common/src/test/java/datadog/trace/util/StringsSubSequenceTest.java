@@ -1,10 +1,11 @@
 package datadog.trace.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
 
-/** {@link Strings#subSequence} delegates to {@link SubSequence}, which has its own tests. */
+/**
+ * {@link Strings#subSequence} delegates to {@link SubSequence}, which has its own tests.
+ */
 class StringsSubSequenceTest {
   private static final String STR = "abcdefghij";
 

@@ -7,7 +7,6 @@ import static com.datadog.iast.taint.TaintUtils.taintFormat;
 import static datadog.trace.api.config.IastConfig.IAST_MAX_RANGE_COUNT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.taint.TaintedObject;
@@ -21,7 +20,6 @@ import org.tabletest.junit.TableTest;
 
 @WithConfig(key = IAST_MAX_RANGE_COUNT, value = "2")
 class StringModuleRangeLimitForkedTest extends IastModuleImplJavaTestBase {
-
   private StringModule module;
 
   @BeforeEach
@@ -47,45 +45,49 @@ class StringModuleRangeLimitForkedTest extends IastModuleImplJavaTestBase {
       recipe.append('\u0001');
       recipeOffsets[index] = index;
     }
-
     // and
     String result = getStringFromTaintFormat(expected);
     hold(expected);
-
     // when
     module.onStringConcatFactory(
-        result, taintedArgs, recipe.toString(), new Object[0], recipeOffsets);
-
+        result,
+        taintedArgs,
+        recipe.toString(),
+        new Object[0],
+        recipeOffsets
+    );
     // then
     assertTainted(result, expected);
   }
 
   @TableTest({
-    "scenario                     | delimiter | elements                    | expected             ",
-    "two ranges                   | ''        | [==>1<==, ==>2<==]          | ==>1<====>2<==       ",
-    "third range lost             | ''        | [==>1<==, ==>2<==, ==>3<==] | ==>1<====>2<==3      ",
-    "two tainted delimiters       | '==>,<==' | [1, 2, 3]                   | '1==>,<==2==>,<==3'  ",
-    "third tainted delimiter lost | '==>,<==' | [1, 2, 3, 4]                | '1==>,<==2==>,<==3,4'",
-    "delimiter range after first  | '==>,<==' | [==>1<==, ==>2<==, ==>3<==] | '==>1<====>,<==23'   "
+      "scenario                     | delimiter | elements                    | expected "
+      + "            ",
+      "two ranges                   | ''        | [==>1<==, ==>2<==]          | "
+      + "==>1<====>2<==       ",
+      "third range lost             | ''        | [==>1<==, ==>2<==, ==>3<==] | "
+      + "==>1<====>2<==3      ",
+      "two tainted delimiters       | '==>,<==' | [1, 2, 3]                   | '1==>,"
+      + "<==2==>,<==3'  ",
+      "third tainted delimiter lost | '==>,<==' | [1, 2, 3, 4]                | '1==>,"
+      + "<==2==>,<==3,4'",
+      "delimiter range after first  | '==>,<==' | [==>1<==, ==>2<==, ==>3<==] | "
+      + "'==>1<====>,<==23'   "
   })
   void onStringJoin(String delimiter, List<String> elements, String expected) {
     // given
     String result = getStringFromTaintFormat(expected);
     hold(expected);
-
     // and
     TaintedObjects taintedObjects = ctx.getTaintedObjects();
     String taintedDelimiter = hold(addFromTaintFormat(taintedObjects, delimiter));
-
     // and
     CharSequence[] taintedElements = new CharSequence[elements.size()];
     for (int index = 0; index < taintedElements.length; index++) {
       taintedElements[index] = hold(addFromTaintFormat(taintedObjects, elements.get(index)));
     }
-
     // when
     module.onStringJoin(result, taintedDelimiter, taintedElements);
-
     // then
     assertTainted(result, expected);
   }
@@ -103,25 +105,28 @@ class StringModuleRangeLimitForkedTest extends IastModuleImplJavaTestBase {
   void onStringRepeat(String self, int count, String expected) {
     // given
     String taintedSelf = hold(addFromTaintFormat(ctx.getTaintedObjects(), self));
-
     // and
     String result = getStringFromTaintFormat(expected);
     hold(expected);
-
     // when
     module.onStringRepeat(taintedSelf, count, result);
-
     // then
     assertTainted(result, expected);
   }
 
   @TableTest({
-    "scenario                  | formatTainted      | argsTainted                 | expectedTainted",
-    "two ranges                | %s%s               | [==>1<==, ==>2<==]          | ==>1<====>2<== ",
-    "third range lost          | %s%s%s             | [==>1<==, ==>2<==, ==>3<==] | ==>1<====>2<==3",
-    "tainted format first      | ==>%s<====>%s<==%s | [1, 2, ==>3<==]             | ==>1<====>2<==3",
-    "tainted format last       | %s==>%s<====>%s<== | [1, 2, ==>3<==]             | 1==>2<====>3<==",
-    "tainted format range lost | %s%s==>%s<==       | [==>1<==, ==>2<==, 3]       | ==>1<====>2<==3"
+      "scenario                  | formatTainted      | argsTainted                 | "
+      + "expectedTainted",
+      "two ranges                | %s%s               | [==>1<==, ==>2<==]          | "
+      + "==>1<====>2<== ",
+      "third range lost          | %s%s%s             | [==>1<==, ==>2<==, ==>3<==] | "
+      + "==>1<====>2<==3",
+      "tainted format first      | ==>%s<====>%s<==%s | [1, 2, ==>3<==]             | "
+      + "==>1<====>2<==3",
+      "tainted format last       | %s==>%s<====>%s<== | [1, 2, ==>3<==]             | "
+      + "1==>2<====>3<==",
+      "tainted format range lost | %s%s==>%s<==       | [==>1<==, ==>2<==, 3]       | "
+      + "==>1<====>2<==3"
   })
   void onStringFormat(String formatTainted, List<String> argsTainted, String expectedTainted) {
     // given
@@ -130,11 +135,10 @@ class StringModuleRangeLimitForkedTest extends IastModuleImplJavaTestBase {
     Object[] args = taintAll(argsTainted);
     String formatted = String.format(format, args);
     String expected = getStringFromTaintFormat(expectedTainted);
-    assertEquals(expected, formatted); // validate expectation is OK
-
+    // validate expectation is OK
+    assertEquals(expected, formatted);
     // when
     module.onStringFormat(format, args, formatted);
-
     // then
     assertTaintFormat(formatted, expectedTainted);
   }
@@ -145,19 +149,22 @@ class StringModuleRangeLimitForkedTest extends IastModuleImplJavaTestBase {
     "third range lost | ['', '', '', ''] | [==>1<==, ==>2<==, ==>3<==] | ==>1<====>2<==3"
   })
   void onStringFormatLiterals(
-      List<String> literals, List<String> argsTainted, String expectedTainted) {
+      List<String> literals,
+      List<String> argsTainted,
+      String expectedTainted
+  ) {
     // given
     Object[] args = taintAll(argsTainted);
     String expected = getStringFromTaintFormat(expectedTainted);
-
     // when
     module.onStringFormat(literals, args, expected);
-
     // then
     assertTaintFormat(expected, expectedTainted);
   }
 
-  /** Keeps {@code value} strongly reachable for the duration of the test. */
+  /**
+   * Keeps {@code value} strongly reachable for the duration of the test.
+   */
   private <T> T hold(T value) {
     objectHolder.add(value);
     return value;

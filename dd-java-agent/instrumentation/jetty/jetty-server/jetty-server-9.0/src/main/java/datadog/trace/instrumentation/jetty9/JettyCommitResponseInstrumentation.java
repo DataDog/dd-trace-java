@@ -7,7 +7,6 @@ import static datadog.trace.bootstrap.instrumentation.decorator.HttpServerDecora
 import static datadog.trace.instrumentation.jetty9.JettyDecorator.DECORATE;
 import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import com.google.auto.service.AutoService;
 import datadog.context.Context;
 import datadog.trace.agent.tooling.Instrumenter;
@@ -28,8 +27,9 @@ import org.eclipse.jetty.server.Response;
 
 @AutoService(InstrumenterModule.class)
 public final class JettyCommitResponseInstrumentation extends InstrumenterModule.AppSec
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public JettyCommitResponseInstrumentation() {
     super("jetty");
   }
@@ -37,16 +37,17 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
   @Override
   public Reference[] additionalMuzzleReferences() {
     return new Reference[] {
-      new Reference.Builder("org.eclipse.jetty.server.HttpChannel")
-          .withMethod(
-              new String[0],
-              Reference.EXPECTS_PUBLIC_OR_PROTECTED | Reference.EXPECTS_NON_STATIC,
-              "commitResponse",
-              "Z",
-              "Lorg/eclipse/jetty/http/HttpGenerator$ResponseInfo;",
-              "Ljava/nio/ByteBuffer;",
-              "Z")
-          .build()
+        new Reference.Builder("org.eclipse.jetty.server.HttpChannel")
+      .withMethod(
+          new String[0],
+          Reference.EXPECTS_PUBLIC_OR_PROTECTED | Reference.EXPECTS_NON_STATIC,
+          "commitResponse",
+          "Z",
+          "Lorg/eclipse/jetty/http/HttpGenerator$ResponseInfo;",
+          "Ljava/nio/ByteBuffer;",
+          "Z"
+      )
+      .build()
     };
   }
 
@@ -64,11 +65,12 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         named("commitResponse")
-            .and(takesArguments(3))
-            .and(takesArgument(0, named("org.eclipse.jetty.http.HttpGenerator$ResponseInfo")))
-            .and(takesArgument(1, named("java.nio.ByteBuffer")))
-            .and(takesArgument(2, boolean.class)),
-        JettyCommitResponseInstrumentation.class.getName() + "$CommitResponseAdvice");
+          .and(takesArguments(3))
+          .and(takesArgument(0, named("org.eclipse.jetty.http.HttpGenerator$ResponseInfo")))
+          .and(takesArgument(1, named("java.nio.ByteBuffer")))
+          .and(takesArgument(2, boolean.class)),
+        JettyCommitResponseInstrumentation.class.getName() + "$CommitResponseAdvice"
+    );
   }
 
   static class CommitResponseAdvice {
@@ -76,7 +78,8 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
     static boolean /* skip */ before(
         @Advice.This HttpChannel connection,
         @Advice.Argument(0) HttpGenerator.ResponseInfo responseInfo,
-        @Advice.FieldValue("_committed") AtomicBoolean _committed) {
+        @Advice.FieldValue("_committed") AtomicBoolean _committed
+    ) {
       if (responseInfo.getStatus() == 100) {
         return false;
       }
@@ -84,9 +87,7 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
       if (wasCommitted) {
         return false;
       }
-
       // henceforth we need to reset _committed to false when we don't want to skip the body
-
       Request req = connection.getRequest();
 
       Object contextObj;
@@ -103,9 +104,12 @@ public final class JettyCommitResponseInstrumentation extends InstrumenterModule
 
       Response resp = connection.getResponse();
 
-      Flow<Void> flow =
-          DECORATE.callIGCallbackResponseAndHeaders(
-              span, resp, resp.getStatus(), ExtractAdapter.Response.GETTER);
+      Flow<Void> flow = DECORATE.callIGCallbackResponseAndHeaders(
+          span,
+          resp,
+          resp.getStatus(),
+          ExtractAdapter.Response.GETTER
+      );
       Flow.Action action = flow.getAction();
       if (action instanceof Flow.Action.RequestBlockingAction) {
         Flow.Action.RequestBlockingAction rba = (Flow.Action.RequestBlockingAction) action;

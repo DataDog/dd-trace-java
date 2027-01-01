@@ -3,7 +3,6 @@ package datadog.contract;
 import static datadog.contract.Confined.Extent.CALL;
 import static datadog.contract.Confined.Extent.FRAME;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-
 import datadog.contract.Confined.Extent;
 import org.junit.jupiter.api.Test;
 

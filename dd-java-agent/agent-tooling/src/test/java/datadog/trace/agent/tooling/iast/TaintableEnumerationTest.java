@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.iast.IastContext;
 import datadog.trace.api.iast.InstrumentationBridge;
 import datadog.trace.api.iast.propagation.PropagationModule;
@@ -21,9 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TaintableEnumerationTest extends DDJavaSpecification {
-
   private static final IastContext IAST_CONTEXT = mock(IastContext.class);
-
   private PropagationModule module;
 
   @BeforeEach
@@ -46,11 +43,14 @@ class TaintableEnumerationTest extends DDJavaSpecification {
     String name = "test";
     Enumeration<String> enumeration =
         TaintableEnumeration.wrap(
-            IAST_CONTEXT, Collections.enumeration(values), module, origin, name);
-
+            IAST_CONTEXT,
+            Collections.enumeration(values),
+            module,
+            origin,
+            name
+    );
     // when
     List<String> result = Collections.list(enumeration);
-
     // then
     assertEquals(values, result);
     for (String value : values) {
@@ -65,11 +65,14 @@ class TaintableEnumerationTest extends DDJavaSpecification {
     byte origin = REQUEST_PARAMETER_NAME;
     Enumeration<String> enumeration =
         TaintableEnumeration.wrap(
-            IAST_CONTEXT, Collections.enumeration(values), module, origin, true);
-
+            IAST_CONTEXT,
+            Collections.enumeration(values),
+            module,
+            origin,
+            true
+    );
     // when
     List<String> result = Collections.list(enumeration);
-
     // then
     assertEquals(values, result);
     for (String value : values) {
@@ -83,15 +86,14 @@ class TaintableEnumerationTest extends DDJavaSpecification {
     byte origin = REQUEST_PARAMETER_NAME;
     Enumeration<String> enumeration =
         TaintableEnumeration.wrap(IAST_CONTEXT, new BadEnumeration(), module, origin, true);
-
     // when
     Error first = assertThrows(Error.class, enumeration::hasMoreElements);
-
     // then
     String className = TaintableEnumeration.class.getName();
-    assertTrue(
-        Arrays.stream(first.getStackTrace())
-            .noneMatch(element -> element.getClassName().equals(className)));
+    assertTrue(Arrays
+      .stream(first.getStackTrace())
+      .noneMatch(element -> element.getClassName().equals(className))
+    );
   }
 
   private static List<String> values() {

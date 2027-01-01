@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextContinuation;
 import datadog.context.ContextHandle;
@@ -30,7 +29,6 @@ import org.objenesis.ObjenesisStd;
 
 @WithConfig(key = "trace.java_concurrent.enabled", value = "true")
 class EhcacheAsyncSuppressionForkedTest extends AbstractInstrumentationTest {
-
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void suppressesCaptureInActualScheduleAndRestoresItOnBothExits(boolean captureEnabled)
@@ -51,7 +49,6 @@ class EhcacheAsyncSuppressionForkedTest extends AbstractInstrumentationTest {
     });
     assertEquals(1, registrations[0]);
     schedule.setAccessible(true);
-
     // Avoid opening Ehcache's disk files and starting its expiry/writer tasks.
     Object factory = new ObjenesisStd().newInstance(factoryType);
     Context caller = Context.root().with(ContextKey.named("ehcache-caller"), "test");

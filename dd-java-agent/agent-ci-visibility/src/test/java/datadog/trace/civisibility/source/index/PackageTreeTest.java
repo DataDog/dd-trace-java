@@ -3,7 +3,6 @@ package datadog.trace.civisibility.source.index;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 class PackageTreeTest {
-
   @Test
   void warnsWhenRootPackagesExceedTheLimit() {
     assertEquals(1, warningsFor(config(Collections.emptyList()), "a", "b", "c"));
@@ -51,7 +49,10 @@ class PackageTreeTest {
         tree.add(Paths.get(packagePath));
       }
       tree.asList();
-      return appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
+      return appender.list
+        .stream()
+        .filter(event -> event.getLevel() == Level.WARN)
+        .count();
     } finally {
       logger.detachAppender(appender);
     }

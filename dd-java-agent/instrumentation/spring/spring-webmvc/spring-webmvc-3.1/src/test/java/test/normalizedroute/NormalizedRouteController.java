@@ -1,14 +1,14 @@
 package test.normalizedroute;
 
 import static org.springframework.web.bind.annotation.RequestMethod.GET;
-
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Annotated AntPathMatcher routes of {@link NormalizedRouteAppConfig}. */
+/**
+ * Annotated AntPathMatcher routes of {@link NormalizedRouteAppConfig}.
+ */
 @RestController
 public class NormalizedRouteController {
-
   @RequestMapping(value = "/regex/{id:\\d+}", method = GET)
   public String regex() {
     return "ok";

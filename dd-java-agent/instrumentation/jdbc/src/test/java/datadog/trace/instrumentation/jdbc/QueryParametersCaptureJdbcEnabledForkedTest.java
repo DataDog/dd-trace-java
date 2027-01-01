@@ -7,4 +7,5 @@ import datadog.trace.test.junit.utils.config.WithConfig;
  * turn the capture on: the values must never be reported without enabling the capture itself.
  */
 @WithConfig(key = "integration.jdbc.enabled", value = "true")
-class QueryParametersCaptureJdbcEnabledForkedTest extends QueryParametersCaptureDisabledTest {}
+class QueryParametersCaptureJdbcEnabledForkedTest extends QueryParametersCaptureDisabledTest {
+}

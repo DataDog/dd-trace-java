@@ -2,7 +2,6 @@ package datadog.trace.agent.tooling.async;
 
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.isContextCaptureEnabled;
 import static datadog.trace.bootstrap.instrumentation.api.Java8BytecodeBridge.setContextCaptureEnabled;
-
 import net.bytebuddy.asm.Advice;
 
 /**
@@ -12,7 +11,6 @@ import net.bytebuddy.asm.Advice;
  * <p>Attaching a different context re-enables capture in the new scope.
  */
 public final class SuppressAsyncPropagationAdvice {
-
   @Advice.OnMethodEnter(suppress = Throwable.class)
   public static boolean before() {
     if (isContextCaptureEnabled()) {

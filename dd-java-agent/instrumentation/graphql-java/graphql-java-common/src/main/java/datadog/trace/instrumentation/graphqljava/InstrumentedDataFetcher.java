@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static datadog.trace.instrumentation.graphqljava.GraphQLDecorator.DECORATE;
 import static datadog.trace.instrumentation.graphqljava.GraphQLDecorator.GRAPHQL_JAVA;
-
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import datadog.trace.bootstrap.instrumentation.java.concurrent.SkipCompletableFutureContextCapture;
@@ -24,7 +23,8 @@ public class InstrumentedDataFetcher implements DataFetcher<Object> {
   public InstrumentedDataFetcher(
       DataFetcher<?> dataFetcher,
       InstrumentationFieldFetchParameters parameters,
-      AgentSpan requestSpan) {
+      AgentSpan requestSpan
+  ) {
     this.dataFetcher = dataFetcher;
     this.parameters = parameters;
     this.requestSpan = requestSpan;
@@ -58,13 +58,16 @@ public class InstrumentedDataFetcher implements DataFetcher<Object> {
       }
       if (dataValue instanceof CompletionStage<?>) {
         return ((CompletionStage<?>) dataValue)
-            .whenComplete(
-                (BiConsumer<Object, Throwable> & SkipCompletableFutureContextCapture)
-                    (result, throwable) -> {
-                      DECORATE.onError(fieldSpan, AsyncExceptionUnwrapper.unwrap(throwable));
-                      DECORATE.beforeFinish(fieldSpan);
-                      fieldSpan.finish();
-                    });
+          .whenComplete(
+              (BiConsumer<Object, Throwable> & SkipCompletableFutureContextCapture) (
+                                                                                        result,
+                                                                                        throwable
+                                                                                    ) -> {
+                DECORATE.onError(fieldSpan, AsyncExceptionUnwrapper.unwrap(throwable));
+                DECORATE.beforeFinish(fieldSpan);
+                fieldSpan.finish();
+              }
+          );
       }
       DECORATE.beforeFinish(fieldSpan);
       fieldSpan.finish();

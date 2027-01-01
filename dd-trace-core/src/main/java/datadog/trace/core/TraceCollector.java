@@ -25,9 +25,10 @@ import javax.annotation.Nonnull;
  * shared by those spans, and is their {@link TraceSegment} and {@link RequestContext}.
  */
 public abstract class TraceCollector implements AgentTraceCollector, TraceSegment, RequestContext {
-
   interface Factory {
-    /** Used by tests and benchmarks. */
+    /**
+     * Used by tests and benchmarks.
+     */
     TraceCollector create(@Nonnull DDTraceId traceId);
 
     TraceCollector create(@Nonnull DDTraceId traceId, CoreTracer.ConfigSnapshot traceConfig);
@@ -44,30 +45,35 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
   protected final CoreTracer tracer;
   protected final CoreTracer.ConfigSnapshot traceConfig;
   protected final TimeSource timeSource;
-
   private volatile long endToEndStartTime;
   private static final AtomicLongFieldUpdater<TraceCollector> END_TO_END_START_TIME =
       AtomicLongFieldUpdater.newUpdater(TraceCollector.class, "endToEndStartTime");
-
   private volatile Object requestContextDataAppSec;
-  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> REQUEST_DATA_APPSEC =
-      AtomicReferenceFieldUpdater.newUpdater(
-          TraceCollector.class, Object.class, "requestContextDataAppSec");
-
+  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> REQUEST_DATA_APPSEC = AtomicReferenceFieldUpdater.newUpdater(
+      TraceCollector.class,
+      Object.class,
+      "requestContextDataAppSec"
+  );
   private volatile Object requestContextDataIast;
-  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> REQUEST_DATA_IAST =
-      AtomicReferenceFieldUpdater.newUpdater(
-          TraceCollector.class, Object.class, "requestContextDataIast");
-
+  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> REQUEST_DATA_IAST = AtomicReferenceFieldUpdater.newUpdater(
+      TraceCollector.class,
+      Object.class,
+      "requestContextDataIast"
+  );
   private volatile Object ciVisibilityContextData;
-  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> CI_VISIBILITY_DATA =
-      AtomicReferenceFieldUpdater.newUpdater(
-          TraceCollector.class, Object.class, "ciVisibilityContextData");
+  private static final AtomicReferenceFieldUpdater<TraceCollector, Object> CI_VISIBILITY_DATA = AtomicReferenceFieldUpdater.newUpdater(
+      TraceCollector.class,
+      Object.class,
+      "ciVisibilityContextData"
+  );
   private volatile BlockResponseFunction blockResponseFunction;
   private volatile ClientIpAddressData clientIpAddressData;
 
   protected TraceCollector(
-      CoreTracer tracer, CoreTracer.ConfigSnapshot traceConfig, TimeSource timeSource) {
+      CoreTracer tracer,
+      CoreTracer.ConfigSnapshot traceConfig,
+      TimeSource timeSource
+  ) {
     this.tracer = tracer;
     this.traceConfig = traceConfig;
     this.timeSource = timeSource;
@@ -97,10 +103,11 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
     if (traceConfig.sampler instanceof PrioritySampler && rootSpan != null) {
       // Skip sampler override when _dd.p.ts is marked for ASM or AI Guard.
       if ((!Config.get().isApmTracingEnabled()
-              && !ProductTraceSource.isProductMarked(
-                  rootSpan.spanContext().getPropagationTags().getTraceSource(),
-                  ProductTraceSource.ASM,
-                  ProductTraceSource.AI_GUARD))
+          && !ProductTraceSource.isProductMarked(
+              rootSpan.spanContext().getPropagationTags().getTraceSource(),
+              ProductTraceSource.ASM,
+              ProductTraceSource.AI_GUARD
+      ))
           || rootSpan.spanContext().getSamplingPriority() == PrioritySampling.UNSET) {
         ((PrioritySampler) traceConfig.sampler).setSamplingPriority(rootSpan);
       }
@@ -150,7 +157,8 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
   void initRequestContextData(
       Object requestContextDataAppSec,
       Object requestContextDataIast,
-      Object ciVisibilityContextData) {
+      Object ciVisibilityContextData
+  ) {
     if (requestContextDataAppSec != null) {
       REQUEST_DATA_APPSEC.compareAndSet(this, null, requestContextDataAppSec);
     }
@@ -162,7 +170,9 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
     }
   }
 
-  /** RequestContext Implementation */
+  /**
+   * RequestContext Implementation
+   */
   @SuppressWarnings("unchecked")
   @Override
   public <T> T getData(RequestContextSlot slot) {
@@ -233,7 +243,9 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
     }
   }
 
-  /** TraceSegment Implementation */
+  /**
+   * TraceSegment Implementation
+   */
   @Override
   public void setTagTop(String key, Object value, boolean sanitize) {
     DDSpanContext top = rootSpanContext();
@@ -280,7 +292,9 @@ public abstract class TraceCollector implements AgentTraceCollector, TraceSegmen
     return "_dd." + key + ".json";
   }
 
-  /** The local root span's context, or null before the first span registers. */
+  /**
+   * The local root span's context, or null before the first span registers.
+   */
   private DDSpanContext rootSpanContext() {
     DDSpan rootSpan = getRootSpan();
     return rootSpan != null ? rootSpan.spanContext() : null;

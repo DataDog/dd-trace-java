@@ -24,7 +24,6 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.metrics.api.Histograms;
 import datadog.metrics.impl.DDSketchHistograms;
 import datadog.trace.agent.test.utils.OtelMetricCollector;
@@ -170,15 +169,14 @@ class OtlpMetricsServiceTest {
     AtomicInteger maximum = new AtomicInteger();
     CountDownLatch firstEntered = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
-    when(test.collector.collectMetrics())
-        .thenAnswer(ignored -> {
-          int count = active.incrementAndGet();
-          maximum.accumulateAndGet(count, Math::max);
-          firstEntered.countDown();
-          assertTrue(release.await(5, SECONDS));
-          active.decrementAndGet();
-          return PAYLOAD;
-        });
+    when(test.collector.collectMetrics()).thenAnswer(ignored -> {
+      int count = active.incrementAndGet();
+      maximum.accumulateAndGet(count, Math::max);
+      firstEntered.countDown();
+      assertTrue(release.await(5, SECONDS));
+      active.decrementAndGet();
+      return PAYLOAD;
+    });
     when(test.sender.send(PAYLOAD)).thenReturn(success(200));
 
     test.service.flush();
@@ -315,8 +313,7 @@ class OtlpMetricsServiceTest {
     assertEquals(3L, exported.value.longValue());
     assertEquals("java.lang.IllegalStateException", exported.attrs.get("error.type"));
     // collection succeeded before the send failed
-    assertFalse(
-        onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
+    assertFalse(onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
   }
 
   @Test
@@ -335,8 +332,7 @@ class OtlpMetricsServiceTest {
     assertEquals("503", duration.attrs.get("error.type"));
     assertEquals("503", duration.attrs.get("http.response.status_code"));
     assertEquals(1.0, ((OtlpHistogramPoint) duration.point).count);
-    assertFalse(
-        onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
+    assertFalse(onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
   }
 
   @Test
@@ -356,8 +352,7 @@ class OtlpMetricsServiceTest {
     assertEquals("java.io.IOException", duration.attrs.get("error.type"));
     assertFalse(duration.attrs.containsKey("http.response.status_code"));
     assertEquals(1.0, ((OtlpHistogramPoint) duration.point).count);
-    assertFalse(
-        onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
+    assertFalse(onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
   }
 
   @Test
@@ -379,16 +374,17 @@ class OtlpMetricsServiceTest {
     assertTrue(test.service.exportThenShutdown(5, SECONDS));
     OtelMetricCollector collector = collect();
 
-    assertFalse(
-        onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
+    assertFalse(onlyPoint(collector, COLLECTION, test.readerName()).attrs.containsKey("error.type"));
   }
 
   @Test
   void failingCollectionHookDoesNotDropThePayload() {
     HealthMetrics sink = mock(HealthMetrics.class);
-    doThrow(new IllegalStateException("sink"))
-        .when(sink)
-        .onMetricCollection(any(), anyLong(), any());
+    doThrow(new IllegalStateException("sink")).when(sink).onMetricCollection(
+        any(),
+        anyLong(),
+        any()
+    );
     TestService test = service(PAYLOAD, sink);
     when(test.sender.send(PAYLOAD)).thenReturn(success(200));
 
@@ -427,7 +423,9 @@ class OtlpMetricsServiceTest {
     assertTrue(points(collector, DURATION, test.exporterName()).isEmpty());
   }
 
-  /** The OTel SDK self-monitoring sink, as the tracer selects it when the gate is on. */
+  /**
+   * The OTel SDK self-monitoring sink, as the tracer selects it when the gate is on.
+   */
   private static HealthMetrics otelSink() {
     Config config = mock(Config.class);
     when(config.isOtelSdkSelfMonitoringMetricsActive()).thenReturn(true);
@@ -436,16 +434,26 @@ class OtlpMetricsServiceTest {
     return sink;
   }
 
-  /** The points of {@code metric} from the component named {@code componentName}. */
+  /**
+   * The points of {@code metric} from the component named {@code componentName}.
+   */
   private static List<DataPointEntry> points(
-      OtelMetricCollector collector, String metric, String componentName) {
-    return collector.points(metric).stream()
-        .filter(point -> componentName.equals(point.attrs.get("otel.component.name")))
-        .collect(toList());
+      OtelMetricCollector collector,
+      String metric,
+      String componentName
+  ) {
+    return collector
+      .points(metric)
+      .stream()
+      .filter(point -> componentName.equals(point.attrs.get("otel.component.name")))
+      .collect(toList());
   }
 
   private static DataPointEntry onlyPoint(
-      OtelMetricCollector collector, String metric, String componentName) {
+      OtelMetricCollector collector,
+      String metric,
+      String componentName
+  ) {
     List<DataPointEntry> points = points(collector, metric, componentName);
     assertEquals(1, points.size(), metric + " points of " + componentName);
     return points.get(0);
@@ -453,12 +461,11 @@ class OtlpMetricsServiceTest {
 
   private TestService blockingService() {
     TestService test = service(PAYLOAD);
-    when(test.sender.send(PAYLOAD))
-        .thenAnswer(ignored -> {
-          test.sendEntered.countDown();
-          assertTrue(test.releaseSend.await(5, SECONDS));
-          return success(200);
-        });
+    when(test.sender.send(PAYLOAD)).thenAnswer(ignored -> {
+      test.sendEntered.countDown();
+      assertTrue(test.releaseSend.await(5, SECONDS));
+      return success(200);
+    });
     return test;
   }
 
@@ -502,7 +509,8 @@ class OtlpMetricsServiceTest {
         OtlpMetricsService service,
         AgentTaskScheduler scheduler,
         OtlpMetricsCollector collector,
-        OtlpSender sender) {
+        OtlpSender sender
+    ) {
       this.service = service;
       this.scheduler = scheduler;
       this.collector = collector;

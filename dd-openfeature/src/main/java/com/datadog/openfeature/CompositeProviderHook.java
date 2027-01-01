@@ -4,7 +4,6 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.unmodifiableList;
-
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.Hook;
@@ -38,23 +37,21 @@ import org.slf4j.LoggerFactory;
  */
 final class CompositeProviderHook implements Hook<Object> {
   private static final Logger log = LoggerFactory.getLogger(CompositeProviderHook.class);
-
   static final String OPT_OUT_PARAMETER = "dd_evaluation_telemetry_opt_out";
   private static final String OPT_OUT_DECISION = "datadog.evaluationTelemetryOptOut";
-
   private final Hook<Object>[] hooks;
-
-  /** Parallel to {@link #hooks}: whether the identifiable telemetry opt-out skips the hook. */
+  /**
+   * Parallel to {@link #hooks}: whether the identifiable telemetry opt-out skips the hook.
+   */
   private final boolean[] identifiableTelemetry;
-
   private final boolean optOutEnabled;
-
   private final AtomicBoolean warnedOptOutLookup = new AtomicBoolean();
 
   private CompositeProviderHook(
       final Hook<Object>[] hooks,
       final boolean[] identifiableTelemetry,
-      final boolean optOutEnabled) {
+      final boolean optOutEnabled
+  ) {
     this.hooks = hooks;
     this.identifiableTelemetry = identifiableTelemetry;
     this.optOutEnabled = optOutEnabled;
@@ -72,17 +69,23 @@ final class CompositeProviderHook implements Hook<Object> {
     private final List<Boolean> identifiableTelemetry = new ArrayList<>(5);
     private boolean optOutEnabled;
 
-    /** Adds an identifiable evaluation telemetry hook, which the opt-out skips when enabled. */
+    /**
+     * Adds an identifiable evaluation telemetry hook, which the opt-out skips when enabled.
+     */
     Builder addIdentifiableTelemetry(final Hook<?> hook) {
       return add(hook, true);
     }
 
-    /** Adds a hook that always runs, such as exposures or local debug diagnostics. */
+    /**
+     * Adds a hook that always runs, such as exposures or local debug diagnostics.
+     */
     Builder add(final Hook<?> hook) {
       return add(hook, false);
     }
 
-    /** Honors the {@code dd_evaluation_telemetry_opt_out} parameter for telemetry hooks. */
+    /**
+     * Honors the {@code dd_evaluation_telemetry_opt_out} parameter for telemetry hooks.
+     */
     Builder optOutEnabled(final boolean optOutEnabled) {
       this.optOutEnabled = optOutEnabled;
       return this;
@@ -94,7 +97,9 @@ final class CompositeProviderHook implements Hook<Object> {
       return this;
     }
 
-    /** Returns the hooks to register: none, or the one composite hook. */
+    /**
+     * Returns the hooks to register: none, or the one composite hook.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
     List<Hook> build() {
       if (this.hooks.isEmpty()) {
@@ -111,18 +116,24 @@ final class CompositeProviderHook implements Hook<Object> {
           new CompositeProviderHook(
               this.hooks.toArray(new Hook[0]),
               identifiableTelemetry,
-              this.optOutEnabled && anyIdentifiableTelemetry));
+              this.optOutEnabled && anyIdentifiableTelemetry
+          )
+      );
     }
   }
 
-  /** The hooks behind this one, in the order they run. */
+  /**
+   * The hooks behind this one, in the order they run.
+   */
   List<Hook<Object>> hooks() {
     return unmodifiableList(asList(this.hooks));
   }
 
   @Override
   public Optional<EvaluationContext> before(
-      final HookContext<Object> context, final Map<String, Object> hints) {
+      final HookContext<Object> context,
+      final Map<String, Object> hints
+  ) {
     if (this.optOutEnabled) {
       // Provider before hooks see the merged context, including application before hooks.
       // Hook data belongs to this evaluation, including nested and concurrent calls.
@@ -133,7 +144,10 @@ final class CompositeProviderHook implements Hook<Object> {
 
   @Override
   public void error(
-      final HookContext<Object> context, final Exception error, final Map<String, Object> hints) {
+      final HookContext<Object> context,
+      final Exception error,
+      final Map<String, Object> hints
+  ) {
     // A failing application before hook can prevent our before hook from running. Preserve its
     // decision before application error hooks can change the context.
     if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
@@ -145,7 +159,8 @@ final class CompositeProviderHook implements Hook<Object> {
   public void finallyAfter(
       final HookContext<Object> context,
       final FlagEvaluationDetails<Object> details,
-      final Map<String, Object> hints) {
+      final Map<String, Object> hints
+  ) {
     // In normal evaluations before (or error when before was skipped) has already captured this.
     // Capture here only for SDK paths that invoke finally without either earlier stage.
     if (this.optOutEnabled && context.getHookData().get(OPT_OUT_DECISION) == null) {
@@ -168,12 +183,16 @@ final class CompositeProviderHook implements Hook<Object> {
     }
   }
 
-  /** Whether the composite's final effective decision opted this evaluation out. */
+  /**
+   * Whether the composite's final effective decision opted this evaluation out.
+   */
   static boolean optedOutDecision(final HookContext<?> context) {
     return context != null && Boolean.TRUE.equals(context.getHookData().get(OPT_OUT_DECISION));
   }
 
-  /** Captures the decision once; a failed lookup opts out without failing flag evaluation. */
+  /**
+   * Captures the decision once; a failed lookup opts out without failing flag evaluation.
+   */
   private void captureOptOutDecision(final HookContext<Object> context) {
     boolean optedOut = true;
     try {
@@ -183,9 +202,10 @@ final class CompositeProviderHook implements Hook<Object> {
       if (this.warnedOptOutLookup.compareAndSet(false, true)) {
         log.warn(
             "Could not read the {} context parameter; skipping identifiable evaluation telemetry for this"
-                + " evaluation. Later failures are logged at debug level",
+            + " evaluation. Later failures are logged at debug level",
             OPT_OUT_PARAMETER,
-            e);
+            e
+        );
       } else {
         log.debug("Could not read the {} context parameter", OPT_OUT_PARAMETER, e);
       }

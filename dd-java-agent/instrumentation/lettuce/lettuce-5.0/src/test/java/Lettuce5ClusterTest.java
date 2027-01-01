@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.core.DDSpan;
@@ -36,13 +35,11 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
   private static final int MAX_TCP_PORT = 65535;
   private static final int CLUSTER_BUS_PORT_OFFSET = 10000;
   private static final int MAX_CLUSTER_DATA_PORT = MAX_TCP_PORT - CLUSTER_BUS_PORT_OFFSET;
-
   // One cluster and one client per class: building the cluster per test cost ~4s each, and each
   // client shutdown waits a 1s quiet period. The tests only write one key and set the read
   // preference on their own connection, so they can share both.
   private static GenericContainer<?> redisCluster;
   private static RedisClusterClient redisClient;
-
   private StatefulRedisClusterConnection<String, String> connection;
 
   @BeforeAll
@@ -54,21 +51,20 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
         || redisClusterReplicaPort + CLUSTER_BUS_PORT_OFFSET == redisClusterMasterPort) {
       redisClusterReplicaPort = randomClusterPort(MAX_CLUSTER_DATA_PORT);
     }
-
     // Redis cluster discovery returns the announced node port, so the host-side port must be
     // stable. Use the same random ports inside the container so cluster nodes can also reach each
     // other at their announced addresses.
-    redisCluster =
-        new GenericContainer<>(DockerImageName.parse(System.getProperty("test.redis.image")));
-    redisCluster.setPortBindings(
-        Arrays.asList(
-            redisClusterMasterPort + ":" + redisClusterMasterPort,
-            redisClusterReplicaPort + ":" + redisClusterReplicaPort));
+    redisCluster = new GenericContainer<>(DockerImageName.parse(System.getProperty(
+        "test.redis.image"
+    )));
+    redisCluster.setPortBindings(Arrays.asList(
+        redisClusterMasterPort + ":" + redisClusterMasterPort,
+        redisClusterReplicaPort + ":" + redisClusterReplicaPort
+    ));
     redisCluster
-        .withExposedPorts(redisClusterMasterPort, redisClusterReplicaPort)
-        .withCommand(
-            "sh", "-c", redisClusterCommand(redisClusterMasterPort, redisClusterReplicaPort))
-        .waitingFor(Wait.forLogMessage(".*CLUSTER_READY.*\\n", 1));
+      .withExposedPorts(redisClusterMasterPort, redisClusterReplicaPort)
+      .withCommand("sh", "-c", redisClusterCommand(redisClusterMasterPort, redisClusterReplicaPort))
+      .waitingFor(Wait.forLogMessage(".*CLUSTER_READY.*\\n", 1));
     redisCluster.start();
 
     RedisURI redisURI =
@@ -97,12 +93,12 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
   void setUpRedis() throws Exception {
     connection = redisClient.connect();
     new PollingConditions(30)
-        .delay(0.5)
-        .eventually(() ->
-            assertEquals(
-                "OK",
-                connection.sync().set("DD_CLUSTER_READY", "1"),
-                "Redis cluster did not become ready"));
+      .delay(0.5)
+      .eventually(() -> assertEquals(
+          "OK",
+          connection.sync().set("DD_CLUSTER_READY", "1"),
+          "Redis cluster did not become ready"
+      ));
 
     tracer.flush();
     writer.clear();
@@ -146,12 +142,10 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
     String replicaValue = "REPLICA_TEST_VALUE";
     assertEquals("OK", connection.sync().set(TEST_SET_KEY, replicaValue));
     connection.setReadFrom(ReadFrom.SLAVE);
-    new PollingConditions(30)
-        .delay(0.5)
-        .eventually(() -> {
-          redisClient.reloadPartitions();
-          assertEquals(replicaValue, connection.sync().get(TEST_SET_KEY));
-        });
+    new PollingConditions(30).delay(0.5).eventually(() -> {
+      redisClient.reloadPartitions();
+      assertEquals(replicaValue, connection.sync().get(TEST_SET_KEY));
+    });
 
     blockUntilTracesMatch(traces -> !findCommandSpans(traces, "GET").isEmpty());
     tracer.flush();
@@ -193,7 +187,8 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
     assertNotEquals(
         master.getUri().getPort(),
         replica.getUri().getPort(),
-        "test must use different master and replica endpoints");
+        "test must use different master and replica endpoints"
+    );
 
     List<DDSpan> getSpans = findCommandSpans(writer, "GET");
     assertFalse(getSpans.isEmpty(), "expected at least one GET command span");
@@ -238,8 +233,7 @@ class Lettuce5ClusterTest extends AbstractInstrumentationTest {
   }
 
   private static String redisClusterCommand(int masterPort, int replicaPort) {
-    return "set -e; "
-        + "mkdir -p /tmp/redis-cluster; "
+    return "set -e; " + "mkdir -p /tmp/redis-cluster; "
         // Start the slot-owning master on its announced data and cluster bus ports.
         + "redis-server --port "
         + masterPort

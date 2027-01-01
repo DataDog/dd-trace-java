@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activeSpan;
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.Collections.emptyList;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.api.interceptor.MutableSpan;
@@ -67,7 +66,6 @@ import org.openjdk.jmh.annotations.Warmup;
 public class LettuceCallbackBenchmark {
   @Param({"pending", "completed"})
   public String completion;
-
   private final CountingDiscardInterceptor interceptor = new CountingDiscardInterceptor();
   private StatusOutput<String, String> output;
   private long initialSpans;
@@ -78,12 +76,15 @@ public class LettuceCallbackBenchmark {
     String patchedProperty = System.getProperty("bench.patched");
     require(
         "true".equals(patchedProperty) || "false".equals(patchedProperty),
-        "Set -Dbench.patched=true or false to identify the agent variant");
+        "Set -Dbench.patched=true or false to identify the agent variant"
+    );
     require(AgentTracer.isRegistered(), "A real tracer must be installed with -javaagent");
     require(Context.current() == Context.root(), "Benchmark must begin at root context");
     require("pending".equals(completion) || "completed".equals(completion), "Invalid completion");
     require(
-        AgentTracer.get().addTraceInterceptor(interceptor), "Discarding interceptor not installed");
+        AgentTracer.get().addTraceInterceptor(interceptor),
+        "Discarding interceptor not installed"
+    );
     output = new StatusOutput<>(StringCodec.UTF8);
     output.set(ByteBuffer.wrap(new byte[] {'O', 'K'}));
     newCommand().complete();
@@ -150,7 +151,8 @@ public class LettuceCallbackBenchmark {
   public void teardownIteration() {
     require(
         interceptor.spans.get() - initialSpans == operations,
-        "Expected exactly one completed span per operation");
+        "Expected exactly one completed span per operation"
+    );
     require(Context.current() == Context.root(), "Completion leaked context");
   }
 
@@ -176,7 +178,8 @@ public class LettuceCallbackBenchmark {
 
     @Override
     public Collection<? extends MutableSpan> onTraceComplete(
-        Collection<? extends MutableSpan> trace) {
+        Collection<? extends MutableSpan> trace
+    ) {
       spans.addAndGet(trace.size());
       return emptyList();
     }

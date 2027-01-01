@@ -1,7 +1,6 @@
 package datadog.trace.bootstrap.instrumentation.decorator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.api.DDTags;
 import datadog.trace.bootstrap.instrumentation.api.Tags;
 import datadog.trace.common.writer.ListWriter;
@@ -16,14 +15,19 @@ import org.tabletest.junit.TableTest;
 @ExtendWith(WithConfigExtension.class)
 @WithConfig(key = "http.client.tag.query-string", value = "true")
 class HttpClientQueryRedactionForkedTest {
-
   @TableTest({
-    "Scenario          | Raw query                                   | Expected query               ",
-    "Encoded ampersand | token=first%26SECOND_HALF&view=full         | <redacted>&view=full         ",
-    "Encoded name      | t%6fken=first%26SECOND_HALF&view=full       | <redacted>&view=full         ",
-    "Encoded JSON      | data=%7B%22token%22%3A%22first%26LAST%22%7D | 'data={<redacted>}'          ",
-    "Bracketed escapes | q=[a%26b%23c]&t%6fken=first%26LAST          | q=[a%26b%23c]&<redacted>     ",
-    "Safe delimiters   | q=one%26two%23three&view=full               | q=one%26two%23three&view=full"
+      "Scenario          | Raw query                                   | Expected query  "
+      + "             ",
+      "Encoded ampersand | token=first%26SECOND_HALF&view=full         | "
+      + "<redacted>&view=full         ",
+      "Encoded name      | t%6fken=first%26SECOND_HALF&view=full       | "
+      + "<redacted>&view=full         ",
+      "Encoded JSON      | data=%7B%22token%22%3A%22first%26LAST%22%7D | "
+      + "'data={<redacted>}'          ",
+      "Bracketed escapes | q=[a%26b%23c]&t%6fken=first%26LAST          | q=[a%26b%23c]"
+      + "&<redacted>     ",
+      "Safe delimiters   | q=one%26two%23three&view=full               | "
+      + "q=one%26two%23three&view=full"
   })
   void writtenClientSpanRedactsTheWholeSecret(String rawQuery, String expectedQuery)
       throws Exception {
@@ -36,7 +40,6 @@ class HttpClientQueryRedactionForkedTest {
       decorator.onRequest(span, URI.create("http://host/orders?" + rawQuery));
       span.finish();
       writer.waitForTraces(1);
-
       // ListWriter runs the normal tag post-processors, including query obfuscation.
       DDSpan writtenSpan = writer.firstTrace().get(0);
       assertEquals(expectedQuery, writtenSpan.getTag(DDTags.HTTP_QUERY));

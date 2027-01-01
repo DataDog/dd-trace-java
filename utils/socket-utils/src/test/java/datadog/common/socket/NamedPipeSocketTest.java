@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -18,18 +17,20 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** A regular file stands in for the pipe, since NamedPipeSocket only opens it as a file. */
+/**
+ * A regular file stands in for the pipe, since NamedPipeSocket only opens it as a file.
+ */
 class NamedPipeSocketTest {
   private static final byte[] REQUEST = "PUT /v0.4/traces HTTP/1.1\r\n".getBytes(UTF_8);
   private static final byte[] RESPONSE = "HTTP/1.1 200 OK\r\n".getBytes(UTF_8);
-
-  /** The Agent address HTTP clients connect to. The pipe ignores it. */
+  /**
+   * The Agent address HTTP clients connect to. The pipe ignores it.
+   */
   private static final InetSocketAddress AGENT_ADDRESS =
       new InetSocketAddress(InetAddress.getLoopbackAddress(), 8126);
-
   private static final int TIMEOUT_MILLIS = 1000;
-
-  @TempDir Path tempDir;
+  @TempDir
+  Path tempDir;
 
   @Test
   void writesRequestsToThePipe() throws Exception {
@@ -89,7 +90,8 @@ class NamedPipeSocketTest {
   void closesThePipeWhenEitherDirectionIsShutDown() throws Exception {
     // a pipe can't be half-closed
     try (Socket input = new NamedPipeSocket(pipe());
-        Socket output = new NamedPipeSocket(pipe())) {
+        Socket output = new NamedPipeSocket(pipe())
+    ) {
       input.shutdownInput();
       output.shutdownOutput();
 

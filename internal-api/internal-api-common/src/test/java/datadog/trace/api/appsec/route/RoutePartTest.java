@@ -12,14 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.tabletest.junit.TableTest;
 
 class RoutePartTest {
-
   @TableTest({
     "Scenario  | Text   | Expected text",
     "plain     | 'abc'  | 'abc'        ",
@@ -59,7 +57,8 @@ class RoutePartTest {
       String frameworkName,
       boolean optional,
       boolean catchAll,
-      String expected) {
+      String expected
+  ) {
     RoutePart.Param param = create(factory, name);
 
     assertEquals(frameworkName, param.frameworkName());
@@ -80,7 +79,12 @@ class RoutePartTest {
     "named catch-all   | '/a/{*path}'   | 0     | path           | path    | '{path?}'  "
   })
   void resolvedParamsUseRenderedNames(
-      String route, int index, String frameworkName, String name, String expected) {
+      String route,
+      int index,
+      String frameworkName,
+      String name,
+      String expected
+  ) {
     RoutePart.Param param = RfcRouteNotation.parse(route).params().get(index);
 
     assertEquals(index, param.index());
@@ -128,26 +132,24 @@ class RoutePartTest {
 
   @Test
   void resolvedGroupsAreIndexedInPathOrder() {
-    RouteTemplate template =
-        RouteTemplate.builder()
-            .segment(literal("a"), group(literal("."), param("x")))
-            .optionalSegment(literal("b"))
-            .build();
+    RouteTemplate template = RouteTemplate
+      .builder()
+      .segment(literal("a"), group(literal("."), param("x")))
+      .optionalSegment(literal("b"))
+      .build();
     final List<RoutePart.Group> groups = new ArrayList<>();
-    template.render(
-        null,
-        new PresenceResolver() {
-          @Override
-          public RoutePresence presenceOf(RoutePart.Param param) {
-            return RoutePresence.PRESENT;
-          }
+    template.render(null, new PresenceResolver() {
+      @Override
+      public RoutePresence presenceOf(RoutePart.Param param) {
+        return RoutePresence.PRESENT;
+      }
 
-          @Override
-          public RoutePresence presenceOf(RoutePart.Group group) {
-            groups.add(group);
-            return RoutePresence.PRESENT;
-          }
-        });
+      @Override
+      public RoutePresence presenceOf(RoutePart.Group group) {
+        groups.add(group);
+        return RoutePresence.PRESENT;
+      }
+    });
 
     assertEquals(2, groups.size());
     assertEquals(0, groups.get(0).index());

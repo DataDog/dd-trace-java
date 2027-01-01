@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextHandle;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DisableTestTrace;
@@ -43,37 +42,43 @@ import net.bytebuddy.agent.ByteBuddyAgent;
 import org.junit.jupiter.api.Test;
 
 @DisableTestTrace(
-    reason = "exercise the first Karate scenario without tracing the outer JUnit test")
+    reason = "exercise the first Karate scenario without tracing the outer JUnit test"
+)
 @WithConfig(key = LEGACY_CONTEXT_MANAGER_ENABLED, value = "true")
 @WithConfig(key = CIVISIBILITY_ENABLED, value = "true")
 class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
   @Test
   void firstScenarioIsRetriedWithoutPreloadingItsRuntime() {
     assertFalse(
-        Arrays.stream(ByteBuddyAgent.getInstrumentation().getAllLoadedClasses())
-            .anyMatch(type -> "io.karatelabs.core.ScenarioRuntime".equals(type.getName())),
-        "The test must start before ScenarioRuntime has been loaded");
+        Arrays
+          .stream(ByteBuddyAgent.getInstrumentation().getAllLoadedClasses())
+          .anyMatch(type -> "io.karatelabs.core.ScenarioRuntime".equals(type.getName())),
+        "The test must start before ScenarioRuntime has been loaded"
+    );
     RetryHandler handler = new RetryHandler();
-    InstrumentationBridge.registerTestEventsHandlerFactory(
-        new TestEventsHandler.Factory() {
-          @Override
-          @SuppressWarnings("unchecked")
-          public <SuiteKey, TestKey> TestEventsHandler<SuiteKey, TestKey> create(
-              String component,
-              ContextStore<SuiteKey, DDTestSuite> suites,
-              ContextStore<TestKey, DDTest> tests,
-              Collection<LibraryCapability> capabilities) {
-            return (TestEventsHandler<SuiteKey, TestKey>) handler;
-          }
-        });
+    InstrumentationBridge.registerTestEventsHandlerFactory(new TestEventsHandler.Factory() {
+      @Override
+      @SuppressWarnings("unchecked")
+      public <SuiteKey, TestKey> TestEventsHandler<SuiteKey, TestKey> create(
+          String component,
+          ContextStore<SuiteKey, DDTestSuite> suites,
+          ContextStore<TestKey, DDTest> tests,
+          Collection<LibraryCapability> capabilities
+      ) {
+        return (TestEventsHandler<SuiteKey, TestKey>) handler;
+      }
+    });
 
-    SuiteResult result =
-        Runner.path("classpath:org/example/test_failed_then_succeed.feature")
-            .outputDir(OUTPUT_DIRECTORY + "/cold-start")
-            .parallel(1);
+    SuiteResult result = Runner
+      .path("classpath:org/example/test_failed_then_succeed.feature")
+      .outputDir(OUTPUT_DIRECTORY + "/cold-start")
+      .parallel(1);
 
     assertEquals(
-        1, handler.policyRequests, "Retry advice must request a policy for the first scenario");
+        1,
+        handler.policyRequests,
+        "Retry advice must request a policy for the first scenario"
+    );
     assertEquals(0, result.getScenarioFailedCount(), () -> result.getErrors().toString());
     assertEquals(3, handler.attempts.size());
     assertEquals(2, handler.retries.get());
@@ -85,7 +90,8 @@ class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
   }
 
   private static final class RetryHandler
-      extends NoOpTestEventsHandler<FeatureRuntime, TestDescriptor> {
+      extends NoOpTestEventsHandler<FeatureRuntime, TestDescriptor>
+  {
     private final boolean legacyContextManager =
         InstrumenterConfig.get().isLegacyContextManagerEnabled();
     private final AtomicInteger retries = new AtomicInteger();
@@ -97,7 +103,10 @@ class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
 
     @Override
     public TestExecutionPolicy executionPolicy(
-        TestIdentifier test, TestSourceData source, Collection<String> tags) {
+        TestIdentifier test,
+        TestSourceData source,
+        Collection<String> tags
+    ) {
       policyRequests++;
       return policy;
     }
@@ -113,7 +122,8 @@ class LegacyColdStartRetryForkedTest extends AbstractInstrumentationTest {
         Collection<String> tags,
         TestSourceData source,
         Long startTime,
-        TestExecutionTracker tracker) {
+        TestExecutionTracker tracker
+    ) {
       assertSame(policy, tracker, "Retry advice must apply to the first scenario invocation");
       current = (DDSpan) AgentTracer.get().startSpan("test", "karate.test");
       current.setSpanType(InternalSpanTypes.TEST);

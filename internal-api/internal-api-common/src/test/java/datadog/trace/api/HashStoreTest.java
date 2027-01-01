@@ -5,13 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.api.TagMap.Entry;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** A custom-tag store reads through to its parent, and a local removal hides the inherited tag. */
+/**
+ * A custom-tag store reads through to its parent, and a local removal hides the inherited tag.
+ */
 class HashStoreTest {
   private static final String A = "custom.a";
   private static final String B = "custom.b";
@@ -176,7 +177,9 @@ class HashStoreTest {
     assertEquals(0, empty.estimateSize());
   }
 
-  /** Enough parent tags to form bucket groups, so read-through walks group chains too. */
+  /**
+   * Enough parent tags to form bucket groups, so read-through walks group chains too.
+   */
   @Test
   void readThroughWalksBucketGroups() {
     HashStore parent = HashStore.create(null);
@@ -199,8 +202,10 @@ class HashStoreTest {
     assertEquals(expected, viaConsumer);
 
     Map<String, Object> viaTwoContexts = new HashMap<>();
-    child.forEach(
-        viaTwoContexts, "-", (map, unused, entry) -> map.put(entry.tag(), entry.objectValue()));
+    child.forEach(viaTwoContexts, "-", (map, unused, entry) -> map.put(
+        entry.tag(),
+        entry.objectValue()
+    ));
     assertEquals(expected, viaTwoContexts);
 
     for (int i = 1; i < 64; i++) {

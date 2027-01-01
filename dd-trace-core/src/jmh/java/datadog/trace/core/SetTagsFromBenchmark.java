@@ -1,7 +1,6 @@
 package datadog.trace.core;
 
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-
 import datadog.trace.api.KnownTags;
 import datadog.trace.bootstrap.instrumentation.api.SpanData;
 import datadog.trace.bootstrap.instrumentation.api.TagContributor;
@@ -46,14 +45,17 @@ import org.openjdk.jmh.infra.Blackhole;
 @OutputTimeUnit(NANOSECONDS)
 @Fork(value = 3, jvmArgsAppend = "-DTEST_LOG_LEVEL=warn")
 public class SetTagsFromBenchmark {
-  /** A jdbc span's connection facts, contributed as tags: the shape TagContributor is for. */
+  /**
+   * A jdbc span's connection facts, contributed as tags: the shape TagContributor is for.
+   */
   static final class DbInfo implements TagContributor {
     final String type = "postgresql";
     final String pool = "HikariPool-1";
     final String user = "app";
     final String instance = "petclinic";
     final String host = "db.internal";
-    final int port = 54321; // outside Integer's box cache, like a real port
+    // outside Integer's box cache, like a real port
+    final int port = 54321;
     final String operation = "SELECT";
     final String statement = "SELECT * FROM owners WHERE id = ?";
 
@@ -72,7 +74,9 @@ public class SetTagsFromBenchmark {
     }
   }
 
-  /** The same writes from a foreign source, through an extractor held in a constant. */
+  /**
+   * The same writes from a foreign source, through an extractor held in a constant.
+   */
   static final class DbInfoExtractor implements TagExtractor<DbInfo> {
     static final DbInfoExtractor INSTANCE = new DbInfoExtractor();
 
@@ -83,14 +87,15 @@ public class SetTagsFromBenchmark {
   }
 
   static final DbInfo DB_INFO = new DbInfo();
-
   private CoreTracer tracer;
   private DDSpan span;
 
   @Setup
   public void setup(Blackhole blackhole) {
-    tracer =
-        CoreTracer.builder().writer(new TraceShapeBenchmark.SizeRecordingWriter(blackhole)).build();
+    tracer = CoreTracer
+      .builder()
+      .writer(new TraceShapeBenchmark.SizeRecordingWriter(blackhole))
+      .build();
     span = (DDSpan) tracer.startSpan("java-jdbc", "database.query");
   }
 
@@ -100,7 +105,9 @@ public class SetTagsFromBenchmark {
     tracer.close();
   }
 
-  /** The batch one setTag at a time: DDSpan is a SpanData too, so the same addTo applies. */
+  /**
+   * The batch one setTag at a time: DDSpan is a SpanData too, so the same addTo applies.
+   */
   private static void oneByOne(DDSpan span) {
     DB_INFO.addTo(span);
   }

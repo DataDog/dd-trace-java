@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
-
 import com.datadog.iast.IastModuleImplJavaTestBase;
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Location;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class HardcodedSecretModuleTest extends IastModuleImplJavaTestBase {
-
   private HardcodedSecretModule module;
 
   @BeforeEach
@@ -33,10 +31,8 @@ class HardcodedSecretModuleTest extends IastModuleImplJavaTestBase {
     String method = "method";
     String className = "className";
     int line = 1;
-
     // when
     module.onHardcodedSecret(value, method, className, line);
-
     // then
     ArgumentCaptor<Vulnerability> captor = ArgumentCaptor.forClass(Vulnerability.class);
     verify(reporter).report(any(), captor.capture());
@@ -50,7 +46,12 @@ class HardcodedSecretModuleTest extends IastModuleImplJavaTestBase {
   }
 
   private static void assertEvidence(
-      Vulnerability vuln, String expectedEvidence, int line, String className, String methodName) {
+      Vulnerability vuln,
+      String expectedEvidence,
+      int line,
+      String className,
+      String methodName
+  ) {
     assertVulnerability(vuln, VulnerabilityType.HARDCODED_SECRET);
     Evidence evidence = vuln.getEvidence();
     assertNotNull(evidence);

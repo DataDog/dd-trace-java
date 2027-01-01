@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.DroneInfo.DRONE;
 import static datadog.trace.civisibility.ci.DroneInfo.DRONE_WORKSPACE;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class DroneInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return DroneInfo.DRONE_PROVIDER_NAME;

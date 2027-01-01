@@ -11,7 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import datadog.communication.BackendApi;
 import datadog.communication.EvpProxyApi;
 import datadog.communication.IntakeApi;
@@ -54,13 +53,9 @@ import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 
 class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
-
   private static final int REQUEST_TIMEOUT_MILLIS = 15_000;
-
   private static final String REQUEST_UID = "1234";
-
   private static final long REQUEST_DURATION_NANOS = TimeUnit.MILLISECONDS.toNanos(5);
-
   // Backend path each endpoint listens on (relative to /api/v2/).
   private static final Map<Endpoint, String> ENDPOINT_PATHS = new HashMap<>();
 
@@ -85,40 +80,38 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
 
   @Override
   protected ConfigurationApi apiReturning(Endpoint endpoint, String responseBody) {
-    JavaTestHttpServer server =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    ENDPOINT_PATHS.get(endpoint),
-                    api -> sendResponseBody(api, responseBody.getBytes()))));
+    JavaTestHttpServer server = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix(ENDPOINT_PATHS.get(
+        endpoint
+    ), api -> sendResponseBody(api, responseBody.getBytes()))));
     servers.add(server);
     return givenConfigurationApi(server, true, true);
   }
 
   // A response payload that exists only to keep the round-trip happy: parse correctness for the
   // settings endpoint is covered by AbstractConfigurationApiContractTest#parsesSettings.
-  private static final CiVisibilitySettings CANONICAL_SETTINGS_RESPONSE =
-      new CiVisibilitySettings(
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          EarlyFlakeDetectionSettings.DEFAULT,
-          TestManagementSettings.DEFAULT,
-          null,
-          false);
+  private static final CiVisibilitySettings CANONICAL_SETTINGS_RESPONSE = new CiVisibilitySettings(
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      EarlyFlakeDetectionSettings.DEFAULT,
+      TestManagementSettings.DEFAULT,
+      null,
+      false
+  );
 
   static Stream<Arguments> testSettingsRequestArguments() {
     return Stream.of(
         arguments("agentless=false, compression=false", false, false),
         arguments("agentless=false, compression=true", false, true),
         arguments("agentless=true, compression=false", true, false),
-        arguments("agentless=true, compression=true", true, true));
+        arguments("agentless=true, compression=true", true, true)
+    );
   }
 
   @ParameterizedTest(name = "{0}")
@@ -133,13 +126,13 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     Map<String, Object> responseData = new HashMap<>();
     responseData.put("settings", CANONICAL_SETTINGS_RESPONSE);
 
-    JavaTestHttpServer intakeServer =
-        givenBackendEndpoint(
-            "/api/v2/libraries/tests/services/setting",
-            "settings-request.ftl",
-            requestData,
-            "settings-response.ftl",
-            responseData);
+    JavaTestHttpServer intakeServer = givenBackendEndpoint(
+        "/api/v2/libraries/tests/services/setting",
+        "settings-request.ftl",
+        requestData,
+        "settings-response.ftl",
+        responseData
+    );
     ConfigurationApi configurationApi = givenConfigurationApi(intakeServer, agentless, compression);
 
     configurationApi.getSettings(tracerEnvironment);
@@ -148,7 +141,8 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
   static Stream<Arguments> testSkippableTestsRequestArguments() {
     return Stream.of(
         arguments("no test bundle", null, "skippable-request.ftl"),
-        arguments("with test bundle", "testBundle-a", "skippable-request-one-module.ftl"));
+        arguments("with test bundle", "testBundle-a", "skippable-request-one-module.ftl")
+    );
   }
 
   @ParameterizedTest(name = "{0}")
@@ -161,13 +155,13 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     requestData.put("uid", REQUEST_UID);
     requestData.put("tracerEnvironment", tracerEnvironment);
 
-    JavaTestHttpServer intakeServer =
-        givenBackendEndpoint(
-            "/api/v2/ci/tests/skippable",
-            requestTemplate,
-            requestData,
-            "skippable-response.ftl",
-            new HashMap<>());
+    JavaTestHttpServer intakeServer = givenBackendEndpoint(
+        "/api/v2/ci/tests/skippable",
+        requestTemplate,
+        requestData,
+        "skippable-response.ftl",
+        new HashMap<>()
+    );
     ConfigurationApi configurationApi = givenConfigurationApi(intakeServer, true, true);
 
     configurationApi.getSkippableTests(tracerEnvironment);
@@ -176,7 +170,8 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
   static Stream<Arguments> testFlakyTestsRequestArguments() {
     return Stream.of(
         arguments("no test bundle", null, "flaky-request.ftl"),
-        arguments("with test bundle", "testBundle-a", "flaky-request-one-module.ftl"));
+        arguments("with test bundle", "testBundle-a", "flaky-request-one-module.ftl")
+    );
   }
 
   @ParameterizedTest(name = "{0}")
@@ -189,13 +184,13 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     requestData.put("uid", REQUEST_UID);
     requestData.put("tracerEnvironment", tracerEnvironment);
 
-    JavaTestHttpServer intakeServer =
-        givenBackendEndpoint(
-            "/api/v2/ci/libraries/tests/flaky",
-            requestTemplate,
-            requestData,
-            "flaky-response.ftl",
-            new HashMap<>());
+    JavaTestHttpServer intakeServer = givenBackendEndpoint(
+        "/api/v2/ci/libraries/tests/flaky",
+        requestTemplate,
+        requestData,
+        "flaky-response.ftl",
+        new HashMap<>()
+    );
     ConfigurationApi configurationApi = givenConfigurationApi(intakeServer, true, true);
 
     configurationApi.getFlakyTestsByModule(tracerEnvironment);
@@ -207,23 +202,26 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     AtomicInteger requestCount = new AtomicInteger(0);
 
     String page1 =
-        "{\"data\":{\"id\":\"page1\",\"type\":\"ci_app_libraries_tests\",\"attributes\":{\"tests\":{\"module-a\":{\"suite-a\":[\"test-1\",\"test-2\"]}},\"page_info\":{\"size\":2,\"has_next\":true,\"cursor\":\"cursor-page-2\"}}}}";
+        "{\"data\":{\"id\":\"page1\",\"type\":\"ci_app_libraries_tests\",\"attributes\":"
+        + "{\"tests\":{\"module-a\":{\"suite-a\":[\"test-1\",\"test-2\"]}},\"page_info\":"
+        + "{\"size\":2,\"has_next\":true,\"cursor\":\"cursor-page-2\"}}}}";
     String page2 =
-        "{\"data\":{\"id\":\"page2\",\"type\":\"ci_app_libraries_tests\",\"attributes\":{\"tests\":{\"module-b\":{\"suite-b\":[\"test-3\",\"test-4\"]}},\"page_info\":{\"size\":2,\"has_next\":true,\"cursor\":\"cursor-page-3\"}}}}";
+        "{\"data\":{\"id\":\"page2\",\"type\":\"ci_app_libraries_tests\",\"attributes\":"
+        + "{\"tests\":{\"module-b\":{\"suite-b\":[\"test-3\",\"test-4\"]}},\"page_info\":"
+        + "{\"size\":2,\"has_next\":true,\"cursor\":\"cursor-page-3\"}}}}";
     String page3 =
-        "{\"data\":{\"id\":\"page3\",\"type\":\"ci_app_libraries_tests\",\"attributes\":{\"tests\":{\"module-c\":{\"suite-c\":[\"test-5\",\"test-6\"]}},\"page_info\":{\"size\":2,\"has_next\":false}}}}";
+        "{\"data\":{\"id\":\"page3\",\"type\":\"ci_app_libraries_tests\",\"attributes\":"
+        + "{\"tests\":{\"module-c\":{\"suite-c\":[\"test-5\",\"test-6\"]}},\"page_info\":"
+        + "{\"size\":2,\"has_next\":false}}}}";
     List<String> responses = Arrays.asList(page1, page2, page3);
 
-    JavaTestHttpServer intakeServer =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    "/api/v2/ci/libraries/tests",
-                    api -> {
-                      int current = requestCount.incrementAndGet();
-                      timeSource.advance(REQUEST_DURATION_NANOS);
-                      sendResponseBody(api, responses.get(current - 1).getBytes());
-                    })));
+    JavaTestHttpServer intakeServer = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix(
+        "/"
+        + "api/v2/ci/libraries/tests", api -> {
+      int current = requestCount.incrementAndGet();
+      timeSource.advance(REQUEST_DURATION_NANOS);
+      sendResponseBody(api, responses.get(current - 1).getBytes());
+    })));
     servers.add(intakeServer);
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     ConfigurationApi configurationApi =
@@ -238,13 +236,16 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     Map<String, Collection<TestFQN>> expected = new LinkedHashMap<>();
     expected.put(
         "module-a",
-        Arrays.asList(new TestFQN("suite-a", "test-1"), new TestFQN("suite-a", "test-2")));
+        Arrays.asList(new TestFQN("suite-a", "test-1"), new TestFQN("suite-a", "test-2"))
+    );
     expected.put(
         "module-b",
-        Arrays.asList(new TestFQN("suite-b", "test-3"), new TestFQN("suite-b", "test-4")));
+        Arrays.asList(new TestFQN("suite-b", "test-3"), new TestFQN("suite-b", "test-4"))
+    );
     expected.put(
         "module-c",
-        Arrays.asList(new TestFQN("suite-c", "test-5"), new TestFQN("suite-c", "test-6")));
+        Arrays.asList(new TestFQN("suite-c", "test-5"), new TestFQN("suite-c", "test-6"))
+    );
     assertEquals(expected, knownTests);
 
     verify(metricCollector).add(CiVisibilityDistributionMetric.KNOWN_TESTS_RESPONSE_TESTS, 6);
@@ -256,20 +257,17 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void testKnownTestsSinglePageMetrics(boolean empty) throws IOException {
-    JavaTestHttpServer server =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    "/api/v2/ci/libraries/tests",
-                    api -> {
-                      timeSource.advance(REQUEST_DURATION_NANOS);
-                      sendResponseBody(
-                          api,
-                          ("{\"data\":{\"attributes\":{\"tests\":"
-                                  + (empty ? "{}" : "{\"module\":{\"suite\":[\"test\"]}}")
-                                  + "}}}")
-                              .getBytes());
-                    })));
+    JavaTestHttpServer server = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix("/api"
+        + "/v2/ci/libraries/tests", api -> {
+      timeSource.advance(REQUEST_DURATION_NANOS);
+      sendResponseBody(
+          api,
+          ("{\"data\":{\"attributes\":{\"tests\":"
+          + (empty ? "{}" : "{\"module\":{\"suite\":[\"test\"]}}")
+          + "}}}")
+            .getBytes()
+      );
+    })));
     servers.add(server);
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     ConfigurationApi configurationApi = givenConfigurationApi(server, true, true, metricCollector);
@@ -284,7 +282,7 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     }
     verify(metricCollector).add(CiVisibilityDistributionMetric.KNOWN_TESTS_PAGES_FETCHED, 1);
     verify(metricCollector)
-        .add(CiVisibilityDistributionMetric.KNOWN_TESTS_RESPONSE_TESTS, empty ? 0 : 1);
+      .add(CiVisibilityDistributionMetric.KNOWN_TESTS_RESPONSE_TESTS, empty ? 0 : 1);
     verify(metricCollector).add(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_FETCH_MS, 5);
     verify(metricCollector).add(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_REQUEST_MS, 5);
   }
@@ -293,28 +291,25 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
   @ValueSource(ints = {1, 2})
   void testKnownTestsFailureDoesNotEmitPaginationMetrics(int failingPage) {
     AtomicInteger requests = new AtomicInteger();
-    JavaTestHttpServer server =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    "/api/v2/ci/libraries/tests",
-                    api -> {
-                      if (requests.incrementAndGet() == failingPage) {
-                        api.getResponse().status(400).send("bad request".getBytes());
-                      } else {
-                        sendResponseBody(
-                            api,
-                            "{\"data\":{\"attributes\":{\"tests\":{},\"page_info\":{\"has_next\":true,\"cursor\":\"next\"}}}}"
-                                .getBytes());
-                      }
-                    })));
+    JavaTestHttpServer server = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix("/api"
+        + "/v2/ci/libraries/tests", api -> {
+      if (requests.incrementAndGet() == failingPage) {
+        api.getResponse().status(400).send("bad request".getBytes());
+      } else {
+        sendResponseBody(
+            api,
+            "{\"data\":{\"attributes\":{\"tests\":{},\"page_info\":{\"has_next\":true,\"cursor\":\"next\"}}}}"
+              .getBytes()
+        );
+      }
+    })));
     servers.add(server);
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     ConfigurationApi configurationApi = givenConfigurationApi(server, true, true, metricCollector);
 
-    assertThrows(
-        IOException.class,
-        () -> configurationApi.getKnownTestsByModule(givenTracerEnvironment(null)));
+    assertThrows(IOException.class, () -> configurationApi.getKnownTestsByModule(
+        givenTracerEnvironment(null)
+    ));
 
     assertEquals(failingPage, requests.get());
     verifyNoPaginationMetrics(metricCollector);
@@ -322,47 +317,45 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
 
   @Test
   void testKnownTestsMalformedResponseDoesNotEmitPaginationMetrics() {
-    JavaTestHttpServer server =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    "/api/v2/ci/libraries/tests",
-                    api -> sendResponseBody(api, "invalid JSON".getBytes()))));
+    JavaTestHttpServer server = JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix("/api"
+        + "/v2/ci/libraries/tests", api -> sendResponseBody(api, "invalid JSON".getBytes()))));
     servers.add(server);
     CiVisibilityMetricCollector metricCollector = mock(CiVisibilityMetricCollector.class);
     ConfigurationApi configurationApi = givenConfigurationApi(server, true, true, metricCollector);
 
-    assertThrows(
-        IOException.class,
-        () -> configurationApi.getKnownTestsByModule(givenTracerEnvironment(null)));
+    assertThrows(IOException.class, () -> configurationApi.getKnownTestsByModule(
+        givenTracerEnvironment(null)
+    ));
 
     verifyNoPaginationMetrics(metricCollector);
   }
 
   private static void verifyNoPaginationMetrics(CiVisibilityMetricCollector metricCollector) {
     verify(metricCollector, never())
-        .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_PAGES_FETCHED), anyInt());
+      .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_PAGES_FETCHED), anyInt());
     verify(metricCollector, never())
-        .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_FETCH_MS), anyInt());
+      .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_FETCH_MS), anyInt());
     verify(metricCollector, never())
-        .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_REQUEST_MS), anyInt());
+      .add(eq(CiVisibilityDistributionMetric.KNOWN_TESTS_TOTAL_REQUEST_MS), anyInt());
   }
 
   private ConfigurationApi givenConfigurationApi(
-      JavaTestHttpServer intakeServer, boolean agentless, boolean compression) {
-    return givenConfigurationApi(
-        intakeServer, agentless, compression, NoOpMetricCollector.INSTANCE);
+      JavaTestHttpServer intakeServer,
+      boolean agentless,
+      boolean compression
+  ) {
+    return givenConfigurationApi(intakeServer, agentless, compression, NoOpMetricCollector.INSTANCE);
   }
 
   private ConfigurationApi givenConfigurationApi(
       JavaTestHttpServer intakeServer,
       boolean agentless,
       boolean compression,
-      CiVisibilityMetricCollector metricCollector) {
-    BackendApi api =
-        agentless
-            ? givenIntakeApi(intakeServer.getAddress(), compression)
-            : givenEvpProxy(intakeServer.getAddress(), compression);
+      CiVisibilityMetricCollector metricCollector
+  ) {
+    BackendApi api = agentless
+        ? givenIntakeApi(intakeServer.getAddress(), compression)
+        : givenEvpProxy(intakeServer.getAddress(), compression);
     return new ConfigurationApiImpl(api, metricCollector, () -> REQUEST_UID, timeSource);
   }
 
@@ -371,28 +364,25 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
       String requestTemplate,
       Map<String, Object> requestData,
       String responseTemplate,
-      Map<String, Object> responseData)
-      throws IOException {
+      Map<String, Object> responseData
+  ) throws IOException {
     String expectedRequestBody = render(requestTemplate, requestData);
     byte[] responseBody = render(responseTemplate, responseData).getBytes();
     JavaTestHttpServer server =
-        JavaTestHttpServer.httpServer(s ->
-            s.handlers(h ->
-                h.prefix(
-                    path,
-                    api -> {
-                      JavaTestHttpServer.HandlerApi.ResponseApi response = api.getResponse();
-                      try {
-                        JSONAssert.assertEquals(
-                            expectedRequestBody,
-                            new String(api.getRequest().getBody()),
-                            JSONCompareMode.LENIENT);
-                      } catch (AssertionError error) {
-                        response.status(400).send(error.getMessage().getBytes());
-                        return;
-                      }
-                      sendResponseBody(api, responseBody);
-                    })));
+        JavaTestHttpServer.httpServer(s -> s.handlers(h -> h.prefix(path, api -> {
+      JavaTestHttpServer.HandlerApi.ResponseApi response = api.getResponse();
+      try {
+        JSONAssert.assertEquals(
+            expectedRequestBody,
+            new String(api.getRequest().getBody()),
+            JSONCompareMode.LENIENT
+        );
+      } catch (AssertionError error) {
+        response.status(400).send(error.getMessage().getBytes());
+        return;
+      }
+      sendResponseBody(api, responseBody);
+    })));
     servers.add(server);
     return server;
   }
@@ -423,7 +413,13 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
     HttpRetryPolicy.Factory retryPolicyFactory = new HttpRetryPolicy.Factory(5, 100, 2.0);
     OkHttpClient client = OkHttpUtils.buildHttpClient(proxyUrl, REQUEST_TIMEOUT_MILLIS);
     return new EvpProxyApi(
-        traceId, proxyUrl, "api", retryPolicyFactory, client, responseCompression);
+        traceId,
+        proxyUrl,
+        "api",
+        retryPolicyFactory,
+        client,
+        responseCompression
+    );
   }
 
   private BackendApi givenIntakeApi(URI address, boolean responseCompression) {
@@ -441,27 +437,34 @@ class ConfigurationApiImplTest extends AbstractConfigurationApiContractTest {
 
     OkHttpClient client = OkHttpUtils.buildHttpClient(intakeUrl, REQUEST_TIMEOUT_MILLIS);
     return new IntakeApi(
-        intakeUrl, apiKey, traceId, retryPolicyFactory, client, responseCompression);
+        intakeUrl,
+        apiKey,
+        traceId,
+        retryPolicyFactory,
+        client,
+        responseCompression
+    );
   }
 
   private static TracerEnvironment givenTracerEnvironment(String testBundle) {
-    return TracerEnvironment.builder()
-        .service("foo")
-        .env("foo_env")
-        .repositoryUrl("https://github.com/DataDog/foo")
-        .branch("prod")
-        .sha("d64185e45d1722ab3a53c45be47accae")
-        .commitMessage("full commit message")
-        .osPlatform("linux")
-        .osArchitecture("amd64")
-        .osVersion("bionic")
-        .runtimeName("runtimeName")
-        .runtimeVersion("runtimeVersion")
-        .runtimeVendor("vendor")
-        .runtimeArchitecture("amd64")
-        .customTag("customTag", "customValue")
-        .testBundle(testBundle)
-        .build();
+    return TracerEnvironment
+      .builder()
+      .service("foo")
+      .env("foo_env")
+      .repositoryUrl("https://github.com/DataDog/foo")
+      .branch("prod")
+      .sha("d64185e45d1722ab3a53c45be47accae")
+      .commitMessage("full commit message")
+      .osPlatform("linux")
+      .osArchitecture("amd64")
+      .osVersion("bionic")
+      .runtimeName("runtimeName")
+      .runtimeVersion("runtimeVersion")
+      .runtimeVendor("vendor")
+      .runtimeArchitecture("amd64")
+      .customTag("customTag", "customValue")
+      .testBundle(testBundle)
+      .build();
   }
 
   private static void sortValues(Map<String, Collection<TestFQN>> tests) {

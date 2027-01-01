@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.datadog.profiling.controller.Controller;
 import com.datadog.profiling.controller.ControllerContext;
 import com.datadog.profiling.controller.OngoingRecording;
@@ -20,9 +19,10 @@ import datadog.trace.bootstrap.config.provider.ConfigProvider;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-/** Note: some additional tests for this class are located in profiling-controller-openjdk module */
+/**
+ * Note: some additional tests for this class are located in profiling-controller-openjdk module
+ */
 public class CompositeControllerTest {
-
   @Test
   public void smokeTest() {
     UnsupportedEnvironmentException unsupportedEnvironmentException = null;
@@ -36,14 +36,13 @@ public class CompositeControllerTest {
     final String javaVendor = System.getProperty("java.vendor");
     final String javaRuntimeName = System.getProperty("java.runtime.name");
     final String javaVersion = System.getProperty("java.version");
-    String expected =
-        "Not enabling profiling for vendor="
-            + javaVendor
-            + ", version="
-            + javaVersion
-            + ", runtimeName="
-            + javaRuntimeName
-            + "; it requires ";
+    String expected = "Not enabling profiling for vendor="
+        + javaVendor
+        + ", version="
+        + javaVersion
+        + ", runtimeName="
+        + javaRuntimeName
+        + "; it requires ";
     if (javaVendor.equals("Azul Systems, Inc.")) {
       expected += "Zulu Java 8 (1.8.0_212+).";
     } else if (javaVendor.equals("Oracle Corporation") && !javaRuntimeName.startsWith("OpenJDK")) {
@@ -53,15 +52,16 @@ public class CompositeControllerTest {
       // condition for Oracle OpenJDK 8 (with open JFR inside)
       expected += "1.8.0_272+ OpenJDK builds (upstream)";
     } else if (javaRuntimeName.startsWith("OpenJDK")) {
-      expected +=
-          "1.8.0_272+ OpenJDK builds from the following vendors: AdoptOpenJDK, Eclipse Temurin, Amazon Corretto, Azul Zulu, BellSoft Liberica.";
+      expected += "1.8.0_272+ OpenJDK builds from the following vendors: AdoptOpenJDK, Eclipse "
+          + "Temurin, Amazon Corretto, Azul Zulu, BellSoft Liberica.";
     } else {
       expected += "OpenJDK 11+, Oracle Java 11+, or Zulu Java 8 (1.8.0_212+).";
     }
     assertEquals(
         expected,
         unsupportedEnvironmentException.getMessage(),
-        "'" + javaRuntimeName + "' / '" + javaVendor + "' / '" + javaVersion + "'");
+        "'" + javaRuntimeName + "' / '" + javaVendor + "' / '" + javaVersion + "'"
+    );
   }
 
   @Test
@@ -72,7 +72,6 @@ public class CompositeControllerTest {
     when(failing.stop()).thenThrow(failure);
     when(other.stop()).thenReturn(mock(RecordingData.class));
     OngoingRecording composite = composite(failing, other);
-
     // the recording after the failing one must still be stopped, or it would keep running
     assertSame(failure, assertThrows(IllegalStateException.class, composite::stop));
 
@@ -102,7 +101,6 @@ public class CompositeControllerTest {
     doThrow(failure).when(failing).close();
     doThrow(otherFailure).when(alsoFailing).close();
     OngoingRecording composite = composite(failing, alsoFailing, other);
-
     // the recordings after a failing one must still be closed, or they would keep running
     assertSame(failure, assertThrows(IllegalStateException.class, composite::close));
 
@@ -111,8 +109,7 @@ public class CompositeControllerTest {
   }
 
   @Test
-  public void createRecordingClosesTheStartedRecordingsWhenALaterControllerFails()
-      throws Exception {
+  public void createRecordingClosesTheStartedRecordingsWhenALaterControllerFails() throws Exception {
     OngoingRecording jfr = mock(OngoingRecording.class);
     Controller jfrController = mock(Controller.class);
     when(jfrController.createRecording(any(), any())).thenReturn(jfr);
@@ -122,11 +119,11 @@ public class CompositeControllerTest {
     Controller notReached = mock(Controller.class);
     CompositeController controller =
         new CompositeController(Arrays.asList(jfrController, ddprofController, notReached));
-
     // the caller gets no recording to stop, so the started JFR recording must not be left running
     assertSame(
         failure,
-        assertThrows(IllegalStateException.class, () -> controller.createRecording("test", null)));
+        assertThrows(IllegalStateException.class, () -> controller.createRecording("test", null))
+    );
 
     verify(jfr).close();
     verify(notReached, never()).createRecording(any(), any());
@@ -147,8 +144,11 @@ public class CompositeControllerTest {
 
     assertSame(
         failure,
-        assertThrows(
-            UnsupportedEnvironmentException.class, () -> controller.createRecording("test", null)));
+        assertThrows(UnsupportedEnvironmentException.class, () -> controller.createRecording(
+            "test",
+            null
+        ))
+    );
 
     assertArrayEquals(new Throwable[] {closeFailure}, failure.getSuppressed());
   }

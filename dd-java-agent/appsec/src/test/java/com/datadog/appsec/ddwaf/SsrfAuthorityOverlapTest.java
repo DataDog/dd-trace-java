@@ -4,7 +4,6 @@ import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.ddwaf.Waf;
 import com.datadog.ddwaf.WafBuilder;
 import com.datadog.ddwaf.WafContext;
@@ -40,7 +39,6 @@ class SsrfAuthorityOverlapTest {
       MOSHI.adapter(STRING_OBJECT_MAP);
   private static final JsonAdapter<List<Map<String, Object>>> EVENTS_ADAPTER =
       MOSHI.adapter(Types.newParameterizedType(List.class, STRING_OBJECT_MAP));
-
   private WafBuilder builder;
   private WafHandle handle;
 
@@ -50,7 +48,9 @@ class SsrfAuthorityOverlapTest {
     builder = new WafBuilder();
     try (InputStream stream = getClass().getResourceAsStream("/default_config.json")) {
       builder.addOrUpdateConfig(
-          "ASM_DD/default", CONFIG_ADAPTER.fromJson(Okio.buffer(Okio.source(stream))));
+          "ASM_DD/default",
+          CONFIG_ADAPTER.fromJson(Okio.buffer(Okio.source(stream)))
+      );
     }
     handle = builder.buildWafHandleInstance();
   }
@@ -66,11 +66,16 @@ class SsrfAuthorityOverlapTest {
   }
 
   @TableTest({
-    "scenario                   | queryKey | queryValue                                 | outboundUrl                                | expectMatch",
-    "scheme overlap             | url      | 'http://169.254.169.254'                   | 'http://169.254.169.254/latest/meta-data/' | true       ",
-    "scheme overlap with port   | url      | 'http://169.254.169.254:80'                | 'http://169.254.169.254:80/latest/'        | true       ",
-    "host only inside authority | domain   | '169.254.169.254'                          | 'http://169.254.169.254/latest/meta-data/' | true       ",
-    "input equals full url      | url      | 'http://169.254.169.254/latest/meta-data/' | 'http://169.254.169.254/latest/meta-data/' | false      "
+      "scenario                   | queryKey | queryValue                                "
+      + " | outboundUrl                                | expectMatch",
+      "scheme overlap             | url      | 'http://169.254.169.254'                  "
+      + " | 'http://169.254.169.254/latest/meta-data/' | true       ",
+      "scheme overlap with port   | url      | 'http://169.254.169.254:80'               "
+      + " | 'http://169.254.169.254:80/latest/'        | true       ",
+      "host only inside authority | domain   | '169.254.169.254'                         "
+      + " | 'http://169.254.169.254/latest/meta-data/' | true       ",
+      "input equals full url      | url      | 'http://169.254.169.254/latest/meta-"
+      + "data/' | 'http://169.254.169.254/latest/meta-data/' | false      "
   })
   void ssrfDetection(String queryKey, String queryValue, String outboundUrl, boolean expectMatch)
       throws Exception {
@@ -79,7 +84,8 @@ class SsrfAuthorityOverlapTest {
       context.run(
           singletonMap("server.request.query", singletonMap(queryKey, singletonList(queryValue))),
           LIMITS,
-          null);
+          null
+      );
 
       Waf.ResultWithData result =
           context.run(singletonMap("server.io.net.url", outboundUrl), LIMITS, null);
@@ -88,7 +94,8 @@ class SsrfAuthorityOverlapTest {
       assertEquals(
           expectMatch,
           ruleIds.contains(SSRF_RULE),
-          "rule ids on server.io.net.url run: " + ruleIds + " (result " + result.result + ")");
+          "rule ids on server.io.net.url run: " + ruleIds + " (result " + result.result + ")"
+      );
     }
   }
 

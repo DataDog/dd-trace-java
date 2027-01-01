@@ -9,15 +9,12 @@ import datadog.trace.util.Strings;
  * @see <a href="https://www.rfc-editor.org/rfc/rfc1738>Uniform Resource Locators (URL)</a>
  */
 public class UrlRegexpTokenizer extends AbstractRegexTokenizer {
-
   private static final String AUTHORITY_GROUP = "AUTHORITY";
   private static final String QUERY_FRAGMENT_GROUP = "QUERY";
-
   private static final String AUTHORITY =
       Strings.format("^(?:[^:]+:)?//(?P<%s>[^@]+)@", AUTHORITY_GROUP);
   private static final String QUERY_FRAGMENT =
       Strings.format("[?#&]([^=&;]+)=(?P<%s>[^?#&]+)", QUERY_FRAGMENT_GROUP);
-
   private static final Pattern PATTERN =
       Pattern.compile(String.join("|", AUTHORITY, QUERY_FRAGMENT));
 

@@ -6,7 +6,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.Context;
 import datadog.context.ContextScope;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -34,28 +33,24 @@ class CamelLocalSendTest extends AbstractCamelTest {
     Context original = Context.current();
     try (DefaultCamelContext context = new DefaultCamelContext()) {
       context.addComponent("custom", new MockComponent());
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:start")
-                  .routeId("outer")
-                  .process(exchange -> outgoing.set(activeSpan()))
-                  .toD("${header.destination}");
-              from("direct:inner").routeId("inner").setBody(body());
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:start")
+            .routeId("outer")
+            .process(exchange -> outgoing.set(activeSpan()))
+            .toD("${header.destination}");
+          from("direct:inner").routeId("inner").setBody(body());
+        }
+      });
       context.getEndpoint("custom:wire");
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate()) {
         for (String destination : new String[] {"direct:inner", "custom:wire", "direct:inner"}) {
-          Exchange result =
-              producer.request(
-                  "direct:start",
-                  exchange -> {
-                    exchange.getMessage().setBody("payload");
-                    exchange.getMessage().setHeader("destination", destination);
-                  });
+          Exchange result = producer.request("direct:start", exchange -> {
+            exchange.getMessage().setBody("payload");
+            exchange.getMessage().setHeader("destination", destination);
+          });
           assertNull(result.getException());
           assertEquals("payload", result.getMessage().getBody());
           if ("direct:inner".equals(destination)) {
@@ -63,7 +58,8 @@ class CamelLocalSendTest extends AbstractCamelTest {
           } else {
             assertEquals(
                 Long.toUnsignedString(outgoing.get().getSpanId()),
-                result.getMessage().getHeader("x-datadog-parent-id"));
+                result.getMessage().getHeader("x-datadog-parent-id")
+            );
           }
         }
       }
@@ -82,7 +78,10 @@ class CamelLocalSendTest extends AbstractCamelTest {
     "aliased log   | local-log:local?level=DEBUG  | log-custom    | 1         "
   })
   void localSendsLeaveHeadersAloneAndCustomEndpointsStillPropagate(
-      String localEndpoint, String customScheme, int routeCount) throws Exception {
+      String localEndpoint,
+      String customScheme,
+      int routeCount
+  ) throws Exception {
     AtomicReference<AgentSpan> outer = new AtomicReference<>();
     AtomicReference<Map<String, Object>> localHeaders = new AtomicReference<>();
     Map<String, Object> wireHeaders;
@@ -95,30 +94,31 @@ class CamelLocalSendTest extends AbstractCamelTest {
       context.addComponent("local-log", new LogComponent());
       context.addComponent(customScheme, new MockComponent());
       String wireUri = customScheme + ":wire";
-      context.addRoutes(
-          new RouteBuilder() {
-            @Override
-            public void configure() {
-              from("direct:start")
-                  .routeId("outer")
-                  .process(exchange -> outer.set(activeSpan()))
-                  .to(localEndpoint)
-                  .process(exchange -> {
-                    localHeaders.set(new HashMap<>(exchange.getMessage().getHeaders()));
-                    assertSame(outer.get(), activeSpan());
-                  })
-                  .to(wireUri);
-              if (routeCount == 2) {
-                from(localEndpoint).routeId("inner").setBody(body());
-              }
-            }
-          });
+      context.addRoutes(new RouteBuilder() {
+        @Override
+        public void configure() {
+          from("direct:start")
+            .routeId("outer")
+            .process(exchange -> outer.set(activeSpan()))
+            .to(localEndpoint)
+            .process(exchange -> {
+              localHeaders.set(new HashMap<>(exchange.getMessage().getHeaders()));
+              assertSame(outer.get(), activeSpan());
+            })
+            .to(wireUri);
+          if (routeCount == 2) {
+            from(localEndpoint).routeId("inner").setBody(body());
+          }
+        }
+      });
       context.start();
       try (ProducerTemplate producer = context.createProducerTemplate();
-          ContextScope ignored = activateSpan(parent)) {
+          ContextScope ignored = activateSpan(parent)
+      ) {
         assertEquals(
             "payload",
-            producer.requestBodyAndHeader("direct:start", "payload", "business", "retained"));
+            producer.requestBodyAndHeader("direct:start", "payload", "business", "retained")
+        );
         assertSame(parent, activeSpan());
       }
       MockEndpoint wire = context.getEndpoint(wireUri, MockEndpoint.class);
@@ -134,7 +134,9 @@ class CamelLocalSendTest extends AbstractCamelTest {
     assertNull(localHeaders.get().get("traceparent"));
     assertEquals("retained", wireHeaders.get("business"));
     assertEquals(
-        Long.toUnsignedString(outer.get().getSpanId()), wireHeaders.get("x-datadog-parent-id"));
+        Long.toUnsignedString(outer.get().getSpanId()),
+        wireHeaders.get("x-datadog-parent-id")
+    );
     assertEquals(outer.get().getTraceId().toString(), wireHeaders.get("x-datadog-trace-id"));
     List<DDSpan> routes = routeSpans(routeCount);
     assertEquals(routeCount, routes.size());

@@ -9,7 +9,6 @@ public class StreamingContext {
   // each topic may be up to 256bytes in size, which results in:
   // 2 * 3 * 500 * 256 = 750KB in the worst case.
   private static final Integer MAX_TOPICS_PER_TYPE = 500;
-
   public static final StreamingContext STREAMING_CONTEXT = new StreamingContext();
 
   private void addAllLimit(Set<String> from, Set<String> to) {
@@ -22,11 +21,13 @@ public class StreamingContext {
   }
 
   public void registerTopics(
-      Set<String> sourceTopics, Set<String> sinkTopics, Set<String> internalTopics) {
+      Set<String> sourceTopics,
+      Set<String> sinkTopics,
+      Set<String> internalTopics
+  ) {
     addAllLimit(sourceTopics, allSourceTopics);
     addAllLimit(sinkTopics, allSinkTopics);
     addAllLimit(internalTopics, allInternalTopics);
-
     // a topic that one sub-topology writes and another reads is internal too
     Set<String> newInternalTopics = ConcurrentHashMap.newKeySet();
     for (String sourceTopic : allSourceTopics) {
@@ -49,11 +50,8 @@ public class StreamingContext {
   }
 
   private final Set<String> allSourceTopics = ConcurrentHashMap.newKeySet();
-
   private final Set<String> allSinkTopics = ConcurrentHashMap.newKeySet();
-
   private final Set<String> allInternalTopics = ConcurrentHashMap.newKeySet();
-
   // the topics isInternalTopic matches, recomputed by registerTopics
   private Set<String> topologyInternalTopics = ConcurrentHashMap.newKeySet();
 }

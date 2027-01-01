@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.Context;
 import datadog.context.ContextKey;
 import datadog.context.ContextScope;
@@ -55,7 +54,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
-
   @TableTest({
     "scenario                     | staleHandoff",
     "fresh connection context     | false       ",
@@ -70,8 +68,11 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       if (staleHandoff) {
         channel.attr(REQUEST_HANDOFF_ATTRIBUTE_KEY).set(Boolean.TRUE);
       }
-      try (ContextScope ignored =
-          Context.root().with(poolParent).with(requestKey, "pool").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(poolParent)
+        .with(requestKey, "pool")
+        .attach()) {
         ConnectAdvice.addParentSpan(channel.pipeline());
       }
       try (ContextScope ignored =
@@ -95,8 +96,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan poolParent = startSpan("test", "pool-parent");
     EmbeddedChannel channel = new EmbeddedChannel(new HttpClientTracingHandler());
     channel
-        .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
-        .set(Context.root().with(poolParent).capture());
+      .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
+      .set(Context.root().with(poolParent).capture());
     try {
       try (ContextScope ignored = Context.root().with(requestKey, "request").attach()) {
         writeRequest(channel);
@@ -116,8 +117,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "connection-parent");
     EmbeddedChannel channel = new EmbeddedChannel(new HttpClientTracingHandler());
     channel
-        .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
-        .set(Context.root().with(parent).with(requestKey, "connection").capture());
+      .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
+      .set(Context.root().with(parent).with(requestKey, "connection").capture());
     try {
       writeRequest(channel);
       assertSame(parent, channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
@@ -136,19 +137,17 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "connection-parent");
     EmbeddedChannel destination = new EmbeddedChannel(new HttpClientTracingHandler());
     destination
-        .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
-        .set(Context.root().with(parent).with(requestKey, "connection").capture());
+      .attr(CONNECT_PARENT_CONTINUATION_ATTRIBUTE_KEY)
+      .set(Context.root().with(parent).with(requestKey, "connection").capture());
     EmbeddedChannel untracked =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                assertSame(noopSpan(), Context.current());
-                writeRequest(destination);
-                ctx.fireChannelRead(msg);
-              }
-            });
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      @Override
+      public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        assertSame(noopSpan(), Context.current());
+        writeRequest(destination);
+        ctx.fireChannelRead(msg);
+      }
+    });
     try {
       completeResponse(untracked);
       assertNull(untracked.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
@@ -196,29 +195,30 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AtomicReference<AgentSpan> seenSpan = new AtomicReference<>();
     AtomicReference<String> seenEvent = new AtomicReference<>();
     EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              private void record(String event) {
-                seenValue.set(Context.current().get(requestKey));
-                seenSpan.set(AgentSpan.current());
-                seenEvent.set(event);
-              }
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      private void record(String event) {
+        seenValue.set(Context.current().get(requestKey));
+        seenSpan.set(AgentSpan.current());
+        seenEvent.set(event);
+      }
 
-              @Override
-              public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-                record("error");
-              }
+      @Override
+      public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        record("error");
+      }
 
-              @Override
-              public void channelInactive(ChannelHandlerContext ctx) {
-                record("inactive");
-                ctx.fireChannelInactive();
-              }
-            });
+      @Override
+      public void channelInactive(ChannelHandlerContext ctx) {
+        record("inactive");
+        ctx.fireChannelInactive();
+      }
+    });
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel);
       }
       if (headersReceived) {
@@ -251,36 +251,34 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan handshakeParent = startSpan("test", "handshake-parent");
     AgentSpan httpParent = startSpan("test", "http-parent");
     AtomicReference<Throwable> failure = new AtomicReference<>();
-    WebSocketClientHandshaker handshaker =
-        WebSocketClientHandshakerFactory.newHandshaker(
-            URI.create("ws://localhost/"),
-            WebSocketVersion.V13,
-            null,
-            false,
-            new DefaultHttpHeaders());
+    WebSocketClientHandshaker handshaker = WebSocketClientHandshakerFactory.newHandshaker(
+        URI.create("ws://localhost/"),
+        WebSocketVersion.V13,
+        null,
+        false,
+        new DefaultHttpHeaders()
+    );
     EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                if (msg instanceof FullHttpResponse
-                    && SWITCHING_PROTOCOLS.equals(((FullHttpResponse) msg).status())) {
-                  try {
-                    handshaker.finishHandshake(ctx.channel(), (FullHttpResponse) msg);
-                  } finally {
-                    release(msg);
-                  }
-                } else {
-                  ctx.fireChannelRead(msg);
-                }
-              }
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      @Override
+      public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        if (msg instanceof FullHttpResponse
+            && SWITCHING_PROTOCOLS.equals(((FullHttpResponse) msg).status())) {
+          try {
+            handshaker.finishHandshake(ctx.channel(), (FullHttpResponse) msg);
+          } finally {
+            release(msg);
+          }
+        } else {
+          ctx.fireChannelRead(msg);
+        }
+      }
 
-              @Override
-              public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-                failure.set(cause);
-              }
-            });
+      @Override
+      public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        failure.set(cause);
+      }
+    });
     try {
       try (ContextScope ignored = handshakeParent.attach()) {
         writeRequest(channel);
@@ -317,18 +315,19 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     ContextKey<String> requestKey = ContextKey.named("netty-test-request");
     AgentSpan parent = startSpan("test", "request-parent");
     EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
-                // TLS handshake completion starts the tunneled request after CONNECT delivery.
-                writeRequest((EmbeddedChannel) ctx.channel());
-              }
-            });
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      @Override
+      public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
+        // TLS handshake completion starts the tunneled request after CONNECT delivery.
+        writeRequest((EmbeddedChannel) ctx.channel());
+      }
+    });
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel, HttpMethod.CONNECT);
       }
       AgentSpan connect = AgentSpan.fromContext(channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
@@ -359,7 +358,8 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
       AgentSpan connect = AgentSpan.fromContext(channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
       deliver(
           channel,
-          new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.PROXY_AUTHENTICATION_REQUIRED));
+          new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.PROXY_AUTHENTICATION_REQUIRED)
+      );
       assertTrue(connect.getDurationNano() > 0);
       assertNull(channel.attr(CONTEXT_ATTRIBUTE_KEY).get());
       assertNull(channel.attr(CLIENT_PARENT_ATTRIBUTE_KEY).get());
@@ -376,8 +376,11 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "request-parent");
     EmbeddedChannel channel = new EmbeddedChannel(new HttpClientTracingHandler());
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel);
       }
       deliver(channel, new DefaultHttpResponse(HTTP_1_1, OK));
@@ -397,18 +400,19 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "request-parent");
     AtomicReference<String> seen = new AtomicReference<>();
     EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                seen.set(Context.current().get(requestKey));
-                ctx.fireChannelRead(msg);
-              }
-            });
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      @Override
+      public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        seen.set(Context.current().get(requestKey));
+        ctx.fireChannelRead(msg);
+      }
+    });
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel);
       }
       completeResponse(channel);
@@ -424,21 +428,19 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "request-parent");
     AtomicReference<Context> next = new AtomicReference<>();
     EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              private boolean first = true;
+        new EmbeddedChannel(new HttpClientTracingHandler(), new ChannelInboundHandlerAdapter() {
+      private boolean first = true;
 
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                if (first) {
-                  first = false;
-                  writeRequest((EmbeddedChannel) ctx.channel());
-                  next.set(ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get());
-                }
-                ctx.fireChannelRead(msg);
-              }
-            });
+      @Override
+      public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        if (first) {
+          first = false;
+          writeRequest((EmbeddedChannel) ctx.channel());
+          next.set(ctx.channel().attr(CONTEXT_ATTRIBUTE_KEY).get());
+        }
+        ctx.fireChannelRead(msg);
+      }
+    });
     try {
       try (ContextScope ignored = Context.root().with(parent).attach()) {
         writeRequest(channel);
@@ -463,37 +465,39 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     Baggage handlerBaggage = Baggage.create(singletonMap("handler", "handler-value"));
     AtomicReference<AgentSpan> handlerSpan = new AtomicReference<>();
     AtomicReference<Context> downstream = new AtomicReference<>();
-    EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                AgentSpan child = startSpan("test", "handler-child");
-                handlerSpan.set(child);
-                try (ContextScope ignored =
-                    Context.current().with(handlerBaggage).with(child).attach()) {
-                  ctx.fireChannelRead(msg);
-                  assertSame(child, AgentSpan.current());
-                } finally {
-                  child.finish();
-                }
-              }
-            },
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                downstream.set(Context.current());
-                ctx.fireChannelRead(msg);
-              }
-            });
+    EmbeddedChannel channel = new EmbeddedChannel(
+        new HttpClientTracingHandler(),
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            AgentSpan child = startSpan("test", "handler-child");
+            handlerSpan.set(child);
+            try (ContextScope ignored = Context
+              .current()
+              .with(handlerBaggage)
+              .with(child)
+              .attach()) {
+              ctx.fireChannelRead(msg);
+              assertSame(child, AgentSpan.current());
+            } finally {
+              child.finish();
+            }
+          }
+        },
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            downstream.set(Context.current());
+            ctx.fireChannelRead(msg);
+          }
+        }
+    );
     try {
       try (ContextScope ignored = parent.attach()) {
         writeRequest(channel);
       }
       deliver(channel, new DefaultHttpResponse(HTTP_1_1, HttpResponseStatus.valueOf(status)));
-      assertSame(
-          status < 200 ? handlerSpan.get() : parent, AgentSpan.fromContext(downstream.get()));
+      assertSame(status < 200 ? handlerSpan.get() : parent, AgentSpan.fromContext(downstream.get()));
       assertSame(handlerBaggage, Baggage.fromContext(downstream.get()));
       if (status < 200) {
         completeResponse(channel);
@@ -521,21 +525,24 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "request-parent");
     AtomicReference<AgentSpan> seenSpan = new AtomicReference<>();
     AtomicReference<String> seenValue = new AtomicReference<>();
-    EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                seenSpan.set(AgentSpan.current());
-                seenValue.set(Context.current().get(requestKey));
-                ctx.fireChannelRead(msg);
-              }
-            });
+    EmbeddedChannel channel = new EmbeddedChannel(
+        new HttpClientTracingHandler(),
+        new ChannelInboundHandlerAdapter(),
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            seenSpan.set(AgentSpan.current());
+            seenValue.set(Context.current().get(requestKey));
+            ctx.fireChannelRead(msg);
+          }
+        }
+    );
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel);
       }
       Context original = channel.attr(CONTEXT_ATTRIBUTE_KEY).get();
@@ -562,31 +569,30 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AtomicReference<AgentSpan> forwarded = new AtomicReference<>();
     AtomicReference<AgentSpan> afterDelivery = new AtomicReference<>();
     EmbeddedChannel inner = new EmbeddedChannel(new HttpClientTracingHandler());
-    EmbeddedChannel outer =
-        new EmbeddedChannel(
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                if (((HttpResponse) msg).status().code() < 200) {
-                  deliver(
-                      inner, new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.CONTINUE));
-                }
-                ctx.fireChannelRead(msg);
-              }
-            },
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                forwarded.set(AgentSpan.current());
-                ctx.fireChannelRead(msg);
-              }
+    EmbeddedChannel outer = new EmbeddedChannel(
+        new HttpClientTracingHandler(),
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            if (((HttpResponse) msg).status().code() < 200) {
+              deliver(inner, new DefaultFullHttpResponse(HTTP_1_1, HttpResponseStatus.CONTINUE));
+            }
+            ctx.fireChannelRead(msg);
+          }
+        },
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            forwarded.set(AgentSpan.current());
+            ctx.fireChannelRead(msg);
+          }
 
-              @Override
-              public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
-                afterDelivery.set(AgentSpan.current());
-              }
-            });
+          @Override
+          public void userEventTriggered(ChannelHandlerContext ctx, Object event) {
+            afterDelivery.set(AgentSpan.current());
+          }
+        }
+    );
     try {
       try (ContextScope ignored = innerParent.attach()) {
         writeRequest(inner);
@@ -634,40 +640,43 @@ class NettyClientContextLifecycleTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "request-parent");
     AtomicReference<String> seenValue = new AtomicReference<>();
     AtomicReference<AgentSpan> seenSpan = new AtomicReference<>();
-    EmbeddedChannel channel =
-        new EmbeddedChannel(
-            new ChannelInboundHandlerAdapter() {
-              private boolean firstFrame = true;
+    EmbeddedChannel channel = new EmbeddedChannel(
+        new ChannelInboundHandlerAdapter() {
+          private boolean firstFrame = true;
 
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                if (msg instanceof TextWebSocketFrame && firstFrame) {
-                  firstFrame = false;
-                  release(msg);
-                  throw new DecoderException("recoverable frame error");
-                }
-                ctx.fireChannelRead(msg);
-              }
-            },
-            new HttpClientTracingHandler(),
-            new ChannelInboundHandlerAdapter() {
-              @Override
-              public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                if (msg instanceof TextWebSocketFrame) {
-                  seenValue.set(Context.current().get(requestKey));
-                  seenSpan.set(AgentSpan.current());
-                }
-                ctx.fireChannelRead(msg);
-              }
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            if (msg instanceof TextWebSocketFrame && firstFrame) {
+              firstFrame = false;
+              release(msg);
+              throw new DecoderException("recoverable frame error");
+            }
+            ctx.fireChannelRead(msg);
+          }
+        },
+        new HttpClientTracingHandler(),
+        new ChannelInboundHandlerAdapter() {
+          @Override
+          public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            if (msg instanceof TextWebSocketFrame) {
+              seenValue.set(Context.current().get(requestKey));
+              seenSpan.set(AgentSpan.current());
+            }
+            ctx.fireChannelRead(msg);
+          }
 
-              @Override
-              public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-                assertSame(parent, AgentSpan.current());
-              }
-            });
+          @Override
+          public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+            assertSame(parent, AgentSpan.current());
+          }
+        }
+    );
     try {
-      try (ContextScope ignored =
-          Context.root().with(parent).with(requestKey, "request").attach()) {
+      try (ContextScope ignored = Context
+        .root()
+        .with(parent)
+        .with(requestKey, "request")
+        .attach()) {
         writeRequest(channel);
       }
       DefaultFullHttpResponse upgrade = new DefaultFullHttpResponse(HTTP_1_1, SWITCHING_PROTOCOLS);

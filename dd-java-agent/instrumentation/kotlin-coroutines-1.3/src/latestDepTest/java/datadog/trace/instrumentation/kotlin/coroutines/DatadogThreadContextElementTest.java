@@ -5,7 +5,6 @@ import static datadog.trace.instrumentation.kotlin.coroutines.DatadogThreadConte
 import static kotlinx.coroutines.JobKt.Job;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import kotlin.Unit;
 import kotlin.coroutines.CoroutineContext;
 import kotlinx.coroutines.AbstractCoroutine;
@@ -18,7 +17,6 @@ class DatadogThreadContextElementTest extends AbstractDatadogThreadContextElemen
   void completionDuringConstructionIgnoresUnassignedContext() {
     CompletableJob parent = Job(null);
     parent.cancel(null);
-
     // a lazy child of a cancelled parent completes inside the AbstractCoroutine constructor
     CompletedDuringConstruction child = new CompletedDuringConstruction(addDatadogElement(parent));
 
@@ -26,7 +24,9 @@ class DatadogThreadContextElementTest extends AbstractDatadogThreadContextElemen
     assertNull(child.failure, "Completion handling must tolerate an unassigned context");
   }
 
-  /** Runs the completion advice from onCancelled, which onCompletionInternal calls. */
+  /**
+   * Runs the completion advice from onCancelled, which onCompletionInternal calls.
+   */
   private static final class CompletedDuringConstruction extends AbstractCoroutine<Unit> {
     boolean completedBeforeContextAssigned;
     Throwable failure;

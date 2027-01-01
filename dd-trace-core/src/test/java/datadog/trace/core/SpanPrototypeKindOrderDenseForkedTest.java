@@ -8,4 +8,5 @@ import datadog.trace.test.junit.utils.config.WithConfig;
  * tags in slot order rather than insertion order.
  */
 @WithConfig(key = TracerConfig.TRACE_DENSE_TAGS_ENABLED, value = "true")
-class SpanPrototypeKindOrderDenseForkedTest extends SpanPrototypeKindOrderForkedTest {}
+class SpanPrototypeKindOrderDenseForkedTest extends SpanPrototypeKindOrderForkedTest {
+}

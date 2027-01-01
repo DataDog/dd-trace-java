@@ -5,7 +5,6 @@ import static datadog.trace.api.appsec.route.RoutePart.group;
 import static datadog.trace.api.appsec.route.RoutePart.literal;
 import static datadog.trace.api.appsec.route.RoutePart.optionalParam;
 import static datadog.trace.api.appsec.route.RoutePart.param;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -17,14 +16,17 @@ import java.util.Set;
  * static text, {@code (...)} optional group. Not a framework parser.
  */
 final class RfcRouteNotation {
-
-  /** Key used by {@link #presence(Set)} for unnamed parameters. */
+  /**
+   * Key used by {@link #presence(Set)} for unnamed parameters.
+   */
   static final String UNNAMED = "anon";
-
-  /** Suffix for a catch-all key that matched only {@code /}, e.g. {@code path=/}. */
+  /**
+   * Suffix for a catch-all key that matched only {@code /}, e.g. {@code path=/}.
+   */
   static final String ONLY_SLASH = "=/";
 
-  private RfcRouteNotation() {}
+  private RfcRouteNotation() {
+  }
 
   static RouteTemplate parse(String route) {
     RouteTemplate.Builder builder = RouteTemplate.builder();

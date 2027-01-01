@@ -1,7 +1,6 @@
 package datadog.communication.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import javax.net.SocketFactory;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -47,17 +46,16 @@ class OkHttpUtilsNamedPipeTest {
 
   private void assertEachAttemptUsesANewConnection() throws Exception {
     server.enqueue(new MockResponse().setResponseCode(200));
-    OkHttpClient client =
-        OkHttpUtils.buildHttpClient(true, null, "test-pipe", 1_000)
-            .newBuilder()
-            .socketFactory(SocketFactory.getDefault())
-            .build();
+    OkHttpClient client = OkHttpUtils
+      .buildHttpClient(true, null, "test-pipe", 1_000)
+      .newBuilder()
+      .socketFactory(SocketFactory.getDefault())
+      .build();
     // a body makes OkHttp run its extensive health check before reusing a connection
-    Request request =
-        new Request.Builder()
-            .url(server.url("/v0.4/traces"))
-            .put(RequestBody.create(MediaType.get("application/msgpack"), new byte[] {(byte) 0x90}))
-            .build();
+    Request request = new Request.Builder()
+      .url(server.url("/v0.4/traces"))
+      .put(RequestBody.create(MediaType.get("application/msgpack"), new byte[] {(byte) 0x90}))
+      .build();
 
     try (Response response = client.newCall(request).execute()) {
       assertEquals(200, response.code());

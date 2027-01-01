@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.squareup.okhttp.Interceptor;
 import com.squareup.okhttp.MediaType;
 import com.squareup.okhttp.Protocol;
@@ -31,9 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class AppSecInterceptorTest {
-
   private final AgentTracer.TracerAPI originalTracer = AgentTracer.get();
-
   private Interceptor.Chain chain;
   private Request request;
   private final AppSecInterceptor interceptor = new AppSecInterceptor();
@@ -52,7 +49,7 @@ class AppSecInterceptorTest {
     final AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
     when(tracer.activeSpan()).thenReturn(span);
     when(tracer.getCallbackProvider(any(RequestContextSlot.class)))
-        .thenReturn(CallbackProvider.CallbackProviderNoop.INSTANCE);
+      .thenReturn(CallbackProvider.CallbackProviderNoop.INSTANCE);
     AgentTracer.forceRegister(tracer);
 
     chain = mock(Interceptor.Chain.class);
@@ -78,29 +75,26 @@ class AppSecInterceptorTest {
   @Test
   void responseHookFailureAfterBodyCapturePreservesCapturedBody() throws IOException {
     final String json = "{\"hello\":\"world\"}";
-    final Response response =
-        new Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .body(ResponseBody.create(MediaType.parse("application/json"), json))
-            .build();
+    final Response response = new Response.Builder()
+      .request(request)
+      .protocol(Protocol.HTTP_1_1)
+      .code(200)
+      .message("OK")
+      .body(ResponseBody.create(MediaType.parse("application/json"), json))
+      .build();
     when(chain.proceed(request)).thenReturn(response);
 
     final AtomicBoolean hookSawBody = new AtomicBoolean();
     final CallbackProvider cbp = mock(CallbackProvider.class);
     when(cbp.getCallback(EVENTS.httpClientSampling()))
-        .thenReturn((ctx, requestId) -> new Flow.ResultFlow<>(Boolean.TRUE));
-    when(cbp.getCallback(EVENTS.httpClientResponse()))
-        .thenReturn((ctx, clientResponse) -> {
-          hookSawBody.set(clientResponse.getBody() != null);
-          throw new RuntimeException("boom");
-        });
+      .thenReturn((ctx, requestId) -> new Flow.ResultFlow<>(Boolean.TRUE));
+    when(cbp.getCallback(EVENTS.httpClientResponse())).thenReturn((ctx, clientResponse) -> {
+      hookSawBody.set(clientResponse.getBody() != null);
+      throw new RuntimeException("boom");
+    });
     when(AgentTracer.get().getCallbackProvider(any(RequestContextSlot.class))).thenReturn(cbp);
 
     final Response result = interceptor.intercept(chain);
-
     // the hook ran with the captured body, so the body below is the one rebuilt after capture
     assertTrue(hookSawBody.get(), "the throwing hook should receive the captured body");
     assertEquals(json, result.body().string());

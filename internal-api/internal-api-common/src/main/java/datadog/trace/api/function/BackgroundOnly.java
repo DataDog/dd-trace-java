@@ -55,4 +55,5 @@ import java.lang.annotation.Target;
 @PerfContract
 @Retention(RetentionPolicy.CLASS)
 @Target({ElementType.TYPE, ElementType.METHOD})
-public @interface BackgroundOnly {}
+public @interface BackgroundOnly {
+}

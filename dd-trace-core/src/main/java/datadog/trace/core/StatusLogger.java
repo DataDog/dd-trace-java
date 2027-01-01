@@ -3,7 +3,6 @@ package datadog.trace.core;
 import static datadog.trace.api.Config.isDatadogProfilerEnablementOverridden;
 import static datadog.trace.api.Config.isDatadogProfilerSafeInCurrentEnvironment;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.JsonReader;
 import com.squareup.moshi.JsonWriter;
@@ -25,11 +24,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class StatusLogger extends JsonAdapter<Config>
-    implements AgentTaskScheduler.Task<Config>, JsonAdapter.Factory {
-
+    implements AgentTaskScheduler.Task<Config>,
+    JsonAdapter.Factory
+{
   private final Sampler sampler;
 
-  /** {@code sampler} is the root sampler of the tracer, described by the OpenTelemetry settings. */
+  /**
+   * {@code sampler} is the root sampler of the tracer, described by the OpenTelemetry settings.
+   */
   StatusLogger(Sampler sampler) {
     this.sampler = sampler;
   }
@@ -44,7 +46,8 @@ public final class StatusLogger extends JsonAdapter<Config>
     if (log.isInfoEnabled()) {
       log.info(
           "DATADOG TRACER CONFIGURATION {}",
-          new Moshi.Builder().add(this).build().adapter(Config.class).toJson(config));
+          new Moshi.Builder().add(this).build().adapter(Config.class).toJson(config)
+      );
     }
     if (log.isDebugEnabled()) {
       log.debug("class path: {}", System.getProperty("java.class.path"));
@@ -173,7 +176,11 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.name("otlp_logs_export_enabled");
     writer.value(config.isOtlpLogsExportEnabled());
     OtelStartupLogSettingsWriter.write(
-        writer, config, sampler, LoggerFactory.getLogger(StatusLogger.class));
+        writer,
+        config,
+        sampler,
+        LoggerFactory.getLogger(StatusLogger.class)
+    );
 
     writer.name("app_logs_collection_enabled");
     writer.value(config.isAppLogsCollectionEnabled());
@@ -204,8 +211,7 @@ public final class StatusLogger extends JsonAdapter<Config>
     writer.endObject();
   }
 
-  private static void writeObjectMap(JsonWriter writer, Map<String, Object> map)
-      throws IOException {
+  private static void writeObjectMap(JsonWriter writer, Map<String, Object> map) throws IOException {
     writer.beginObject();
     for (Map.Entry<String, Object> entry : map.entrySet()) {
       writer.name(entry.getKey());

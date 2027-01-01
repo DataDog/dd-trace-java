@@ -28,7 +28,9 @@ public interface SpanData {
 
   SpanData setTag(String key, double value);
 
-  /** Sets a known tag by its {@code KnownTags.*_ID}; an id that names no known tag is ignored. */
+  /**
+   * Sets a known tag by its {@code KnownTags.*_ID}; an id that names no known tag is ignored.
+   */
   SpanData setTag(long tagId, Object value);
 
   SpanData setTag(long tagId, String value);
@@ -45,7 +47,9 @@ public interface SpanData {
 
   SpanData setTag(long tagId, double value);
 
-  /** A null entry leaves the tags unchanged. */
+  /**
+   * A null entry leaves the tags unchanged.
+   */
   SpanData setTag(TagMap.EntryReader entry);
 
   Object getTag(String key);

@@ -53,7 +53,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -119,10 +118,8 @@ import org.tabletest.junit.TableTest;
 @WithConfig(key = "SERVICE", value = "ai_guard_test", env = true)
 @WithConfig(key = "ENV", value = "test", env = true)
 class AIGuardInternalTests {
-
   private static final HttpUrl URL =
       HttpUrl.parse("https://app.datadoghq.com/api/v2/ai-guard/evaluate");
-
   private static final Map<String, String> HEADERS = new HashMap<>();
 
   static {
@@ -134,24 +131,21 @@ class AIGuardInternalTests {
   }
 
   private static final Moshi MOSHI = new Moshi.Builder().build();
-
-  private static final ObjectMapper MAPPER =
-      new ObjectMapper()
-          .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-          .setDefaultPropertyInclusion(JsonInclude.Value.construct(NON_NULL, NON_NULL));
-
-  private static final List<Message> TOOL_CALL =
-      asList(
-          Message.message("system", "You are a beautiful AI assistant"),
-          Message.message("user", "What is 2 + 2"),
-          Message.assistant(
-              ToolCall.toolCall("call_1", "calc", "{ \"operator\": \"+\", \"args\": [2, 2] }")));
-
+  private static final ObjectMapper MAPPER = new ObjectMapper()
+    .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+    .setDefaultPropertyInclusion(JsonInclude.Value.construct(NON_NULL, NON_NULL));
+  private static final List<Message> TOOL_CALL = asList(
+      Message.message("system", "You are a beautiful AI assistant"),
+      Message.message("user", "What is 2 + 2"),
+      Message.assistant(ToolCall.toolCall(
+          "call_1",
+          "calc",
+          "{ \"operator\": \"+\", \"args\": [2, 2] }"
+      ))
+  );
   private static final List<Message> TOOL_OUTPUT = concat(TOOL_CALL, Message.tool("call_1", "5"));
-
   private static final List<Message> PROMPT =
       concat(TOOL_OUTPUT, Message.message("assistant", "2 + 2 is 5"), Message.message("user", ""));
-
   private AgentTracer.TracerAPI originalTracer;
   private AgentSpan span;
   private AgentSpan localRootSpan;
@@ -165,13 +159,10 @@ class AIGuardInternalTests {
     span = mock(AgentSpan.class);
     localRootSpan = mock(AgentSpan.class);
     when(span.getLocalRootSpan()).thenReturn(localRootSpan);
-    doAnswer(
-            invocation -> {
-              receivedMeta = invocation.getArgument(1);
-              return span;
-            })
-        .when(span)
-        .setMetaStruct(eq(META_STRUCT_TAG), any());
+    doAnswer(invocation -> {
+      receivedMeta = invocation.getArgument(1);
+      return span;
+    }).when(span).setMetaStruct(eq(META_STRUCT_TAG), any());
     AgentTracer.SpanBuilder builder = mock(AgentTracer.SpanBuilder.class);
     when(builder.start()).thenReturn(span);
     AgentTracer.TracerAPI tracer = mock(AgentTracer.TracerAPI.class);
@@ -209,11 +200,16 @@ class AIGuardInternalTests {
   }
 
   @TableTest({
-    "scenario        | endpoint       | site            | expected                                            ",
-    "custom endpoint | 'https://test' |                 | 'https://test/evaluate'                             ",
-    "default site    |                |                 | 'https://app.datadoghq.com/api/v2/ai-guard/evaluate'",
-    "datadoghq site  |                | 'datadoghq.com' | 'https://app.datadoghq.com/api/v2/ai-guard/evaluate'",
-    "datad0g site    |                | 'datad0g.com'   | 'https://app.datad0g.com/api/v2/ai-guard/evaluate'  "
+      "scenario        | endpoint       | site            | expected                     "
+      + "                       ",
+      "custom endpoint | 'https://test' |                 | 'https://test/evaluate'      "
+      + "                       ",
+      "default site    |                |                 | 'https://app.datadoghq."
+      + "com/api/v2/ai-guard/evaluate'",
+      "datadoghq site  |                | 'datadoghq.com' | 'https://app.datadoghq."
+      + "com/api/v2/ai-guard/evaluate'",
+      "datad0g site    |                | 'datad0g.com'   | 'https://app.datad0g."
+      + "com/api/v2/ai-guard/evaluate'  "
   })
   @WithConfig(key = "API_KEY", value = "api", env = true)
   @WithConfig(key = "APP_KEY", value = "app", env = true)
@@ -287,7 +283,8 @@ class AIGuardInternalTests {
         "action:" + suite.action,
         "block:" + throwAbortError,
         "error:false",
-        "redacted:false");
+        "redacted:false"
+    );
   }
 
   static Stream<Arguments> testEvaluateArguments() {
@@ -302,7 +299,8 @@ class AIGuardInternalTests {
         asList(
             new TestSuite.Verdict(ALLOW, "Go ahead", emptyMap()),
             new TestSuite.Verdict(DENY, "Nope", denyProbabilities),
-            new TestSuite.Verdict(ABORT, "Kill it with fire", abortProbabilities))) {
+            new TestSuite.Verdict(ABORT, "Kill it with fire", abortProbabilities)
+    )) {
       for (boolean blocking : new boolean[] {true, false}) {
         suites.add(new TestSuite(verdict, blocking, "tool call", "tool", TOOL_CALL));
         suites.add(new TestSuite(verdict, blocking, "tool output", "tool", TOOL_OUTPUT));
@@ -319,7 +317,10 @@ class AIGuardInternalTests {
     "local blocking disabled                 | false | true           | false      "
   })
   void testEvaluateBlockDefaultsToRemoteIsBlockingEnabled(
-      Boolean block, boolean remoteBlocking, boolean shouldBlock) throws IOException {
+      Boolean block,
+      boolean remoteBlocking,
+      boolean shouldBlock
+  ) throws IOException {
     Map<String, Object> attributes = new HashMap<>();
     attributes.put("action", "DENY");
     attributes.put("reason", "Nope");
@@ -343,7 +344,7 @@ class AIGuardInternalTests {
     RequestContext requestContext = mock(RequestContext.class);
     when(localRootSpan.getRequestContext()).thenReturn(requestContext);
     when(requestContext.getClientIpAddressData())
-        .thenReturn(new ClientIpAddressData("4.4.4.4", "2.3.4.5"));
+      .thenReturn(new ClientIpAddressData("4.4.4.4", "2.3.4.5"));
     when(localRootSpan.getTag(NETWORK_CLIENT_IP)).thenReturn(null);
     when(localRootSpan.getTag(HTTP_CLIENT_IP)).thenReturn(null);
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "It is fine"));
@@ -359,7 +360,7 @@ class AIGuardInternalTests {
     RequestContext requestContext = mock(RequestContext.class);
     when(localRootSpan.getRequestContext()).thenReturn(requestContext);
     when(requestContext.getClientIpAddressData())
-        .thenReturn(new ClientIpAddressData("4.4.4.4", "2.3.4.5"));
+      .thenReturn(new ClientIpAddressData("4.4.4.4", "2.3.4.5"));
     when(localRootSpan.getTag(NETWORK_CLIENT_IP)).thenReturn("9.9.9.9");
     when(localRootSpan.getTag(HTTP_CLIENT_IP)).thenReturn("8.8.8.8");
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "It is fine"));
@@ -547,22 +548,24 @@ class AIGuardInternalTests {
 
   @Test
   void testEvaluateWithSdsFindings() throws IOException {
-    List<Map<String, Object>> sdsFindings =
-        asList(
-            sdsFinding(
-                "Credit Card Number",
-                "credit_card",
-                "4111111111111111",
-                10D,
-                26D,
-                "messages[0].content[0].text"),
-            sdsFinding(
-                "Social Security Number",
-                "ssn",
-                "123-45-6789",
-                30D,
-                41D,
-                "messages[1].tool_calls[0].function.arguments"));
+    List<Map<String, Object>> sdsFindings = asList(
+        sdsFinding(
+            "Credit Card Number",
+            "credit_card",
+            "4111111111111111",
+            10D,
+            26D,
+            "messages[0].content[0].text"
+        ),
+        sdsFinding(
+            "Social Security Number",
+            "ssn",
+            "123-45-6789",
+            30D,
+            41D,
+            "messages[1].tool_calls[0].function.arguments"
+        )
+    );
     Map<String, Object> attributes = new HashMap<>();
     attributes.put("action", "ALLOW");
     attributes.put("reason", "It is fine");
@@ -597,15 +600,16 @@ class AIGuardInternalTests {
 
   @Test
   void testEvaluateWithSdsFindingsInAbortError() throws IOException {
-    List<Map<String, Object>> sdsFindings =
-        singletonList(
-            sdsFinding(
-                "Credit Card Number",
-                "credit_card",
-                "4111111111111111",
-                10D,
-                26D,
-                "messages[0].content[0].text"));
+    List<Map<String, Object>> sdsFindings = singletonList(
+        sdsFinding(
+            "Credit Card Number",
+            "credit_card",
+            "4111111111111111",
+            10D,
+            26D,
+            "messages[0].content[0].text"
+        )
+    );
     Map<String, Object> attributes = new HashMap<>();
     attributes.put("action", "ABORT");
     attributes.put("reason", "PII detected");
@@ -614,9 +618,10 @@ class AIGuardInternalTests {
     attributes.put("is_blocking_enabled", true);
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
-    AIGuardAbortError error =
-        assertThrows(
-            AIGuardAbortError.class, () -> aiguard.evaluate(PROMPT, new Options().block(true)));
+    AIGuardAbortError error = assertThrows(AIGuardAbortError.class, () -> aiguard.evaluate(
+        PROMPT,
+        new Options().block(true)
+    ));
 
     assertEquals(sdsFindings, error.getSds());
   }
@@ -635,9 +640,13 @@ class AIGuardInternalTests {
         EXTRA_TAGS_FIELD,
         asList(
             extra("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555"),
-            extra("custom.tag", "custom-value")));
+            extra("custom.tag", "custom-value")
+        )
+    );
     attributes.put(
-        EXTRA_METASTRUCT_FIELD, asList(extra("policy", policy), extra("scalar_entry", "x")));
+        EXTRA_METASTRUCT_FIELD,
+        asList(extra("policy", policy), extra("scalar_entry", "x"))
+    );
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
     Evaluation result = aiguard.evaluate(PROMPT, DEFAULT);
@@ -666,15 +675,18 @@ class AIGuardInternalTests {
     attributes.put("is_blocking_enabled", true);
     attributes.put(
         EXTRA_TAGS_FIELD,
-        singletonList(extra("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555")));
+        singletonList(extra("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555"))
+    );
     attributes.put(
         EXTRA_METASTRUCT_FIELD,
-        singletonList(extra("policy", singletonMap("weights", asList(7, 8)))));
+        singletonList(extra("policy", singletonMap("weights", asList(7, 8))))
+    );
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
-    AIGuardAbortError error =
-        assertThrows(
-            AIGuardAbortError.class, () -> aiguard.evaluate(PROMPT, new Options().block(true)));
+    AIGuardAbortError error = assertThrows(AIGuardAbortError.class, () -> aiguard.evaluate(
+        PROMPT,
+        new Options().block(true)
+    ));
 
     assertEquals(DENY, error.getAction());
     verifyExtraTagSet("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555");
@@ -694,13 +706,16 @@ class AIGuardInternalTests {
         asList(
             extra("ai_guard.evaluation_context", evaluationContext),
             extra("custom.key", "custom-value"),
-            extra("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555")));
+            extra("ai_guard.evaluate_id", "11111111-2222-3333-4444-555555555555")
+        )
+    );
     attributes.put(
-        EXTRA_METASTRUCT_FIELD, singletonList(extra("evaluation_policy", "policy-value")));
+        EXTRA_METASTRUCT_FIELD,
+        singletonList(extra("evaluation_policy", "policy-value"))
+    );
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
     aiguard.evaluate(PROMPT, DEFAULT);
-
     // Values are never truncated
     verifyExtraTagSet("ai_guard.evaluation_context", evaluationContext);
     assertEquals(3000, evaluationContext.length());
@@ -720,57 +735,57 @@ class AIGuardInternalTests {
     // Keys that evaluate() itself sets on the span for an ALLOW tool call evaluation
     // (TOOL_TAG for a tool call with a tool name, REDACTED_TAG when redaction is enabled)
     List<String> setByEvaluate = asList(ACTION_TAG, REASON_TAG, TARGET_TAG, TOOL_TAG, REDACTED_TAG);
-    List<String> reservedTags =
-        asList(
-            ACTION_TAG,
-            REASON_TAG,
-            TARGET_TAG,
-            TOOL_TAG,
-            BLOCKED_TAG,
-            REDACTED_TAG,
-            "ai_guard.keep",
-            "ai_guard.event",
-            "ai_guard.http.client_ip",
-            "ai_guard.network.client.ip",
-            "ai_guard.http.useragent",
-            "ai_guard.usr.id",
-            "ai_guard.usr.session_id",
-            "manual.keep",
-            "manual.drop",
-            "asm.keep",
-            "sampling.priority",
-            "error",
-            "span.type",
-            "span.kind",
-            "resource.name",
-            "service",
-            "service.name",
-            "peer.service",
-            "servlet.context",
-            "db.statement",
-            "http.method",
-            "http.url",
-            "http.status_code",
-            // OpenTelemetry names TagInterceptor resolves to the same intercepted tags
-            "http.response.status_code",
-            "url.full",
-            "http.request.method",
-            "db.query.text",
-            // Tags the tracer sets at span creation or when recording an error
-            "thread.name",
-            "thread.id",
-            "error.message",
-            "error.type",
-            "error.stack",
-            "version",
-            "env",
-            "language",
-            "runtime-id",
-            "process_id",
-            "_dd.p.ts",
-            "_dd.origin",
-            "_dd1.sr.eausr",
-            "_dd.anything.else");
+    List<String> reservedTags = asList(
+        ACTION_TAG,
+        REASON_TAG,
+        TARGET_TAG,
+        TOOL_TAG,
+        BLOCKED_TAG,
+        REDACTED_TAG,
+        "ai_guard.keep",
+        "ai_guard.event",
+        "ai_guard.http.client_ip",
+        "ai_guard.network.client.ip",
+        "ai_guard.http.useragent",
+        "ai_guard.usr.id",
+        "ai_guard.usr.session_id",
+        "manual.keep",
+        "manual.drop",
+        "asm.keep",
+        "sampling.priority",
+        "error",
+        "span.type",
+        "span.kind",
+        "resource.name",
+        "service",
+        "service.name",
+        "peer.service",
+        "servlet.context",
+        "db.statement",
+        "http.method",
+        "http.url",
+        "http.status_code",
+        // OpenTelemetry names TagInterceptor resolves to the same intercepted tags
+        "http.response.status_code",
+        "url.full",
+        "http.request.method",
+        "db.query.text",
+        // Tags the tracer sets at span creation or when recording an error
+        "thread.name",
+        "thread.id",
+        "error.message",
+        "error.type",
+        "error.stack",
+        "version",
+        "env",
+        "language",
+        "runtime-id",
+        "process_id",
+        "_dd.p.ts",
+        "_dd.origin",
+        "_dd1.sr.eausr",
+        "_dd.anything.else"
+    );
     List<Map<String, Object>> extraTags = new ArrayList<>();
     for (String key : reservedTags) {
       extraTags.add(extra(key, "evil"));
@@ -805,7 +820,6 @@ class AIGuardInternalTests {
     verify(span).setTag(TARGET_TAG, "tool");
     // A non-reserved ai_guard.* key in the same list is still applied
     verifyExtraTagSet("ai_guard.evaluate_id", "ok-id");
-
     // messages is the conversation written by the tracer, never the backend value
     assertNotEquals("evil", receivedMeta.get(META_STRUCT_MESSAGES));
     assertEquals(TOOL_CALL.size(), receivedMessages().size());
@@ -829,11 +843,18 @@ class AIGuardInternalTests {
             extra("dup.k", "first"),
             extra("dup.k", "second"),
             extra("dup.k2", "valid"),
-            extra("dup.k2", 123)));
+            extra("dup.k2", 123)
+        )
+    );
     attributes.put(
         EXTRA_METASTRUCT_FIELD,
         asList(
-            extra("dup.m", "a"), extra("dup.m", "b"), extra("dup.m2", "a"), extra("dup.m2", null)));
+            extra("dup.m", "a"),
+            extra("dup.m", "b"),
+            extra("dup.m2", "a"),
+            extra("dup.m2", null)
+        )
+    );
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
     Evaluation result = aiguard.evaluate(PROMPT, DEFAULT);
@@ -900,21 +921,19 @@ class AIGuardInternalTests {
     List<Map<String, Object>> validMetaStruct = singletonList(extra("m.ok", "v"));
     Map<String, String> validTagsApplied = singletonMap("t.ok", "v");
     Map<String, Object> validMetaStructApplied = singletonMap("m.ok", "v");
-
     // Containers that are not lists: nothing is applied from that field, the other list still is
     List<Object> notLists = asList("not-a-list", extra("t.single", "v"), 42, true);
     for (Object notList : notLists) {
       assertMalformedExtrasSkipped(notList, validMetaStruct, emptyMap(), validMetaStructApplied);
       assertMalformedExtrasSkipped(validTags, notList, validTagsApplied, emptyMap());
     }
-
     // Entries that are not objects are skipped, a valid sibling entry is applied
     assertMalformedExtrasSkipped(
         asList("x", 1, null, singletonList("a"), true, extra("t.ok", "v")),
         asList("x", 1, null, singletonList("a"), true, extra("m.ok", "v")),
         validTagsApplied,
-        validMetaStructApplied);
-
+        validMetaStructApplied
+    );
     // Missing, empty, null and non-string keys are skipped; a whitespace-only key is kept verbatim
     Map<String, String> tagsWithBlankKey = new HashMap<>(validTagsApplied);
     tagsWithBlankKey.put(" ", "v");
@@ -924,8 +943,8 @@ class AIGuardInternalTests {
         malformedKeyEntries(extra("t.ok", "v")),
         malformedKeyEntries(extra("m.ok", "v")),
         tagsWithBlankKey,
-        metaStructWithBlankKey);
-
+        metaStructWithBlankKey
+    );
     // extra_tags values that are missing or not strings are skipped
     List<String> invalidTagValueKeys =
         asList("v.missing", "v.null", "v.number", "v.bool", "v.list", "v.map");
@@ -937,14 +956,15 @@ class AIGuardInternalTests {
             extra("v.bool", true),
             extra("v.list", singletonList("a")),
             extra("v.map", singletonMap("a", "b")),
-            extra("t.ok", "v")),
+            extra("t.ok", "v")
+        ),
         null,
         validTagsApplied,
-        emptyMap());
+        emptyMap()
+    );
     for (String key : invalidTagValueKeys) {
       verifyTagNeverSet(key);
     }
-
     // extra_metastruct values that are missing or null are skipped, falsy values are kept as is
     Map<String, Object> falsyValues = new HashMap<>();
     falsyValues.put("m.false", false);
@@ -962,10 +982,11 @@ class AIGuardInternalTests {
             extra("m.zero", 0),
             extra("m.empty_string", ""),
             extra("m.empty_list", emptyList()),
-            extra("m.empty_map", emptyMap())),
+            extra("m.empty_map", emptyMap())
+        ),
         emptyMap(),
-        falsyValues);
-
+        falsyValues
+    );
     // DENY path: a malformed payload still ends in the abort error, valid entries are applied
     clearInvocations(span);
     receivedMeta = null;
@@ -974,15 +995,19 @@ class AIGuardInternalTests {
     attributes.put("reason", "Not allowed");
     attributes.put("is_blocking_enabled", true);
     attributes.put(
-        EXTRA_TAGS_FIELD, asList("x", extra(123, "v"), extra("v.number", 1), extra("t.ok", "v")));
+        EXTRA_TAGS_FIELD,
+        asList("x", extra(123, "v"), extra("v.number", 1), extra("t.ok", "v"))
+    );
     attributes.put(
         EXTRA_METASTRUCT_FIELD,
-        asList(null, extra("", "v"), extra("m.null", null), extra("m.ok", "v")));
+        asList(null, extra("", "v"), extra("m.null", null), extra("m.ok", "v"))
+    );
     AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
-    AIGuardAbortError error =
-        assertThrows(
-            AIGuardAbortError.class, () -> aiguard.evaluate(PROMPT, new Options().block(true)));
+    AIGuardAbortError error = assertThrows(AIGuardAbortError.class, () -> aiguard.evaluate(
+        PROMPT,
+        new Options().block(true)
+    ));
 
     assertEquals(DENY, error.getAction());
     verifyExtraTagSet("t.ok", "v");
@@ -1016,7 +1041,6 @@ class AIGuardInternalTests {
     assertEquals("v", receivedMeta.get("m.ok"));
     assertTrue(receivedMeta.containsKey(META_STRUCT_MESSAGES));
     assertNoErrorTelemetry();
-
     // The same failure on a blocking DENY still ends in the abort error, not a client error
     clearInvocations(span);
     receivedMeta = null;
@@ -1025,10 +1049,10 @@ class AIGuardInternalTests {
     attributes.put("is_blocking_enabled", true);
     AIGuardInternal blockingAiguard = mockClient(200, evaluation(attributes));
 
-    AIGuardAbortError error =
-        assertThrows(
-            AIGuardAbortError.class,
-            () -> blockingAiguard.evaluate(PROMPT, new Options().block(true)));
+    AIGuardAbortError error = assertThrows(AIGuardAbortError.class, () -> blockingAiguard.evaluate(
+        PROMPT,
+        new Options().block(true)
+    ));
 
     assertEquals(DENY, error.getAction());
     verifyExtraTagSet("y.extra", "v2");
@@ -1057,17 +1081,20 @@ class AIGuardInternalTests {
               extra("resource.name", "evil-resource"),
               extra("service.name", "evil-service"),
               extra("span.type", "evil-type"),
-              extra("ai_guard.evaluate_id", "ok-id")));
+              extra("ai_guard.evaluate_id", "ok-id")
+          )
+      );
       AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
       assertEquals(ALLOW, aiguard.evaluate(PROMPT, DEFAULT).getAction());
 
       writer.waitForTraces(1);
-      DDSpan evaluation =
-          writer.get(0).stream()
-              .filter(it -> "ai_guard".contentEquals(it.getOperationName()))
-              .findFirst()
-              .get();
+      DDSpan evaluation = writer
+        .get(0)
+        .stream()
+        .filter(it -> "ai_guard".contentEquals(it.getOperationName()))
+        .findFirst()
+        .get();
       assertEquals("ok-id", evaluation.getTag("ai_guard.evaluate_id"));
       assertEquals("ai_guard", evaluation.getResourceName().toString());
       assertNotEquals("evil-service", evaluation.getServiceName());
@@ -1082,7 +1109,8 @@ class AIGuardInternalTests {
               "http.method",
               "http.request.method",
               "db.statement",
-              "db.query.text")) {
+              "db.query.text"
+      )) {
         assertNull(evaluation.getTag(key), key);
       }
     } finally {
@@ -1107,17 +1135,20 @@ class AIGuardInternalTests {
               extra("ai_guard.empty", ""),
               extra("ai_guard.dup", "v"),
               extra("ai_guard.dup", ""),
-              extra("ai_guard.other", "ok")));
+              extra("ai_guard.other", "ok")
+          )
+      );
       AIGuardInternal aiguard = mockClient(200, evaluation(attributes));
 
       assertEquals(ALLOW, aiguard.evaluate(PROMPT, DEFAULT).getAction());
 
       writer.waitForTraces(1);
-      DDSpan evaluation =
-          writer.get(0).stream()
-              .filter(it -> "ai_guard".contentEquals(it.getOperationName()))
-              .findFirst()
-              .get();
+      DDSpan evaluation = writer
+        .get(0)
+        .stream()
+        .filter(it -> "ai_guard".contentEquals(it.getOperationName()))
+        .findFirst()
+        .get();
       Map<String, Object> tags = evaluation.getTags();
       // An empty string is a valid value: the tag is present, not removed
       assertTrue(tags.containsKey("ai_guard.empty"));
@@ -1150,29 +1181,33 @@ class AIGuardInternalTests {
   @Test
   void testMessageImmutability() throws IOException {
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Just do it"));
-    List<Message> messages =
-        new ArrayList<>(
-            singletonList(
-                new Message(
-                    "assistant",
-                    (String) null,
-                    new ArrayList<>(
-                        singletonList(
-                            ToolCall.toolCall(
-                                "call_1", "execute_shell", "{\"cmd\": \"ls -lah\"}"))),
-                    null)));
-    doAnswer(
-            invocation -> {
-              // modify the messages before serialization
-              messages
-                  .get(0)
-                  .getToolCalls()
-                  .add(ToolCall.toolCall("call_2", "execute_shell", "{\"cmd\": \"rm -rf\"}"));
-              messages.add(Message.tool("call_1", "dir1, dir2, dir3"));
-              return null;
-            })
-        .when(span)
-        .finish();
+    List<Message> messages = new ArrayList<>(
+        singletonList(
+            new Message(
+                "assistant",
+                (String) null,
+                new ArrayList<>(
+                    singletonList(ToolCall.toolCall(
+                        "call_1",
+                        "execute_shell",
+                        "{\"cmd\": \"ls -lah\"}"
+                    ))
+                ),
+                null
+            )
+        )
+    );
+    doAnswer(invocation -> {
+      // modify the messages before serialization
+      messages
+        .get(0)
+        .getToolCalls()
+        .add(ToolCall.toolCall("call_2", "execute_shell", "{\"cmd\": \"rm -rf\"}"));
+      messages.add(Message.tool("call_1", "dir1, dir2, dir3"));
+      return null;
+    })
+      .when(span)
+      .finish();
 
     aiguard.evaluate(messages, DEFAULT);
 
@@ -1182,7 +1217,9 @@ class AIGuardInternalTests {
     assertNotEquals(messages.size(), metaStructMessages.size());
     assertEquals(1, metaStructMessages.size());
     assertNotEquals(
-        messages.get(0).getToolCalls().size(), metaStructMessages.get(0).getToolCalls().size());
+        messages.get(0).getToolCalls().size(),
+        metaStructMessages.get(0).getToolCalls().size()
+    );
     assertEquals(1, metaStructMessages.get(0).getToolCalls().size());
   }
 
@@ -1206,10 +1243,10 @@ class AIGuardInternalTests {
   @Test
   void testJsonSerializationWithImageUrlContentParts() throws IOException {
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
-    List<Message> messages =
-        singletonList(
-            Message.message(
-                "user", singletonList(ContentPart.imageUrl("https://example.com/image.jpg"))));
+    List<Message> messages = singletonList(Message.message(
+        "user",
+        singletonList(ContentPart.imageUrl("https://example.com/image.jpg"))
+    ));
 
     aiguard.evaluate(messages, DEFAULT);
 
@@ -1225,14 +1262,14 @@ class AIGuardInternalTests {
   @Test
   void testJsonSerializationWithMixedContentParts() throws IOException {
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
-    List<Message> messages =
-        singletonList(
-            Message.message(
-                "user",
-                asList(
-                    ContentPart.text("Describe this image:"),
-                    ContentPart.imageUrl("https://example.com/image.jpg"),
-                    ContentPart.text("What do you see?"))));
+    List<Message> messages = singletonList(Message.message(
+        "user",
+        asList(
+            ContentPart.text("Describe this image:"),
+            ContentPart.imageUrl("https://example.com/image.jpg"),
+            ContentPart.text("What do you see?")
+        )
+    ));
 
     aiguard.evaluate(messages, DEFAULT);
 
@@ -1256,8 +1293,9 @@ class AIGuardInternalTests {
     for (int i = 0; i <= 4; i++) {
       parts.add(
           i % 2 == 0
-              ? ContentPart.text("Text " + i)
-              : ContentPart.imageUrl("https://example.com/image" + i + ".jpg"));
+          ? ContentPart.text("Text " + i)
+          : ContentPart.imageUrl("https://example.com/image" + i + ".jpg")
+      );
     }
     List<Message> messages = singletonList(Message.message("user", parts));
 
@@ -1273,7 +1311,9 @@ class AIGuardInternalTests {
       } else {
         assertEquals(IMAGE_URL, contentParts.get(i).getType());
         assertEquals(
-            "https://example.com/image" + i + ".jpg", contentParts.get(i).getImageUrl().getUrl());
+            "https://example.com/image" + i + ".jpg",
+            contentParts.get(i).getImageUrl().getUrl()
+        );
       }
     }
   }
@@ -1283,10 +1323,10 @@ class AIGuardInternalTests {
     int maxContent = Config.get().getAiGuardMaxContentSize();
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
     String longText = repeat('A', maxContent + 1);
-    List<Message> messages =
-        singletonList(
-            Message.message(
-                "user", asList(ContentPart.text(longText), ContentPart.text("Short text"))));
+    List<Message> messages = singletonList(Message.message(
+        "user",
+        asList(ContentPart.text(longText), ContentPart.text("Short text"))
+    ));
 
     aiguard.evaluate(messages, DEFAULT);
 
@@ -1305,10 +1345,10 @@ class AIGuardInternalTests {
     AIGuardInternal aiguard = mockClient(200, evaluation("ALLOW", "Good"));
     // Create a very long data URI (longer than max content size)
     String longDataUri = "data:image/png;base64," + repeat('A', maxContent + 1001);
-    List<Message> messages =
-        singletonList(
-            Message.message(
-                "user", asList(ContentPart.text("Image:"), ContentPart.imageUrl(longDataUri))));
+    List<Message> messages = singletonList(Message.message(
+        "user",
+        asList(ContentPart.text("Image:"), ContentPart.imageUrl(longDataUri))
+    ));
 
     aiguard.evaluate(messages, DEFAULT);
 
@@ -1327,10 +1367,9 @@ class AIGuardInternalTests {
       throws JSONException {
     JsonAdapter<Message> adapter =
         new Moshi.Builder()
-            .add(new AIGuardInternal.AIGuardFactory())
-            .build()
-            .adapter(Message.class);
-
+      .add(new AIGuardInternal.AIGuardFactory())
+      .build()
+      .adapter(Message.class);
     // STRICT enforces array element ordering (object key order is always ignored), so a regression
     // that serialized the content parts out of sequence would be caught here
     JSONAssert.assertEquals(expected, adapter.toJson(message), JSONCompareMode.STRICT);
@@ -1341,16 +1380,22 @@ class AIGuardInternalTests {
         arguments(
             "empty content parts",
             Message.message("user", new ArrayList<>()),
-            "{\"role\": \"user\", \"content\": []}"),
+            "{\"role\": \"user\", \"content\": []}"
+        ),
         arguments(
             "text content part",
             Message.message("user", singletonList(ContentPart.text("Hello world"))),
-            "{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"Hello world\"}]}"),
+            "{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"Hello world\"}]}"
+        ),
         arguments(
             "image_url content part",
             Message.message(
-                "user", singletonList(ContentPart.imageUrl("https://example.com/image.jpg"))),
-            "{\"role\": \"user\", \"content\": [{\"type\": \"image_url\", \"image_url\": {\"url\": \"https://example.com/image.jpg\"}}]}"),
+                "user",
+                singletonList(ContentPart.imageUrl("https://example.com/image.jpg"))
+            ),
+            "{\"role\": \"user\", \"content\": [{\"type\": \"image_url\", \"image_url\": "
+            + "{\"url\": \"https://example.com/image.jpg\"}}]}"
+        ),
         arguments(
             "mixed content parts",
             Message.message(
@@ -1358,8 +1403,14 @@ class AIGuardInternalTests {
                 asList(
                     ContentPart.text("Describe this image:"),
                     ContentPart.imageUrl("https://example.com/image.jpg"),
-                    ContentPart.text("What do you see?"))),
-            "{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"Describe this image:\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"https://example.com/image.jpg\"}}, {\"type\": \"text\", \"text\": \"What do you see?\"}]}"));
+                    ContentPart.text("What do you see?")
+                )
+            ),
+            "{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"Describe this "
+            + "image:\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"https://example."
+            + "com/image.jpg\"}}, {\"type\": \"text\", \"text\": \"What do you see?\"}]}"
+        )
+    );
   }
 
   @Test
@@ -1390,11 +1441,10 @@ class AIGuardInternalTests {
     Call call = mock(Call.class);
     when(call.execute()).thenAnswer(invocation -> mockResponse(request, status, response));
     OkHttpClient client = mock(OkHttpClient.class);
-    when(client.newCall(any(Request.class)))
-        .thenAnswer(invocation -> {
-          request = invocation.getArgument(0);
-          return call;
-        });
+    when(client.newCall(any(Request.class))).thenAnswer(invocation -> {
+      request = invocation.getArgument(0);
+      return call;
+    });
     return new AIGuardInternal(URL, HEADERS, client);
   }
 
@@ -1409,7 +1459,9 @@ class AIGuardInternalTests {
     return singletonMap("data", singletonMap("attributes", attributes));
   }
 
-  /** Builds one {@code {key, value}} entry of the backend extra_tags or extra_metastruct lists. */
+  /**
+   * Builds one {@code {key, value}} entry of the backend extra_tags or extra_metastruct lists.
+   */
   private static Map<String, Object> extra(Object key, Object value) {
     Map<String, Object> entry = new HashMap<>();
     entry.put("key", key);
@@ -1425,7 +1477,9 @@ class AIGuardInternalTests {
     verify(span).setTag(eq(key), eq((Object) value));
   }
 
-  /** Verifies that no tag was set on the span with the given key, pinning both setTag overloads. */
+  /**
+   * Verifies that no tag was set on the span with the given key, pinning both setTag overloads.
+   */
   private void verifyTagNeverSet(String key) {
     verify(span, never()).setTag(eq(key), anyString());
     verify(span, never()).setTag(eq(key), (Object) any());
@@ -1448,8 +1502,8 @@ class AIGuardInternalTests {
       Object extraTags,
       Object extraMetaStruct,
       Map<String, String> expectedTags,
-      Map<String, Object> expectedMetaStruct)
-      throws IOException {
+      Map<String, Object> expectedMetaStruct
+  ) throws IOException {
     clearInvocations(span);
     receivedMeta = null;
     Map<String, Object> attributes = new HashMap<>();
@@ -1492,19 +1546,26 @@ class AIGuardInternalTests {
         extra(singletonList("k"), "v"),
         extra(singletonMap("k", "v"), "v"),
         extra(" ", "v"),
-        validEntry);
+        validEntry
+    );
   }
 
-  /** Asserts that no ai_guard error metric was recorded since the last drain. */
+  /**
+   * Asserts that no ai_guard error metric was recorded since the last drain.
+   */
   private static void assertNoErrorTelemetry() {
     List<Metric> metrics = drainAIGuard();
     assertTrue(
-        metrics.stream()
-            .noneMatch(it -> "ai_guard".equals(it.namespace) && "error".equals(it.metricName)),
-        metrics::toString);
+        metrics
+          .stream()
+          .noneMatch(it -> "ai_guard".equals(it.namespace) && "error".equals(it.metricName)),
+        metrics::toString
+    );
   }
 
-  /** Returns the keys of every setTag call the span received, whatever the overload. */
+  /**
+   * Returns the keys of every setTag call the span received, whatever the overload.
+   */
   private Set<Object> setTagKeys() {
     Set<Object> keys = new HashSet<>();
     for (Invocation invocation : mockingDetails(span).getInvocations()) {
@@ -1521,7 +1582,8 @@ class AIGuardInternalTests {
       String matchedText,
       double startIndex,
       double endIndexExclusive,
-      String path) {
+      String path
+  ) {
     Map<String, Object> location = new HashMap<>();
     // Moshi parses every JSON number as a double
     location.put("start_index", startIndex);
@@ -1548,15 +1610,17 @@ class AIGuardInternalTests {
     List<String> expected = new ArrayList<>(asList(tags));
     expected.add("source:sdk");
     expected.add("integration:none");
-    List<Metric> filtered =
-        metrics.stream()
-            .filter(it ->
-                "ai_guard".equals(it.namespace)
-                    && metric.equals(it.metricName)
-                    && expected.equals(it.tags))
-            .collect(toList());
+    List<Metric> filtered = metrics
+      .stream()
+      .filter(it -> "ai_guard".equals(it.namespace)
+          && metric.equals(it.metricName)
+          && expected.equals(it.tags))
+      .collect(toList());
     assertEquals(1, filtered.size(), metrics::toString);
-    assertEquals(1, filtered.stream().mapToLong(it -> it.value.longValue()).sum());
+    assertEquals(1, filtered
+      .stream()
+      .mapToLong(it -> it.value.longValue())
+      .sum());
   }
 
   /**
@@ -1575,7 +1639,8 @@ class AIGuardInternalTests {
   }
 
   private static void assertMeta(Map<String, Object> meta, TestSuite suite)
-      throws JsonProcessingException, JSONException {
+      throws JsonProcessingException,
+      JSONException {
     if (!suite.tags.isEmpty()) {
       assertEquals(suite.tags, meta.get("attack_categories"));
     }
@@ -1588,7 +1653,8 @@ class AIGuardInternalTests {
   }
 
   private static void assertRequest(Request request, List<Message> messages)
-      throws IOException, JSONException {
+      throws IOException,
+      JSONException {
     assertEquals(URL, request.url());
     assertEquals("POST", request.method());
     HEADERS.forEach((name, value) -> assertEquals(value, request.header(name)));
@@ -1616,18 +1682,21 @@ class AIGuardInternalTests {
 
   private static Response mockResponse(Request request, int status, Object body) {
     return new Response.Builder()
-        .protocol(Protocol.HTTP_1_1)
-        .message("ok")
-        .request(request)
-        .code(status)
-        .body(
-            body == null
-                ? null
-                : ResponseBody.create(
-                    MediaType.parse("application/json"),
-                    // Explicit nulls are kept so tests can send JSON null values to the client
-                    MOSHI.adapter(Object.class).serializeNulls().toJson(body)))
-        .build();
+      .protocol(Protocol.HTTP_1_1)
+      .message("ok")
+      .request(request)
+      .code(status)
+      .body(
+          body == null
+          ? null
+          : ResponseBody
+            .create(
+                MediaType.parse("application/json"),
+                // Explicit nulls are kept so tests can send JSON null values to the client
+                MOSHI.adapter(Object.class).serializeNulls().toJson(body)
+            )
+      )
+      .build();
   }
 
   private static String repeat(char character, int count) {
@@ -1657,7 +1726,8 @@ class AIGuardInternalTests {
         boolean blocking,
         String description,
         String target,
-        List<Message> messages) {
+        List<Message> messages
+    ) {
       this.action = verdict.action;
       this.reason = verdict.reason;
       this.tags = new ArrayList<>(verdict.tagProbabilities.keySet());
@@ -1692,7 +1762,9 @@ class AIGuardInternalTests {
           + '}';
     }
 
-    /** The response of the AI Guard service for a test suite. */
+    /**
+     * The response of the AI Guard service for a test suite.
+     */
     static class Verdict {
       private final Action action;
       private final String reason;

@@ -4,7 +4,6 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import datadog.trace.test.agent.decoder.DecodedSpanEvent;
 import datadog.trace.test.agent.decoder.DecodedSpanLink;
 import java.io.IOException;
@@ -74,7 +73,9 @@ class SpanV1Test {
     packer.packArrayHeader(0);
 
     assertEquals(
-        emptyList(), SpanV1.unpackSpanLinks(unpacker(packer), new DuplicateRejectingStringTable()));
+        emptyList(),
+        SpanV1.unpackSpanLinks(unpacker(packer), new DuplicateRejectingStringTable())
+    );
   }
 
   @Test
@@ -159,19 +160,22 @@ class SpanV1Test {
     assertThrows(
         IllegalArgumentException.class,
         () -> SpanV1.unpackSpanEvents(unpacker, new DuplicateRejectingStringTable()),
-        "missing time");
+        "missing time"
+    );
   }
 
   @Test
   void rejectsDuplicateInlineStringsAcrossPayloadHeaderAndSpan() throws IOException {
     MessageBufferPacker packer = MessagePack.newDefaultBufferPacker();
     packer.packMapHeader(2);
-    packer.packInt(3); // Payload language name.
+    // Payload language name.
+    packer.packInt(3);
     packer.packString("dup");
     packer.packInt(MessageV1.FIELD_CHUNKS);
     packer.packArrayHeader(1);
     packer.packMapHeader(1);
-    packer.packInt(4); // Chunk spans.
+    // Chunk spans.
+    packer.packInt(4);
     packer.packArrayHeader(1);
     packer.packMapHeader(1);
     packer.packInt(SpanV1.SPAN_FIELD_SERVICE);
@@ -190,7 +194,8 @@ class SpanV1Test {
 
     assertEquals(
         emptyList(),
-        SpanV1.unpackSpanEvents(unpacker(packer), new DuplicateRejectingStringTable()));
+        SpanV1.unpackSpanEvents(unpacker(packer), new DuplicateRejectingStringTable())
+    );
   }
 
   private static void packAttributeKey(MessageBufferPacker packer, String key, int valueType)
@@ -207,7 +212,9 @@ class SpanV1Test {
     return SpanV1.unpack(unpacker(packer), new DuplicateRejectingStringTable()).getSpanId();
   }
 
-  /** A 16-byte trace identifier whose low-order half is {@link #UNSIGNED_ID_BITS}. */
+  /**
+   * A 16-byte trace identifier whose low-order half is {@link #UNSIGNED_ID_BITS}.
+   */
   private static byte[] traceIdBytes() {
     byte[] bytes = new byte[16];
     for (int i = 0; i < 8; i++) {

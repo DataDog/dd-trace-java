@@ -1,7 +1,6 @@
 package datadog.trace.bootstrap;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-
 import datadog.trace.bootstrap.environment.EnvironmentVariables;
 import datadog.trace.bootstrap.environment.JavaVirtualMachine;
 import datadog.trace.bootstrap.environment.SystemProperties;
@@ -49,11 +48,9 @@ public final class AgentBootstrap {
   static final String LIB_INJECTION_ENABLED_ENV_VAR = "DD_INJECTION_ENABLED";
   static final String LIB_INJECTION_FORCE_SYS_PROP = "dd.inject.force";
   static final String LIB_INSTRUMENTATION_SOURCE_SYS_PROP = "dd.instrumentation.source";
-
   private static final Class<?> thisClass = AgentBootstrap.class;
   private static final int MAX_EXCEPTION_CHAIN_LENGTH = 99;
   private static final String JAVA_AGENT_ARGUMENT = "-javaagent:";
-
   private static boolean initialized = false;
   private static List<File> agentFiles = null;
 
@@ -76,7 +73,9 @@ public final class AgentBootstrap {
       initTelemetry.onFatalError(ex);
 
       if (exceptionCauseChainContains(
-          ex, "datadog.trace.util.throwable.FatalAgentMisconfigurationError")) {
+          ex,
+          "datadog.trace.util.throwable.FatalAgentMisconfigurationError"
+      )) {
         throw new Error(ex);
       }
       // Don't rethrow.  We don't have a log manager here, so just print.
@@ -107,7 +106,6 @@ public final class AgentBootstrap {
       initTelemetry.initMetaInfo("runtime_version", javaVersion);
       initTelemetry.initMetaInfo("language_version", javaVersion);
     }
-
     // If version was compiled into a class, then we wouldn't have the potential to be missing
     // version info
     String agentVersion = AgentJar.tryGetAgentVersion();
@@ -121,8 +119,8 @@ public final class AgentBootstrap {
   private static void agentmainImpl(
       final BootstrapInitializationTelemetry initTelemetry,
       final String agentArgs,
-      final Instrumentation inst)
-      throws IOException, URISyntaxException, ReflectiveOperationException {
+      final Instrumentation inst
+  ) throws IOException, URISyntaxException, ReflectiveOperationException {
     if (alreadyInitialized()) {
       initTelemetry.onError("already_initialized");
       // since tracer is presumably initialized elsewhere, still considering this complete
@@ -163,7 +161,12 @@ public final class AgentBootstrap {
     try {
       final Method startMethod =
           agentClass.getMethod(
-              "start", Object.class, Instrumentation.class, URL.class, String.class);
+              "start",
+              Object.class,
+              Instrumentation.class,
+              URL.class,
+              String.class
+      );
       startMethod.invoke(null, initTelemetry, inst, agentJarURL, agentArgs);
     } catch (Throwable e) {
       throw new IllegalStateException("Unable to start DD Java Agent.", e);
@@ -178,9 +181,9 @@ public final class AgentBootstrap {
         {
           String envVarName =
               LIB_INJECTION_FORCE_SYS_PROP
-                  .replace('.', '_')
-                  .replace('-', '_')
-                  .toUpperCase(Locale.ROOT);
+            .replace('.', '_')
+            .replace('-', '_')
+            .toUpperCase(Locale.ROOT);
           String injectionForceFlag = EnvironmentVariables.get(envVarName);
           if (injectionForceFlag == null) {
             injectionForceFlag = SystemProperties.get(LIB_INJECTION_FORCE_SYS_PROP);
@@ -213,7 +216,9 @@ public final class AgentBootstrap {
   private static boolean alreadyInitialized() {
     if (initialized) {
       System.err.println(
-          "Warning: dd-java-agent is being initialized more than once. Please check that you are defining -javaagent:dd-java-agent.jar only once.");
+          "Warning: dd-java-agent is being initialized more than once. Please check that you "
+          + "are defining -javaagent:dd-java-agent.jar only once."
+      );
       return true;
     }
     initialized = true;
@@ -376,7 +381,6 @@ public final class AgentBootstrap {
         || getAgentFilesFromVMArguments().size() <= 1) {
       return false;
     }
-
     // If there are 2 agents and one of them is for patching log4j, it's fine
     if (getAgentFilesFromVMArguments().size() == 2) {
       for (File agentFile : getAgentFilesFromVMArguments()) {
@@ -385,7 +389,6 @@ public final class AgentBootstrap {
         }
       }
     }
-
     // Simply considering having multiple agents
     // Formatting agent file list, Java 7 style
     StringBuilder agentFiles = new StringBuilder();
@@ -402,9 +405,10 @@ public final class AgentBootstrap {
     }
     System.err.println(
         "Info: multiple JVM agents detected, found "
-            + agentFiles
-            + ". Loading multiple APM/Tracing agent is not a recommended or supported configuration."
-            + "Please set the environment variable DD_INJECT_FORCE or the system property dd.inject.force to TRUE to load Datadog APM/Tracing agent.");
+        + agentFiles
+        + ". Loading multiple APM/Tracing agent is not a recommended or supported configuration."
+        + "Please set the environment variable DD_INJECT_FORCE or the system property dd.inject.force to TRUE to load Datadog APM/Tracing agent."
+    );
     return true;
   }
 
@@ -414,7 +418,8 @@ public final class AgentBootstrap {
 
   @SuppressForbidden
   private static synchronized URL installAgentJar(final Instrumentation inst)
-      throws IOException, URISyntaxException {
+      throws IOException,
+      URISyntaxException {
     // First try Code Source
     final CodeSource codeSource = thisClass.getProtectionDomain().getCodeSource();
     if (codeSource != null) {
@@ -424,7 +429,10 @@ public final class AgentBootstrap {
 
         if (!ddJavaAgentJarPath.isDirectory()) {
           return appendAgentToBootstrapClassLoaderSearch(
-              inst, ddJavaAgentJarURL, ddJavaAgentJarPath);
+              inst,
+              ddJavaAgentJarURL,
+              ddJavaAgentJarPath
+          );
         }
       }
     }
@@ -436,8 +444,7 @@ public final class AgentBootstrap {
       return appendAgentToBootstrapClassLoaderSearch(inst, ddJavaAgentJarURL, javaagentFile);
     }
 
-    System.err.println(
-        "Could not get agent jar from -javaagent arg, using ClassLoader#getResource");
+    System.err.println("Could not get agent jar from -javaagent arg, using ClassLoader#getResource");
     javaagentFile = getAgentFileUsingClassLoaderLookup();
     if (!javaagentFile.isDirectory()) {
       URL ddJavaAgentJarURL = javaagentFile.toURI().toURL();
@@ -445,11 +452,15 @@ public final class AgentBootstrap {
     }
 
     throw new IllegalStateException(
-        "Could not determine agent jar location, not installing tracing agent");
+        "Could not determine agent jar location, not installing tracing agent"
+    );
   }
 
   private static URL appendAgentToBootstrapClassLoaderSearch(
-      Instrumentation inst, URL ddJavaAgentJarURL, File javaagentFile) throws IOException {
+      Instrumentation inst,
+      URL ddJavaAgentJarURL,
+      File javaagentFile
+  ) throws IOException {
     checkJarManifestMainClassIsThis(ddJavaAgentJarURL);
     inst.appendToBootstrapClassLoaderSearch(new JarFile(javaagentFile));
     return ddJavaAgentJarURL;
@@ -462,7 +473,8 @@ public final class AgentBootstrap {
       return null;
     } else if (agentFiles.size() > 1) {
       System.err.println(
-          "Could not get bootstrap jar from -javaagent arg: multiple javaagents specified");
+          "Could not get bootstrap jar from -javaagent arg: multiple javaagents specified"
+      );
       return null;
     } else {
       return agentFiles.get(0);
@@ -483,14 +495,16 @@ public final class AgentBootstrap {
           int index = argument.indexOf('=', JAVA_AGENT_ARGUMENT.length());
           String agentPathname =
               argument.substring(
-                  JAVA_AGENT_ARGUMENT.length(), index == -1 ? argument.length() : index);
+                  JAVA_AGENT_ARGUMENT.length(),
+                  index == -1 ? argument.length() : index
+          );
           File agentFile = new File(agentPathname);
           if (agentFile.exists() && agentFile.isFile()) {
             agentFiles.add(agentFile);
           } else {
             System.err.println(
-                "Could not get bootstrap jar from -javaagent arg: unable to find javaagent file: "
-                    + agentFile);
+                "Could not get bootstrap jar from -javaagent arg: unable to find javaagent file: " + agentFile
+            );
           }
         }
       }
@@ -512,7 +526,8 @@ public final class AgentBootstrap {
 
     if (thisClassUrl == null) {
       throw new IllegalStateException(
-          "Could not locate agent bootstrap class resource, not installing tracing agent");
+          "Could not locate agent bootstrap class resource, not installing tracing agent"
+      );
     }
 
     javaagentFile = new File(new URI(thisClassUrl.getFile().split("!")[0]));
@@ -533,22 +548,29 @@ public final class AgentBootstrap {
     }
     throw new IllegalStateException(
         "dd-java-agent is not installed, because class '"
-            + thisClass.getCanonicalName()
-            + "' is located in '"
-            + jarUrl
-            + "'. Make sure you don't have this .class-file anywhere, besides dd-java-agent.jar");
+        + thisClass.getCanonicalName()
+        + "' is located in '"
+        + jarUrl
+        + "'. Make sure you don't have this .class-file anywhere, besides dd-java-agent.jar"
+    );
   }
 
-  /** Returns {@code true} if the JVM is training, i.e. writing to a CDS/AOT archive. */
+  /**
+   * Returns {@code true} if the JVM is training, i.e. writing to a CDS/AOT archive.
+   */
   private static boolean isAotTraining(String agentArgs, Instrumentation inst) {
     if (!JavaVirtualMachine.isJavaVersionAtLeast(25)) {
-      return false; // agent doesn't support training mode before Java 25
+      // agent doesn't support training mode before Java 25
+      return false;
     } else if ("aot_training".equalsIgnoreCase(agentArgs)) {
-      return true; // training mode explicitly enabled via -javaagent
+      // training mode explicitly enabled via -javaagent
+      return true;
     } else if ("false".equalsIgnoreCase(EnvironmentVariables.get("DD_DETECT_AOT_TRAINING_MODE"))) {
-      return false; // detection of training mode disabled via DD_DETECT_AOT_TRAINING_MODE=false
+      // detection of training mode disabled via DD_DETECT_AOT_TRAINING_MODE=false
+      return false;
     } else {
-      return AdvancedAgentChecks.isAotTraining(inst); // check JVM status
+      // check JVM status
+      return AdvancedAgentChecks.isAotTraining(inst);
     }
   }
 }

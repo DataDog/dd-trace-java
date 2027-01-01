@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.trace.core.DDSpanContext;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -25,8 +24,8 @@ class OtelHealthMetricsTest {
   private static final String PREFIX = "PARENT_ORIGIN_";
   private static final String FIX =
       "; update OtelHealthMetrics.ORIGINS and started to match the DDSpanContext."
-          + PREFIX
-          + "* constants";
+      + PREFIX
+      + "* constants";
 
   @Test
   void everyParentOriginHasItsOwnAdderAndAttribute() throws IllegalAccessException {
@@ -35,11 +34,13 @@ class OtelHealthMetricsTest {
     assertEquals(
         ORIGINS.length,
         constants.size(),
-        "number of " + PREFIX + "* constants differs from ORIGINS.length" + FIX);
+        "number of " + PREFIX + "* constants differs from ORIGINS.length" + FIX
+    );
     assertEquals(
         ORIGINS.length,
         OtelHealthMetrics.INSTANCE.started.length,
-        "started.length differs from ORIGINS.length" + FIX);
+        "started.length differs from ORIGINS.length" + FIX
+    );
 
     Map<Byte, String> seen = new HashMap<>();
     for (Field constant : constants) {
@@ -47,14 +48,16 @@ class OtelHealthMetricsTest {
       byte origin = constant.getByte(null);
       assertTrue(
           origin >= 0 && origin < ORIGINS.length,
-          name + " = " + origin + " is outside [0, " + ORIGINS.length + ")" + FIX);
+          name + " = " + origin + " is outside [0, " + ORIGINS.length + ")" + FIX
+      );
       String previous = seen.put(origin, name);
       assertNull(previous, name + " reuses the index of " + previous);
       String expected = name.substring(PREFIX.length()).toLowerCase(ROOT);
       assertEquals(
           expected,
           ORIGINS[origin].get(PARENT_ORIGIN),
-          "ORIGINS[" + origin + "] must carry " + PARENT_ORIGIN + "=" + expected + FIX);
+          "ORIGINS[" + origin + "] must carry " + PARENT_ORIGIN + "=" + expected + FIX
+      );
     }
   }
 

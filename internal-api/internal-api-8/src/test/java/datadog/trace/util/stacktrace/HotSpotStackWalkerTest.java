@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.environment.JavaVirtualMachine;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import sun.misc.SharedSecrets;
 
 public class HotSpotStackWalkerTest {
-
   private final StackWalker stackWalker = new HotSpotStackWalker();
 
   @BeforeAll
@@ -80,11 +78,12 @@ public class HotSpotStackWalkerTest {
   public void is_not_enabled_when_access_throws_exception() {
     assumeFalse(
         JavaVirtualMachine.isOracleJDK8(),
-        "Mockito can encounter unnamed method parameters on Oracle JDK 8 (JDK-8058322).");
+        "Mockito can encounter unnamed method parameters on Oracle JDK 8 (JDK-8058322)."
+    );
     // When
     sun.misc.JavaLangAccess mockedAccess = mock(sun.misc.JavaLangAccess.class);
     when(mockedAccess.getStackTraceElement(any(Throwable.class), eq(0)))
-        .thenThrow(new RuntimeException());
+      .thenThrow(new RuntimeException());
     HotSpotStackWalker hotSpotStackWalker = new HotSpotStackWalker();
     hotSpotStackWalker.access = mockedAccess;
     // Then
@@ -105,11 +104,11 @@ public class HotSpotStackWalkerTest {
     // When
     List<StackTraceElement> list = stackWalker.walk(s -> s.collect(Collectors.toList()));
     // Then
-    assertFalse(
-        list.stream()
-            .anyMatch(stackTraceElement ->
-                stackTraceElement
-                    .toString()
-                    .equals("java.lang.Iterable.spliterator(Iterable.java:101)")));
+    assertFalse(list
+      .stream()
+      .anyMatch(stackTraceElement -> stackTraceElement
+        .toString()
+        .equals("java.lang.Iterable.spliterator(Iterable.java:101)"))
+    );
   }
 }

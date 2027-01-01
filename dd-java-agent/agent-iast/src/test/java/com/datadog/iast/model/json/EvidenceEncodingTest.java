@@ -5,7 +5,6 @@ import static datadog.trace.api.iast.VulnerabilityMarks.NOT_MARKED;
 import static datadog.trace.api.iast.VulnerabilityMarks.XSS_MARK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.datadog.iast.model.Evidence;
 import com.datadog.iast.model.Range;
 import com.datadog.iast.model.Source;
@@ -24,9 +23,7 @@ import org.tabletest.junit.TypeConverter;
 
 @WithConfig(key = IAST_REDACTION_ENABLED, value = "false")
 public class EvidenceEncodingTest extends DDJavaSpecification {
-
   private static final List<Source> SOURCES_SUITE = buildSourcesSuite();
-
   private JsonAdapter<Evidence> evidenceAdapter;
 
   @BeforeEach
@@ -39,12 +36,11 @@ public class EvidenceEncodingTest extends DDJavaSpecification {
     }
     AdapterFactory.Context.set(context);
 
-    evidenceAdapter =
-        new Moshi.Builder()
-            .add(new SourceTypeAdapter())
-            .add(new AdapterFactory())
-            .build()
-            .adapter(Evidence.class);
+    evidenceAdapter = new Moshi.Builder()
+      .add(new SourceTypeAdapter())
+      .add(new AdapterFactory())
+      .build()
+      .adapter(Evidence.class);
   }
 
   @AfterEach
@@ -53,25 +49,48 @@ public class EvidenceEncodingTest extends DDJavaSpecification {
   }
 
   @TableTest({
-    "scenario                | value                     | ranges                               | expected                                                                                                              ",
-    "null value, null ranges |                           |                                      |                                                                                                                       ",
-    "null value, no ranges   |                           | []                                   |                                                                                                                       ",
-    "no ranges               | Hello World               | []                                   | '{\"value\": \"Hello World\"}'                                                                                        ",
-    "null ranges             | Hello World               |                                      | '{\"value\": \"Hello World\"}'                                                                                        ",
-    "tainted prefix          | Hello World               | ['range(0, 5, 0)']                   | '{\"valueParts\": [{\"value\": \"Hello\", \"source\": 0}, {\"value\": \" World\"}]}'                                  ",
-    "tainted suffix          | Hello World               | ['range(6, 5, 0)']                   | '{\"valueParts\": [{\"value\": \"Hello \"}, {\"value\": \"World\", \"source\": 0}]}'                                  ",
-    "two tainted ranges      | Hello World               | ['range(0, 5, 0)', 'range(6, 5, 1)'] | '{\"valueParts\": [{\"value\": \"Hello\", \"source\": 0}, {\"value\": \" \"}, {\"value\": \"World\", \"source\": 1}]}'",
-    "fully tainted           | Hello World               | ['range(0, 11, 0)']                  | '{\"valueParts\": [{\"value\": \"Hello World\", \"source\": 0}]}'                                                     ",
-    "tainted middle          | Hello World               | ['range(5, 1, 0)']                   | '{\"valueParts\": [{\"value\": \"Hello\"}, {\"value\": \" \", \"source\": 0}, {\"value\": \"World\"}]}'               ",
-    "range longer than value | java.lang.Object@1cb991da | ['range(0, Integer.MAX_VALUE, 0)']   | '{\"valueParts\": [{\"value\": \"java.lang.Object@1cb991da\", \"source\": 0}]}'                                       ",
-    "secure marked range     | Hello World               | ['range(6, 5, 0, XSS_MARK)']         | '{\"valueParts\": [{\"value\": \"Hello \"}, {\"value\": \"World\", \"source\": 0, \"secure_marks\": [XSS]}]}'         "
+      "scenario                | value                     | ranges                      "
+      + "         | expected                                                               "
+      + "                                               ",
+      "null value, null ranges |                           |                             "
+      + "         |                                                                        "
+      + "                                               ",
+      "null value, no ranges   |                           | []                          "
+      + "         |                                                                        "
+      + "                                               ",
+      "no ranges               | Hello World               | []                          "
+      + "         | '{\"value\": \"Hello World\"}'                                         "
+      + "                                               ",
+      "null ranges             | Hello World               |                             "
+      + "         | '{\"value\": \"Hello World\"}'                                         "
+      + "                                               ",
+      "tainted prefix          | Hello World               | ['range(0, 5, 0)']          "
+      + "         | '{\"valueParts\": [{\"value\": \"Hello\", \"source\": 0}, {\"value\": "
+      + "\" World\"}]}'                                  ",
+      "tainted suffix          | Hello World               | ['range(6, 5, 0)']          "
+      + "         | '{\"valueParts\": [{\"value\": \"Hello \"}, {\"value\": \"World\", "
+      + "\"source\": 0}]}'                                  ",
+      "two tainted ranges      | Hello World               | ['range(0, 5, 0)', 'range(6,"
+      + " 5, 1)'] | '{\"valueParts\": [{\"value\": \"Hello\", \"source\": 0}, {\"value\": "
+      + "\" \"}, {\"value\": \"World\", \"source\": 1}]}'",
+      "fully tainted           | Hello World               | ['range(0, 11, 0)']         "
+      + "         | '{\"valueParts\": [{\"value\": \"Hello World\", \"source\": 0}]}'      "
+      + "                                               ",
+      "tainted middle          | Hello World               | ['range(5, 1, 0)']          "
+      + "         | '{\"valueParts\": [{\"value\": \"Hello\"}, {\"value\": \" \", "
+      + "\"source\": 0}, {\"value\": \"World\"}]}'               ",
+      "range longer than value | java.lang.Object@1cb991da | ['range(0, Integer.MAX_"
+      + "VALUE, 0)']   | '{\"valueParts\": [{\"value\": \"java.lang.Object@1cb991da\", "
+      + "\"source\": 0}]}'                                       ",
+      "secure marked range     | Hello World               | ['range(6, 5, 0, XSS_MARK)']"
+      + "         | '{\"valueParts\": [{\"value\": \"Hello \"}, {\"value\": \"World\", "
+      + "\"source\": 0, \"secure_marks\": [XSS]}]}'         "
   })
   void testBuildTaintedEvidence(String value, List<Range> ranges, String expected)
       throws JSONException {
     // when:
     Evidence evidence = new Evidence(value, ranges == null ? null : ranges.toArray(new Range[0]));
     String json = evidenceAdapter.toJson(evidence);
-
     // then:
     if (expected == null) {
       // Moshi encodes a null evidence as the JSON null literal. The Spock original checked

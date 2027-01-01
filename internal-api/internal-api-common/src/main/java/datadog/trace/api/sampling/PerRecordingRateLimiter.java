@@ -5,13 +5,13 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
 public class PerRecordingRateLimiter {
-
   private final Duration windowDuration;
   private final int limit;
   private final int budgetLookback;
   private volatile AdaptiveSampler sampler;
-
-  /** Guarded by this. */
+  /**
+   * Guarded by this.
+   */
   private long recordingSeconds;
 
   public PerRecordingRateLimiter(Duration windowDuration, int limit, Duration recordingLength) {
@@ -19,7 +19,11 @@ public class PerRecordingRateLimiter {
   }
 
   public PerRecordingRateLimiter(
-      Duration windowDuration, int limit, Duration recordingLength, int budgetLookback) {
+      Duration windowDuration,
+      int limit,
+      Duration recordingLength,
+      int budgetLookback
+  ) {
     this.windowDuration = windowDuration;
     this.limit = limit;
     this.budgetLookback = budgetLookback;
@@ -62,10 +66,9 @@ public class PerRecordingRateLimiter {
      * None of these durations should be big enough to warrant dealing with bigints.
      * We also do not care about nanoseconds here.
      */
-    return (int)
-        Math.min(
-            Duration.of(uploadPeriodSeconds, ChronoUnit.SECONDS).toMillis()
-                / samplingWindow.toMillis(),
-            Integer.MAX_VALUE);
+    return (int) Math.min(
+        Duration.of(uploadPeriodSeconds, ChronoUnit.SECONDS).toMillis() / samplingWindow.toMillis(),
+        Integer.MAX_VALUE
+    );
   }
 }

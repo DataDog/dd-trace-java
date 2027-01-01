@@ -2,7 +2,6 @@ import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_ENABLED;
 import static datadog.trace.api.config.CiVisibilityConfig.CIVISIBILITY_SCALATEST_FORK_MONITOR_ENABLED;
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.civisibility.DDTest;
 import datadog.trace.api.civisibility.DDTestSuite;
@@ -47,14 +46,17 @@ class ScalatestForkMonitorForkedTest extends AbstractInstrumentationTest {
   @Test
   void reportsSuitesRunInTheSbtJvm() {
     Framework framework = new Framework();
-    Fingerprint fingerprint =
-        asList(framework.fingerprints()).stream()
-            .filter(SubclassFingerprint.class::isInstance)
-            .findFirst()
-            .get();
-    TaskDef taskDef =
-        new TaskDef(
-            "org.example.TestSucceed", fingerprint, false, new Selector[] {new SuiteSelector()});
+    Fingerprint fingerprint = asList(framework.fingerprints())
+      .stream()
+      .filter(SubclassFingerprint.class::isInstance)
+      .findFirst()
+      .get();
+    TaskDef taskDef = new TaskDef(
+        "org.example.TestSucceed",
+        fingerprint,
+        false,
+        new Selector[] {new SuiteSelector()}
+    );
 
     Runner runner = framework.runner(new String[0], new String[0], getClass().getClassLoader());
     Deque<Task> tasks = new ArrayDeque<>(asList(runner.tasks(new TaskDef[] {taskDef})));
@@ -68,12 +70,15 @@ class ScalatestForkMonitorForkedTest extends AbstractInstrumentationTest {
             "suite start org.example.TestSucceed",
             "test start Example.add adds two numbers",
             "test finish",
-            "suite finish"),
-        EVENTS);
+            "suite finish"
+        ),
+        EVENTS
+    );
   }
 
   static class RecordingEventsHandler
-      extends NoOpTestEventsHandler<TestSuiteDescriptor, TestDescriptor> {
+      extends NoOpTestEventsHandler<TestSuiteDescriptor, TestDescriptor>
+  {
     @Override
     public void onTestSuiteStart(
         TestSuiteDescriptor descriptor,
@@ -84,7 +89,8 @@ class ScalatestForkMonitorForkedTest extends AbstractInstrumentationTest {
         Collection<String> categories,
         boolean parallelized,
         TestFrameworkInstrumentation instrumentation,
-        Long startTime) {
+        Long startTime
+    ) {
       EVENTS.add("suite start " + testSuiteName);
     }
 
@@ -104,13 +110,17 @@ class ScalatestForkMonitorForkedTest extends AbstractInstrumentationTest {
         Collection<String> categories,
         TestSourceData testSourceData,
         Long startTime,
-        TestExecutionTracker testExecutionTracker) {
+        TestExecutionTracker testExecutionTracker
+    ) {
       EVENTS.add("test start " + testName);
     }
 
     @Override
     public void onTestFinish(
-        TestDescriptor descriptor, Long endTime, TestExecutionTracker executionTracker) {
+        TestDescriptor descriptor,
+        Long endTime,
+        TestExecutionTracker executionTracker
+    ) {
       EVENTS.add("test finish");
     }
 
@@ -121,7 +131,8 @@ class ScalatestForkMonitorForkedTest extends AbstractInstrumentationTest {
           String component,
           ContextStore<SuiteKey, DDTestSuite> suiteStore,
           ContextStore<TestKey, DDTest> testStore,
-          Collection<LibraryCapability> capabilities) {
+          Collection<LibraryCapability> capabilities
+      ) {
         return (TestEventsHandler<SuiteKey, TestKey>) new RecordingEventsHandler();
       }
     }

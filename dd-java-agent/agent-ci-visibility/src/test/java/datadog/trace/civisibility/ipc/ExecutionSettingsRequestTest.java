@@ -3,7 +3,6 @@ package datadog.trace.civisibility.ipc;
 import static datadog.trace.civisibility.config.JvmInfo.CURRENT_JVM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-
 import datadog.trace.civisibility.config.JvmInfo;
 import java.nio.ByteBuffer;
 import java.nio.file.Paths;
@@ -14,7 +13,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.tabletest.junit.TableTest;
 
 class ExecutionSettingsRequestTest {
-
   @ParameterizedTest
   @TableTest({
     "scenario           | moduleName | jvmName | jvmVersion | jvmVendor",
@@ -30,14 +28,16 @@ class ExecutionSettingsRequestTest {
   })
   @MethodSource("serializationAndDeserializationArguments")
   void serializationAndDeserialization(
-      String moduleName, String jvmName, String jvmVersion, String jvmVendor) {
+      String moduleName,
+      String jvmName,
+      String jvmVersion,
+      String jvmVendor
+  ) {
     ExecutionSettingsRequest signal =
         new ExecutionSettingsRequest(moduleName, new JvmInfo(jvmName, jvmVersion, jvmVendor));
-
     // when
     ByteBuffer bytes = signal.serialize();
     ExecutionSettingsRequest deserialized = ExecutionSettingsRequest.deserialize(bytes);
-
     // then
     assertEquals(signal, deserialized);
   }
@@ -48,7 +48,9 @@ class ExecutionSettingsRequestTest {
             Paths.get("").toString(),
             CURRENT_JVM.getName(),
             CURRENT_JVM.getVersion(),
-            CURRENT_JVM.getVendor()),
-        arguments(null, CURRENT_JVM.getName(), CURRENT_JVM.getVersion(), CURRENT_JVM.getVendor()));
+            CURRENT_JVM.getVendor()
+        ),
+        arguments(null, CURRENT_JVM.getName(), CURRENT_JVM.getVersion(), CURRENT_JVM.getVendor())
+    );
   }
 }

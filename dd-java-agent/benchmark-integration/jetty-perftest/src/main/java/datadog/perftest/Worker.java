@@ -6,9 +6,10 @@ import io.opentracing.util.GlobalTracer;
 import java.util.concurrent.TimeUnit;
 
 public class Worker {
-
   @Trace
-  /** Simulate work for the give number of milliseconds. */
+  /**
+   * Simulate work for the give number of milliseconds.
+   */
   public static void doWork(final long workTimeMS) {
     final Span span = GlobalTracer.get().activeSpan();
     if (span != null) {

@@ -34,10 +34,8 @@ import org.openjdk.jmh.annotations.Warmup;
 public class HashtableGrowthBenchmark {
   @Param({"1024", "65536"})
   int bound;
-
   @Param({"8", "256", "full"})
   String fill;
-
   private HashtableD1Benchmark.D1Counter[] entries;
 
   @Setup(Level.Trial)
@@ -67,7 +65,8 @@ public class HashtableGrowthBenchmark {
   }
 
   private Hashtable.D1<String, HashtableD1Benchmark.D1Counter> fill(
-      final Hashtable.D1<String, HashtableD1Benchmark.D1Counter> table) {
+      final Hashtable.D1<String, HashtableD1Benchmark.D1Counter> table
+  ) {
     // The entries are reused across tables: detach each from the previous table's chain, which
     // insert expects, before linking it into this one.
     for (final HashtableD1Benchmark.D1Counter entry : entries) {

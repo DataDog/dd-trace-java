@@ -14,9 +14,9 @@ import org.slf4j.LoggerFactory;
  */
 final class Completion {
   private static final Logger log = LoggerFactory.getLogger(Completion.class);
-
   private volatile boolean done;
-  private List<Runnable> callbacks; // guarded by this
+  // guarded by this
+  private List<Runnable> callbacks;
 
   boolean isDone() {
     return done;
@@ -40,7 +40,9 @@ final class Completion {
     }
   }
 
-  /** Runs the callback on the thread that completes this, or on this one if already complete. */
+  /**
+   * Runs the callback on the thread that completes this, or on this one if already complete.
+   */
   void whenComplete(final Runnable callback) {
     synchronized (this) {
       if (!done) {
@@ -85,7 +87,8 @@ final class Completion {
    */
   @SuppressFBWarnings(
       value = "NN_NAKED_NOTIFY",
-      justification = "the notified state is ends.done, which is set before the callback runs")
+      justification = "the notified state is ends.done, which is set before the callback runs"
+  )
   private synchronized void wake() {
     notifyAll();
   }

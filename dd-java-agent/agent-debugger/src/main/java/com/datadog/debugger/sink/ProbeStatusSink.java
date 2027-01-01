@@ -2,7 +2,6 @@ package com.datadog.debugger.sink;
 
 import static com.datadog.debugger.uploader.BatchUploader.APPLICATION_JSON;
 import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
-
 import com.datadog.debugger.agent.ProbeStatus;
 import com.datadog.debugger.agent.ProbeStatus.Builder;
 import com.datadog.debugger.agent.ProbeStatus.Status;
@@ -28,26 +27,24 @@ import okhttp3.HttpUrl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Collects probe status messages that needs to be sent to the backend */
+/**
+ * Collects probe status messages that needs to be sent to the backend
+ */
 public class ProbeStatusSink {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(ProbeStatusSink.class);
   private static final JsonAdapter<ProbeStatus> PROBE_STATUS_ADAPTER =
       MoshiHelper.createMoshiProbeStatus().adapter(ProbeStatus.class);
   private static final int MINUTES_BETWEEN_ERROR_LOG = 5;
   public static final BatchUploader.RetryPolicy RETRY_POLICY = new BatchUploader.RetryPolicy(10);
-
   private final BatchUploader diagnosticUploader;
   private final Builder messageBuilder;
   private final Map<String, TimedMessage> probeStatuses = new ConcurrentHashMap<>();
-
   /**
    * Budgets that have been exceeded at least once, polled on flush so that status transitions are
    * reported without traffic. Kept until the probe is removed: a recovered budget can have a
    * throttled exhaustion pending, which only polling would deliver.
    */
   private final Map<String, ProbeBudget> polledBudgets = new ConcurrentHashMap<>();
-
   private final ArrayBlockingQueue<ProbeStatus> queue;
   private final Duration interval;
   private final int batchSize;
@@ -62,7 +59,8 @@ public class ProbeStatusSink {
     this(
         config,
         new BatchUploader("Diagnostics", config, diagnosticsEndpoint, RETRY_POLICY),
-        useMultiPart);
+        useMultiPart
+    );
   }
 
   ProbeStatusSink(Config config, BatchUploader diagnosticUploader, boolean useMultiPart) {
@@ -101,16 +99,14 @@ public class ProbeStatusSink {
       return;
     }
     // check and replace atomically: a concurrent BUDGET_EXCEEDED must not be overwritten
-    probeStatuses.compute(
-        encodedProbeId,
-        (key, current) -> {
-          if (keepsStatusOnEmitting(current)) {
-            return current;
-          }
-          TimedMessage next = new TimedMessage(messageBuilder.emittingMessage(key));
-          enqueueTimedMessage(next, Instant.now(Clock.systemUTC()));
-          return next;
-        });
+    probeStatuses.compute(encodedProbeId, (key, current) -> {
+      if (keepsStatusOnEmitting(current)) {
+        return current;
+      }
+      TimedMessage next = new TimedMessage(messageBuilder.emittingMessage(key));
+      enqueueTimedMessage(next, Instant.now(Clock.systemUTC()));
+      return next;
+    });
   }
 
   /**
@@ -126,14 +122,21 @@ public class ProbeStatusSink {
     return status == Status.EMITTING || status == Status.BUDGET_EXCEEDED;
   }
 
-  /** Reports that the budget of the probe is exhausted and events are dropped. */
+  /**
+   * Reports that the budget of the probe is exhausted and events are dropped.
+   */
   public void addBudgetExceeded(ProbeId probeId, ProbeBudget budget) {
     polledBudgets.put(probeId.getEncodedId(), budget);
-    addDiagnostics(
-        messageBuilder.budgetExceededMessage(probeId, budget.limit(), budget.unit().name()));
+    addDiagnostics(messageBuilder.budgetExceededMessage(
+        probeId,
+        budget.limit(),
+        budget.unit().name()
+    ));
   }
 
-  /** Reports that the budget of the probe has capacity again and the probe is emitting. */
+  /**
+   * Reports that the budget of the probe has capacity again and the probe is emitting.
+   */
   public void addBudgetEmitting(ProbeId probeId) {
     addDiagnostics(messageBuilder.emittingMessage(probeId.getEncodedId()));
   }
@@ -160,7 +163,8 @@ public class ProbeStatusSink {
           if (useMultiPart) {
             diagnosticUploader.uploadAsMultipart(
                 tags,
-                new BatchUploader.MultiPartContent(batch, "event", "event.json", APPLICATION_JSON));
+                new BatchUploader.MultiPartContent(batch, "event", "event.json", APPLICATION_JSON)
+            );
           } else {
             diagnosticUploader.upload(batch, tags);
           }
@@ -179,7 +183,8 @@ public class ProbeStatusSink {
         LOGGER.debug(
             "Sending probe status[{}] for probe id: {}",
             message.getDiagnostics().getStatus(),
-            message.getDiagnostics().getProbeId().getId());
+            message.getDiagnostics().getProbeId().getId()
+        );
         serializedDiagnostics.add(PROBE_STATUS_ADAPTER.toJson(message));
       } catch (Exception e) {
         ExceptionHelper.logException(LOGGER, e, "Error during probe status serialization:");
@@ -268,16 +273,16 @@ public class ProbeStatusSink {
   private boolean enqueueTimedMessage(TimedMessage message, Instant now) {
     if (!queue.contains(message.getMessage())) {
       if (queue.offer(
-          message.isAlreadySent()
-              ? message.getMessage().withNewTimestamp(now)
-              : message.getMessage())) {
+          message.isAlreadySent() ? message.getMessage().withNewTimestamp(now) : message.getMessage()
+      )) {
         message.setLastEmit(now);
       } else {
         ratelimitedLogger.warn(
             SEND_TELEMETRY,
             "Diagnostic message queue is full. Dropping probe status[{}] for probe id: {}",
             message.getMessage().getDiagnostics().getStatus(),
-            message.getMessage().getDiagnostics().getProbeId().getId());
+            message.getMessage().getDiagnostics().getProbeId().getId()
+        );
         return false;
       }
     }
@@ -287,12 +292,13 @@ public class ProbeStatusSink {
   private boolean shouldOverwrite(ProbeStatus current, ProbeStatus next) {
     return next.getDiagnostics().getStatus() == Status.ERROR
         || (current.getDiagnostics().getStatus() != next.getDiagnostics().getStatus())
-        || (current.getDiagnostics().getProbeId().getVersion()
-            < next.getDiagnostics().getProbeId().getVersion());
+        || (current.getDiagnostics().getProbeId().getVersion() < next
+      .getDiagnostics()
+      .getProbeId()
+      .getVersion());
   }
 
   private static class TimedMessage {
-
     private final ProbeStatus message;
     private Instant lastEmit;
 

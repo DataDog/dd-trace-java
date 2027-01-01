@@ -1,7 +1,6 @@
 package datadog.trace.instrumentation.karate;
 
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
-
 import com.google.auto.service.AutoService;
 import com.intuit.karate.Runner;
 import com.intuit.karate.RuntimeHook;
@@ -17,8 +16,9 @@ import net.bytebuddy.asm.Advice;
 
 @AutoService(InstrumenterModule.class)
 public class KarateInstrumentation extends InstrumenterModule.CiVisibility
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   public KarateInstrumentation() {
     super("ci-visibility", "karate");
   }
@@ -33,20 +33,23 @@ public class KarateInstrumentation extends InstrumenterModule.CiVisibility
     Map<String, String> stores = new HashMap<>();
     stores.put("com.intuit.karate.core.FeatureRuntime", packageName + ".FeatureSuite");
     stores.put(
-        "com.intuit.karate.core.ScenarioRuntime", packageName + ".KarateTracingHook$StepContext");
+        "com.intuit.karate.core.ScenarioRuntime",
+        packageName + ".KarateTracingHook$StepContext"
+    );
     return stores;
   }
 
   @Override
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
-        isConstructor(), KarateInstrumentation.class.getName() + "$KarateAdvice");
+        isConstructor(),
+        KarateInstrumentation.class.getName() + "$KarateAdvice"
+    );
   }
 
   public static class KarateAdvice {
     @Advice.OnMethodExit
-    public static void onRunnerBuilderConstructorExit(
-        @Advice.This Runner.Builder<?> runnerBuilder) {
+    public static void onRunnerBuilderConstructorExit(@Advice.This Runner.Builder<?> runnerBuilder) {
       ContextStore<FeatureRuntime, FeatureSuite> featureSuites =
           InstrumentationContext.get(FeatureRuntime.class, FeatureSuite.class);
       ContextStore<ScenarioRuntime, KarateTracingHook.StepContext> stepContexts =

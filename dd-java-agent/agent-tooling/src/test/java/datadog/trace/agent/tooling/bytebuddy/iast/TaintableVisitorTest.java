@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.iast.Taintable;
 import datadog.trace.test.util.DDJavaSpecification;
 import java.util.Arrays;
@@ -17,7 +16,6 @@ import net.bytebuddy.dynamic.DynamicType;
 import org.junit.jupiter.api.Test;
 
 class TaintableVisitorTest extends DDJavaSpecification {
-
   private static final String CLASS_NAME =
       "datadog.trace.agent.tooling.bytebuddy.iast.TaintableTest";
 
@@ -25,16 +23,13 @@ class TaintableVisitorTest extends DDJavaSpecification {
   void testTaintableVisitor() throws Exception {
     // given
     Taintable.Source source = mock(Taintable.Source.class);
-    DynamicType.Builder<Object> builder =
-        new ByteBuddy()
-            .subclass(Object.class)
-            .name(CLASS_NAME)
-            .merge(Visibility.PUBLIC)
-            .visit(new TaintableVisitor(CLASS_NAME));
-
+    DynamicType.Builder<Object> builder = new ByteBuddy()
+      .subclass(Object.class)
+      .name(CLASS_NAME)
+      .merge(Visibility.PUBLIC)
+      .visit(new TaintableVisitor(CLASS_NAME));
     // when
     Class<?> clazz = load(builder);
-
     // then
     assertNotNull(clazz);
     assertTrue(Arrays.asList(clazz.getInterfaces()).contains(Taintable.class));
@@ -46,16 +41,13 @@ class TaintableVisitorTest extends DDJavaSpecification {
   void testTaintableVisitorWithExistingInterface() throws Exception {
     // given
     Taintable.Source source = mock(Taintable.Source.class);
-    DynamicType.Builder<Cloneable> builder =
-        new ByteBuddy()
-            .subclass(Cloneable.class)
-            .name(CLASS_NAME)
-            .merge(Visibility.PUBLIC)
-            .visit(new TaintableVisitor(CLASS_NAME));
-
+    DynamicType.Builder<Cloneable> builder = new ByteBuddy()
+      .subclass(Cloneable.class)
+      .name(CLASS_NAME)
+      .merge(Visibility.PUBLIC)
+      .visit(new TaintableVisitor(CLASS_NAME));
     // when
     Class<?> clazz = load(builder);
-
     // then
     assertNotNull(clazz);
     List<Class<?>> interfaces = Arrays.asList(clazz.getInterfaces());
@@ -72,15 +64,12 @@ class TaintableVisitorTest extends DDJavaSpecification {
   private static void assertTaintable(Class<?> clazz, Taintable.Source source) throws Exception {
     // when
     Object instance = clazz.getDeclaredConstructor().newInstance();
-
     // then
     Taintable taintable = assertInstanceOf(Taintable.class, instance);
     assertNull(taintable.$$DD$getSource());
-
     // when
     taintable.$$DD$setSource(source);
     taintable.$$DD$getSource().getOrigin();
-
     // then
     verify(source).getOrigin();
   }

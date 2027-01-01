@@ -7,11 +7,14 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Reads an {@code APM_PROFILING} payload once, for both its profilers and its targets. */
+/**
+ * Reads an {@code APM_PROFILING} payload once, for both its profilers and its targets.
+ */
 final class ApmProfilingPayload {
   private static final Logger log = LoggerFactory.getLogger(ApmProfilingPayload.class);
 
-  private ApmProfilingPayload() {}
+  private ApmProfilingPayload() {
+  }
 
   /**
    * @param problems receives {@code payload is not an object} when it isn't

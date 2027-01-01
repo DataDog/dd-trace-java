@@ -30,18 +30,22 @@ import org.slf4j.LoggerFactory;
  * can't be resolved (typically generated sources) are left out.
  */
 final class ModuleSourceResolver {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(ModuleSourceResolver.class);
-
   private final List<Path> sourceRoots;
-  @Nullable private final Path repoRoot;
+  @Nullable
+  private final Path repoRoot;
   private final PackageResolver packageResolver;
-
-  /** Lazily built index of the files in the module's source roots, by file name. */
-  @Nullable private Map<String, List<Path>> filesByName;
+  /**
+   * Lazily built index of the files in the module's source roots, by file name.
+   */
+  @Nullable
+  private Map<String, List<Path>> filesByName;
 
   ModuleSourceResolver(
-      Collection<File> sourceRoots, @Nullable String repoRoot, PackageResolver packageResolver) {
+      Collection<File> sourceRoots,
+      @Nullable String repoRoot,
+      PackageResolver packageResolver
+  ) {
     Set<Path> uniqueRoots = new LinkedHashSet<>(sourceRoots.size());
     for (File sourceRoot : sourceRoots) {
       if (sourceRoot.isDirectory()) {
@@ -68,10 +72,9 @@ final class ModuleSourceResolver {
 
     Path directMatch = null;
     for (Path sourceRoot : sourceRoots) {
-      Path candidate =
-          packagePath.isEmpty()
-              ? sourceRoot.resolve(fileName)
-              : sourceRoot.resolve(packagePath).resolve(fileName);
+      Path candidate = packagePath.isEmpty()
+          ? sourceRoot.resolve(fileName)
+          : sourceRoot.resolve(packagePath).resolve(fileName);
       if (Files.isRegularFile(candidate)) {
         Path normalizedCandidate = normalize(candidate);
         if (directMatch != null && !directMatch.equals(normalizedCandidate)) {
@@ -80,7 +83,8 @@ final class ModuleSourceResolver {
               packagePath,
               fileName,
               directMatch,
-              normalizedCandidate);
+              normalizedCandidate
+          );
           return null;
         }
         directMatch = normalizedCandidate;
@@ -89,7 +93,6 @@ final class ModuleSourceResolver {
     if (directMatch != null) {
       return relativize(directMatch);
     }
-
     // fallback for files that are not in their package folder
     List<Path> sameName = getFilesByName().get(fileName);
     if (sameName == null) {
@@ -104,7 +107,8 @@ final class ModuleSourceResolver {
               packagePath,
               fileName,
               match,
-              candidate);
+              candidate
+          );
           return null;
         }
         match = candidate;
@@ -117,9 +121,7 @@ final class ModuleSourceResolver {
     try {
       Path declaredPackage = packageResolver.getPackage(file);
       String declared =
-          declaredPackage != null
-              ? declaredPackage.toString().replace(File.separatorChar, '/')
-              : "";
+          declaredPackage != null ? declaredPackage.toString().replace(File.separatorChar, '/') : "";
       return declared.equals(packagePath);
     } catch (Exception e) {
       LOGGER.debug("Could not read package of {}", file, e);
@@ -141,17 +143,15 @@ final class ModuleSourceResolver {
       Map<String, List<Path>> index = new HashMap<>();
       for (Path sourceRoot : sourceRoots) {
         try {
-          Files.walkFileTree(
-              sourceRoot,
-              new SimpleFileVisitor<Path>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                  index
-                      .computeIfAbsent(file.getFileName().toString(), k -> new ArrayList<>())
-                      .add(file);
-                  return FileVisitResult.CONTINUE;
-                }
-              });
+          Files.walkFileTree(sourceRoot, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+              index
+                .computeIfAbsent(file.getFileName().toString(), k -> new ArrayList<>())
+                .add(file);
+              return FileVisitResult.CONTINUE;
+            }
+          });
         } catch (IOException e) {
           LOGGER.debug("Could not index source root {}", sourceRoot, e);
         }

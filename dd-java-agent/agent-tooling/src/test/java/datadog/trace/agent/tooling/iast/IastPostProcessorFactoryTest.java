@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-
 import datadog.trace.api.iast.telemetry.IastMetric;
 import datadog.trace.api.iast.telemetry.IastMetricCollector;
 import datadog.trace.api.iast.telemetry.IastMetricCollector.IastMetricData;
@@ -30,9 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class IastPostProcessorFactoryTest extends DDJavaSpecification {
-
   private static final IastMetricCollector ORIGINAL_COLLECTOR = IastMetricCollector.get();
-
   private static final Type COLLECTOR_TYPE = Type.getType(IastMetricCollector.class);
   private static final Type METRIC_TYPE = Type.getType(IastMetric.class);
 
@@ -56,12 +53,12 @@ class IastPostProcessorFactoryTest extends DDJavaSpecification {
     // given
     MethodDescription method =
         new MethodDescription.ForLoadedMethod(NonAnnotatedAdvice.class.getDeclaredMethod("exit"));
-
     // when
-    Advice.PostProcessor result =
-        IastPostProcessorFactory.INSTANCE.make(
-            method.getDeclaredAnnotations(), method.getReturnType().asErasure(), true);
-
+    Advice.PostProcessor result = IastPostProcessorFactory.INSTANCE.make(
+        method.getDeclaredAnnotations(),
+        method.getReturnType().asErasure(),
+        true
+    );
     // then
     assertEquals(Advice.PostProcessor.NoOp.INSTANCE, result);
   }
@@ -81,25 +78,23 @@ class IastPostProcessorFactoryTest extends DDJavaSpecification {
     StackManipulation stackManipulation = mock(StackManipulation.class);
     MethodVisitor methodVisitor = mock(MethodVisitor.class);
     Implementation.Context context = mock(Implementation.Context.class);
-
     // when
-    Advice.PostProcessor postProcessor =
-        IastPostProcessorFactory.INSTANCE.make(
-            method.getDeclaredAnnotations(), method.getReturnType().asErasure(), true);
-
+    Advice.PostProcessor postProcessor = IastPostProcessorFactory.INSTANCE.make(
+        method.getDeclaredAnnotations(),
+        method.getReturnType().asErasure(),
+        true
+    );
     // then
     assertNotEquals(Advice.PostProcessor.NoOp.INSTANCE, postProcessor);
-
     // when: a new advice is handled
-    StackManipulation manipulation =
-        postProcessor.resolve(
-            typeDescription,
-            methodDescription,
-            assigner,
-            argumentHandler,
-            forPostProcessor,
-            stackManipulation);
-
+    StackManipulation manipulation = postProcessor.resolve(
+        typeDescription,
+        methodDescription,
+        assigner,
+        argumentHandler,
+        forPostProcessor,
+        stackManipulation
+    );
     // then: a new method has been instrumented and the metric is generated
     assertNotNull(manipulation);
     collector.prepareMetrics();
@@ -110,29 +105,35 @@ class IastPostProcessorFactoryTest extends DDJavaSpecification {
     assertEquals(IastMetric.INSTRUMENTED_SINK, metric.getMetric());
     assertEquals(singletonList("vulnerability_type:SQL_INJECTION"), metric.tags);
     assertEquals(1L, metric.value);
-
     // when: the advice is used
     StackManipulation.Size size = manipulation.apply(methodVisitor, context);
-
     // then: the byte code to generate the metric during runtime is appended
-    assertEquals(0, size.getSizeImpact()); // stack remains the same
-    assertEquals(3, size.getMaximalSize()); // metric + tag + counter
-    verify(forPostProcessor).injectIntermediateFrame(methodVisitor, emptyList()); // new empty frame
+    // stack remains the same
+    assertEquals(0, size.getSizeImpact());
+    // metric + tag + counter
+    assertEquals(3, size.getMaximalSize());
+    // new empty frame
+    verify(forPostProcessor).injectIntermediateFrame(methodVisitor, emptyList());
+    // add executed metric to stack
     verify(methodVisitor)
-        .visitFieldInsn(
-            GETSTATIC,
-            METRIC_TYPE.getInternalName(),
-            "EXECUTED_SINK",
-            "L" + METRIC_TYPE.getInternalName() + ";"); // add executed metric to stack
+      .visitFieldInsn(
+          GETSTATIC,
+          METRIC_TYPE.getInternalName(),
+          "EXECUTED_SINK",
+          "L" + METRIC_TYPE.getInternalName() + ";"
+      );
     // add tag to stack: public static final byte SQL_INJECTION = 2
     verify(methodVisitor).visitInsn(ICONST_2);
-    verify(methodVisitor).visitInsn(ICONST_1); // add counter to stack
+    // add counter to stack
+    verify(methodVisitor).visitInsn(ICONST_1);
+    // call increment
     verify(methodVisitor)
-        .visitMethodInsn(
-            INVOKESTATIC,
-            COLLECTOR_TYPE.getInternalName(),
-            "add",
-            "(L" + METRIC_TYPE.getInternalName() + ";BI)V",
-            false); // call increment
+      .visitMethodInsn(
+          INVOKESTATIC,
+          COLLECTOR_TYPE.getInternalName(),
+          "add",
+          "(L" + METRIC_TYPE.getInternalName() + ";BI)V",
+          false
+      );
   }
 }

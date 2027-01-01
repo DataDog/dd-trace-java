@@ -16,12 +16,16 @@ public class PredeterminedTraceIdContext implements AgentSpanContext {
   private final DDTraceId traceId;
   private final long spanId;
 
-  /** Root context: span ID 0. */
+  /**
+   * Root context: span ID 0.
+   */
   public PredeterminedTraceIdContext(DDTraceId traceId) {
     this(traceId, 0);
   }
 
-  /** Synthetic parent context for children of a span later built with {@code spanId}. */
+  /**
+   * Synthetic parent context for children of a span later built with {@code spanId}.
+   */
   public PredeterminedTraceIdContext(DDTraceId traceId, long spanId) {
     this.traceId = traceId;
     this.spanId = spanId;

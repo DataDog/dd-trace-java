@@ -8,7 +8,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
@@ -22,10 +21,11 @@ class AsyncSuppressionTest extends AbstractInstrumentationTest {
     AgentSpan parent = startSpan("test", "parent");
     try (ContextScope scope = activateSpan(parent)) {
       assertTrue(isCaptureEnabled());
-      worker.schedulePeriodically(() -> {}, 1, 1, SECONDS).unsubscribe();
+      worker
+        .schedulePeriodically(() -> {}, 1, 1, SECONDS)
+        .unsubscribe();
       assertFalse(worker.captureEnabled());
       assertTrue(isCaptureEnabled());
-
       // The test worker records capture during scheduling without running the action.
       worker.schedule(() -> {}).unsubscribe();
       assertTrue(worker.captureEnabled());

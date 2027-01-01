@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
-/** This class is in charge of draining core metrics for telemetry. */
+/**
+ * This class is in charge of draining core metrics for telemetry.
+ */
 public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.CoreMetric> {
   private static final String METRIC_NAMESPACE = "tracers";
   private static final String INTEGRATION_NAME_TAG = "integration_name:";
@@ -23,12 +25,12 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
   private final SpanMetricRegistryImpl spanMetricRegistry = SpanMetricRegistryImpl.getInstance();
   private final BaggageMetrics baggageMetrics = BaggageMetrics.getInstance();
   private final StatsMetrics statsMetrics = StatsMetrics.getInstance();
-  private final LogsIntakeMetrics logsIntakeMetrics =
-      InstrumenterConfig.get().isAgentlessLogSubmissionEnabled()
-              || InstrumenterConfig.get().isAppLogsCollectionEnabled()
-          ? LogsIntakeMetrics.getInstance()
-          : null;
-
+  private final LogsIntakeMetrics logsIntakeMetrics = InstrumenterConfig
+        .get()
+        .isAgentlessLogSubmissionEnabled()
+      || InstrumenterConfig.get().isAppLogsCollectionEnabled()
+      ? LogsIntakeMetrics.getInstance()
+      : null;
   private final BlockingQueue<CoreMetric> metricsQueue;
 
   public static CoreMetricCollector getInstance() {
@@ -43,8 +45,7 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
     if (value <= 0) {
       return;
     }
-    this.metricsQueue.offer(
-        new CoreMetric(METRIC_NAMESPACE, true, metricName, "count", value, tag));
+    this.metricsQueue.offer(new CoreMetric(METRIC_NAMESPACE, true, metricName, "count", value, tag));
   }
 
   @Override
@@ -63,10 +64,8 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
     if (this.logsIntakeMetrics != null) {
       collect(this.logsIntakeMetrics.getDroppedLogs());
     }
-
     // Collect span metrics
-    spanMetricsLoop:
-    for (SpanMetricsImpl spanMetrics : this.spanMetricRegistry.getSpanMetrics()) {
+    spanMetricsLoop: for (SpanMetricsImpl spanMetrics : this.spanMetricRegistry.getSpanMetrics()) {
       if (this.metricsQueue.remainingCapacity() == 0) {
         // Queue full: stop before touching any more span-metrics entries, not just the counters of
         // the current one, so a full queue doesn't leave us building tags and iterating counters we
@@ -94,7 +93,6 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
         }
       }
     }
-
     // Collect baggage metrics
     for (BaggageMetrics.TaggedCounter counter : this.baggageMetrics.getTaggedCounters()) {
       if (this.metricsQueue.remainingCapacity() == 0) {
@@ -119,7 +117,9 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
     }
   }
 
-  /** Enqueues the counter's delta, returning {@code false} when the queue is full. */
+  /**
+   * Enqueues the counter's delta, returning {@code false} when the queue is full.
+   */
   private boolean collect(TaggedCounter counter) {
     if (this.metricsQueue.remainingCapacity() == 0) {
       // Queue full: stop before reading the counter. getValueAndReset() resets the counter's delta
@@ -132,8 +132,8 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
       return true;
     }
     return this.metricsQueue.offer(
-        new CoreMetric(
-            METRIC_NAMESPACE, true, counter.getName(), "count", value, counter.getTag()));
+        new CoreMetric(METRIC_NAMESPACE, true, counter.getName(), "count", value, counter.getTag())
+    );
   }
 
   @Override
@@ -153,7 +153,8 @@ public class CoreMetricCollector implements MetricCollector<CoreMetricCollector.
         String metricName,
         String type,
         Number value,
-        String tag) {
+        String tag
+    ) {
       super(namespace, common, metricName, type, value, tag);
     }
   }

@@ -1,12 +1,13 @@
 package rx;
 
 import static datadog.context.Context.isCaptureEnabled;
-
 import java.util.concurrent.TimeUnit;
 import rx.functions.Action0;
 import rx.subscriptions.Subscriptions;
 
-/** Records capture at the scheduling boundary without starting a background thread. */
+/**
+ * Records capture at the scheduling boundary without starting a background thread.
+ */
 public class SuppressionTestWorker extends Scheduler.Worker {
   private boolean captureEnabled = true;
 

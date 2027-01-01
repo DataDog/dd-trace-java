@@ -5,12 +5,10 @@ import static com.datadog.iast.taint.TaintUtils.taintFormat;
 import static com.datadog.iast.taint.TaintUtils.toRanges;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.List;
 import org.tabletest.junit.TableTest;
 
 class TaintUtilsTest {
-
   @TableTest({
     "scenario     | value | ranges | result",
     "empty ranges | 123   | []     | 123   "
@@ -20,7 +18,9 @@ class TaintUtilsTest {
     assertEquals(result, taintFormat(value, toRanges(value, ranges)));
   }
 
-  /** {@code ranges} lists each range as {@code [start, length]}. */
+  /**
+   * {@code ranges} lists each range as {@code [start, length]}.
+   */
   @TableTest({
     "scenario        | value | ranges                   | result               ",
     "null string     |       |                          |                      ",
@@ -36,7 +36,6 @@ class TaintUtilsTest {
   void taintFormatAndFromTaintFormat(String value, List<List<Integer>> ranges, String result) {
     // expect
     assertEquals(result, taintFormat(value, toRanges(value, ranges)));
-
     // and
     assertArrayEquals(toRanges(value, ranges), fromTaintFormat(result));
   }

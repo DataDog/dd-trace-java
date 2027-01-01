@@ -5,7 +5,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.activateSp
 import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.noopSpan;
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
 import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.tooling.Instrumenter;
 import net.bytebuddy.asm.Advice;
@@ -23,8 +22,9 @@ import net.bytebuddy.asm.Advice;
  * each refresh starts its own trace, as it does for a client built outside any span.
  */
 public final class GlobalEndpointManagerInstrumentation
-    implements Instrumenter.ForSingleType, Instrumenter.HasMethodAdvice {
-
+    implements Instrumenter.ForSingleType,
+    Instrumenter.HasMethodAdvice
+{
   @Override
   public String instrumentedType() {
     return "com.azure.cosmos.implementation.GlobalEndpointManager";
@@ -34,7 +34,8 @@ public final class GlobalEndpointManagerInstrumentation
   public void methodAdvice(MethodTransformer transformer) {
     transformer.applyAdvice(
         isMethod().and(named("startRefreshLocationTimerAsync")).and(takesArguments(0)),
-        getClass().getName() + "$RefreshTimerAdvice");
+        getClass().getName() + "$RefreshTimerAdvice"
+    );
   }
 
   public static final class RefreshTimerAdvice {

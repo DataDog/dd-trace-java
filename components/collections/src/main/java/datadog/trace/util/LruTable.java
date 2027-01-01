@@ -28,7 +28,8 @@ import javax.annotation.Nullable;
  * <p>This outer class is a namespace. Not thread-safe: guard a shared table with a lock.
  */
 public final class LruTable {
-  private LruTable() {}
+  private LruTable() {
+  }
 
   /**
    * Base class of entries: the chained-bucket entry plus its links in the recency order. Subclass
@@ -104,7 +105,8 @@ public final class LruTable {
     @Nullable
     public final TEntry insert(@Nonnull final TEntry entry) {
       if (maxSize == 0) {
-        return entry; // a table without room remembers nothing
+        // a table without room remembers nothing
+        return entry;
       }
       Entry evicted = null;
       if (size == maxSize) {
@@ -119,7 +121,9 @@ public final class LruTable {
       return cast(evicted);
     }
 
-    /** Removes every entry. The bucket array keeps its size. */
+    /**
+     * Removes every entry. The bucket array keeps its size.
+     */
     public final void clear() {
       Arrays.fill(buckets, null);
       for (Entry e = eldest; e != null; ) {
@@ -145,7 +149,9 @@ public final class LruTable {
       }
     }
 
-    /** The default sizing for a bound, keeping the constructors' own argument check. */
+    /**
+     * The default sizing for a bound, keeping the constructors' own argument check.
+     */
     static Hashtable.Sizing sized(final int maxSize) {
       if (maxSize < 0) {
         throw new IllegalArgumentException("maxSize < 0: " + maxSize);
@@ -158,7 +164,9 @@ public final class LruTable {
       return (TEntry) entry;
     }
 
-    /** Makes an entry the most recently used. */
+    /**
+     * Makes an entry the most recently used.
+     */
     final void touch(final Entry entry) {
       if (entry != youngest) {
         unlinkFromList(entry);
@@ -166,7 +174,9 @@ public final class LruTable {
       }
     }
 
-    /** Unlinks an entry from its bucket chain and from the list. */
+    /**
+     * Unlinks an entry from its bucket chain and from the list.
+     */
     final void unlinkEntry(final Entry entry) {
       final int index = Hashtable.bucketIndex(buckets, entry.keyHash);
       Hashtable.Entry prev = null;
@@ -232,13 +242,17 @@ public final class LruTable {
         this.key = key;
       }
 
-      /** The key this entry was created with. */
+      /**
+       * The key this entry was created with.
+       */
       @Nullable
       public final K key() {
         return key;
       }
 
-      /** Whether this entry's key equals {@code key}; override for another equality. */
+      /**
+       * Whether this entry's key equals {@code key}; override for another equality.
+       */
       public boolean matches(@Nullable final Object key) {
         return Objects.equals(this.key, key);
       }
@@ -267,7 +281,9 @@ public final class LruTable {
      */
     @Nonnull
     public static <K, TEntry extends D1.Entry<K>> D1<K, TEntry> create(
-        @Nonnull final Class<TEntry> entryClass, @Nonnull final Hashtable.Sizing sizing) {
+        @Nonnull final Class<TEntry> entryClass,
+        @Nonnull final Hashtable.Sizing sizing
+    ) {
       return new D1<>(sizing);
     }
 
@@ -295,9 +311,7 @@ public final class LruTable {
     @Nullable
     public TEntry peek(@Nullable final K key) {
       final long keyHash = Hashtable.D1.Entry.hash(key);
-      for (Hashtable.Entry e = buckets[Hashtable.bucketIndex(buckets, keyHash)];
-          e != null;
-          e = e.next()) {
+      for (Hashtable.Entry e = buckets[Hashtable.bucketIndex(buckets, keyHash)]; e != null; e = e.next()) {
         if (e.keyHash == keyHash) {
           final TEntry entry = cast((LruTable.Entry) e);
           if (entry.matches(key)) {
@@ -348,19 +362,25 @@ public final class LruTable {
         this.key2 = key2;
       }
 
-      /** The first key part this entry was created with. */
+      /**
+       * The first key part this entry was created with.
+       */
       @Nullable
       public final K1 key1() {
         return key1;
       }
 
-      /** The second key part this entry was created with. */
+      /**
+       * The second key part this entry was created with.
+       */
       @Nullable
       public final K2 key2() {
         return key2;
       }
 
-      /** Whether this entry's key parts equal these; override for another equality. */
+      /**
+       * Whether this entry's key parts equal these; override for another equality.
+       */
       public boolean matches(@Nullable final K1 key1, @Nullable final K2 key2) {
         return Objects.equals(this.key1, key1) && Objects.equals(this.key2, key2);
       }
@@ -389,7 +409,9 @@ public final class LruTable {
      */
     @Nonnull
     public static <K1, K2, TEntry extends D2.Entry<K1, K2>> D2<K1, K2, TEntry> create(
-        @Nonnull final Class<TEntry> entryClass, @Nonnull final Hashtable.Sizing sizing) {
+        @Nonnull final Class<TEntry> entryClass,
+        @Nonnull final Hashtable.Sizing sizing
+    ) {
       return new D2<>(sizing);
     }
 
@@ -419,9 +441,7 @@ public final class LruTable {
     @Nullable
     public TEntry peek(@Nullable final K1 key1, @Nullable final K2 key2) {
       final long keyHash = Hashtable.D2.Entry.hash(key1, key2);
-      for (Hashtable.Entry e = buckets[Hashtable.bucketIndex(buckets, keyHash)];
-          e != null;
-          e = e.next()) {
+      for (Hashtable.Entry e = buckets[Hashtable.bucketIndex(buckets, keyHash)]; e != null; e = e.next()) {
         if (e.keyHash == keyHash) {
           final TEntry entry = cast((LruTable.Entry) e);
           if (entry.matches(key1, key2)) {

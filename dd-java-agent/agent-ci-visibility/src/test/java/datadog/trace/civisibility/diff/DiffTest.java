@@ -2,7 +2,6 @@ package datadog.trace.civisibility.diff;
 
 import static datadog.trace.civisibility.TestUtils.linesByPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import datadog.trace.civisibility.ipc.serialization.Serializer;
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -10,7 +9,6 @@ import java.util.Map;
 import org.tabletest.junit.TableTest;
 
 class DiffTest {
-
   @TableTest({
     "scenario                        | lines                                    ",
     "empty diff                      | [:]                                      ",
@@ -21,13 +19,11 @@ class DiffTest {
   })
   void testDiffsSerialization(Map<String, List<Integer>> lines) {
     Diff diff = new LineDiff(linesByPath(lines));
-
     // when
     Serializer serializer = new Serializer();
     Diff.SERIALIZER.serialize(diff, serializer);
     ByteBuffer buffer = serializer.flush();
     Diff diffCopy = Diff.SERIALIZER.deserialize(buffer);
-
     // then
     assertEquals(diff, diffCopy);
   }

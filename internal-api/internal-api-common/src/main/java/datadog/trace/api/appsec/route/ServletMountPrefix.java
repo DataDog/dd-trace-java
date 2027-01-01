@@ -21,13 +21,14 @@ import java.nio.charset.StandardCharsets;
  * path never carries {@code ;} parameters (e.g. {@code ;jsessionid=}).
  */
 public final class ServletMountPrefix {
-
-  /** Default request encoding of the Servlet spec, also used by Spring's {@code UrlPathHelper}. */
+  /**
+   * Default request encoding of the Servlet spec, also used by Spring's {@code UrlPathHelper}.
+   */
   private static final Charset DEFAULT_CHARSET = StandardCharsets.ISO_8859_1;
-
   private static final String JSESSIONID = ";jsessionid=";
 
-  private ServletMountPrefix() {}
+  private ServletMountPrefix() {
+  }
 
   /**
    * Computes the decoded mount prefix; returns "" when there is none.
@@ -47,7 +48,8 @@ public final class ServletMountPrefix {
       String servletPath,
       boolean pathMapping,
       String cachedLookupPath,
-      String characterEncoding) {
+      String characterEncoding
+  ) {
     String inferred =
         inferred(requestUri, contextPath, servletPath, cachedLookupPath, characterEncoding);
     return inferred != null ? inferred : fallback(contextPath, servletPath, pathMapping);
@@ -62,7 +64,8 @@ public final class ServletMountPrefix {
       String contextPath,
       String servletPath,
       String cachedLookupPath,
-      String characterEncoding) {
+      String characterEncoding
+  ) {
     if (cachedLookupPath == null) {
       return null;
     }
@@ -105,11 +108,15 @@ public final class ServletMountPrefix {
         || !rawRequestPath.endsWith(rawPathWithinApplication)) {
       return null;
     }
-    return decodedContextPath(
-        rawRequestPath.substring(0, rawRequestPath.length() - rawPathWithinApplication.length()));
+    return decodedContextPath(rawRequestPath.substring(
+        0,
+        rawRequestPath.length() - rawPathWithinApplication.length()
+    ));
   }
 
-  /** Context path as emitted: without {@code ;} parameters, decoded. */
+  /**
+   * Context path as emitted: without {@code ;} parameters, decoded.
+   */
   private static String decodedContextPath(String rawContextPath) {
     return RouteEncoding.decodePath(removeSemicolonContent(rawContextPath));
   }
@@ -121,7 +128,11 @@ public final class ServletMountPrefix {
    * (default), or only {@code ;jsessionid}.
    */
   private static String rawBeforeLookupPath(
-      String requestUri, String rawContextPath, String lookupPath, String characterEncoding) {
+      String requestUri,
+      String rawContextPath,
+      String lookupPath,
+      String characterEncoding
+  ) {
     if (lookupPath == null || requestUri == null || !requestUri.startsWith(rawContextPath)) {
       return null;
     }
@@ -167,9 +178,10 @@ public final class ServletMountPrefix {
     return rawPath.endsWith(lookupPath) ? rawPath.length() - lookupPath.length() : -1;
   }
 
-  /** Decoding path of {@link #rawEndBeforeLookupPath}, without the shortcuts. */
-  static int decodedEndBeforeLookupPath(
-      String rawPath, String lookupPath, String characterEncoding) {
+  /**
+   * Decoding path of {@link #rawEndBeforeLookupPath}, without the shortcuts.
+   */
+  static int decodedEndBeforeLookupPath(String rawPath, String lookupPath, String characterEncoding) {
     int len = rawPath.length();
     StringBuilder decoded = new StringBuilder(len);
     // decoded index -> raw index; -1 inside the chars decoded from one escape sequence
@@ -190,10 +202,8 @@ public final class ServletMountPrefix {
       int start = i;
       int n = 0;
       do {
-        bytes[n++] =
-            (byte)
-                ((RouteEncoding.hexValue(rawPath.charAt(i + 1)) << 4)
-                    | RouteEncoding.hexValue(rawPath.charAt(i + 2)));
+        bytes[n++] = (byte) ((RouteEncoding.hexValue(rawPath.charAt(i + 1)) << 4)
+            | RouteEncoding.hexValue(rawPath.charAt(i + 2)));
         i += 3;
       } while (i < len && isEscape(rawPath, i));
       String chunk = new String(bytes, 0, n, charset);
@@ -214,7 +224,9 @@ public final class ServletMountPrefix {
     return rawIndex[decodedLength - lookupLength];
   }
 
-  /** Appends {@code c} unless it repeats a {@code /}; returns whether it was appended. */
+  /**
+   * Appends {@code c} unless it repeats a {@code /}; returns whether it was appended.
+   */
   private static boolean append(StringBuilder decoded, int[] rawIndex, char c, int raw) {
     int length = decoded.length();
     if (c == '/' && length > 0 && decoded.charAt(length - 1) == '/') {
@@ -248,7 +260,9 @@ public final class ServletMountPrefix {
     return sb.append(path, start, path.length()).toString();
   }
 
-  /** Removes the first {@code ;jsessionid=...} parameter (case-insensitive key), as Spring does. */
+  /**
+   * Removes the first {@code ;jsessionid=...} parameter (case-insensitive key), as Spring does.
+   */
   static String removeJsessionid(String path) {
     int index = indexOfIgnoreCase(path, JSESSIONID);
     if (index < 0) {
@@ -264,9 +278,8 @@ public final class ServletMountPrefix {
   }
 
   private static int indexOfIgnoreCase(String s, String key) {
-    for (int i = s.indexOf(';');
-        i >= 0 && i + key.length() <= s.length();
-        i = s.indexOf(';', i + 1)) {
+    for (int i = s.indexOf(';'); i >= 0 && i + key.length() <= s.length(); i = s.indexOf(';', i
+        + 1)) {
       if (s.regionMatches(true, i, key, 0, key.length())) {
         return i;
       }
@@ -274,7 +287,9 @@ public final class ServletMountPrefix {
     return -1;
   }
 
-  /** Replaces each run of {@code /} with a single {@code /}, as Spring's sanitized path. */
+  /**
+   * Replaces each run of {@code /} with a single {@code /}, as Spring's sanitized path.
+   */
   static String collapseSlashes(String path) {
     int start = path.indexOf("//");
     if (start < 0) {

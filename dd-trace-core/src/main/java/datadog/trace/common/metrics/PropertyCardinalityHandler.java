@@ -2,7 +2,6 @@ package datadog.trace.common.metrics;
 
 import static datadog.trace.common.metrics.CardinalityTables.capacityFor;
 import static datadog.trace.common.metrics.CardinalityTables.maxCapacity;
-
 import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.instrumentation.api.UTF8BytesString;
 import java.util.Arrays;
@@ -32,9 +31,7 @@ final class PropertyCardinalityHandler {
   // Upper bound prevents int overflow in the (cardinalityLimit * 2 - 1) capacity calculation.
   // Practical limits are 8..512; this cap is well beyond any realistic configuration.
   private static final int MAX_CARDINALITY_LIMIT = 1 << 29;
-
   final String name;
-
   /**
    * Protobuf field name this handler reports under in the {@code collapsed:} health/telemetry tag,
    * per the approved Cardinality Limits RFC (section 5), which keys collapses by the lowercased
@@ -44,12 +41,11 @@ final class PropertyCardinalityHandler {
    * CardinalityLimitReporter} still says {@code operation}.
    */
   private final String statsDField;
-
   private final int cardinalityLimit;
-
-  /** The largest table, holding a full budget of values at the 0.5 load factor. */
+  /**
+   * The largest table, holding a full budget of values at the 0.5 load factor.
+   */
   private final int maxCapacity;
-
   /**
    * Whether to substitute the {@code tracer_blocked_value} sentinel when the per-cycle budget is
    * exhausted. With limits enabled (sentinel mode), overflow values collapse to one bucket; with
@@ -58,7 +54,6 @@ final class PropertyCardinalityHandler {
    * real value and entries don't collapse. Prior-cycle reuse runs in either mode.
    */
   private final boolean useBlockedSentinel;
-
   // Single open-addressed table per cycle. The stored UTF8BytesString IS the slot identity --
   // equality is checked by comparing its underlying String against the incoming CharSequence.
   // Tables are sized to the values seen, not the budget: null until the first value, they start
@@ -69,11 +64,11 @@ final class PropertyCardinalityHandler {
   // their UTF8BytesString instance without re-allocating. Null if that cycle saw no values.
   private UTF8BytesString[] priorValues;
   private int curSize;
-
   private UTF8BytesString cacheBlocked = null;
   private String[] statsDTag = null;
-
-  /** Accumulated block count for the current cycle. Returned and zeroed by {@link #reset()}. */
+  /**
+   * Accumulated block count for the current cycle. Returned and zeroed by {@link #reset()}.
+   */
   private long blockedCount;
 
   /**
@@ -90,7 +85,11 @@ final class PropertyCardinalityHandler {
   }
 
   PropertyCardinalityHandler(
-      String name, String statsDField, int cardinalityLimit, boolean useBlockedSentinel) {
+      String name,
+      String statsDField,
+      int cardinalityLimit,
+      boolean useBlockedSentinel
+  ) {
     this.name = name;
     this.statsDField = statsDField;
     if (cardinalityLimit <= 0) {
@@ -98,7 +97,8 @@ final class PropertyCardinalityHandler {
     }
     if (cardinalityLimit > MAX_CARDINALITY_LIMIT) {
       throw new IllegalArgumentException(
-          "cardinalityLimit must be at most " + MAX_CARDINALITY_LIMIT + ": " + cardinalityLimit);
+          "cardinalityLimit must be at most " + MAX_CARDINALITY_LIMIT + ": " + cardinalityLimit
+      );
     }
     this.cardinalityLimit = cardinalityLimit;
     this.useBlockedSentinel = useBlockedSentinel;
@@ -125,7 +125,6 @@ final class PropertyCardinalityHandler {
     // Spread hash, used to probe current and prior tables.
     int h = contentHash(value);
     int spread = h ^ (h >>> 16);
-
     // First, look in the current-cycle table.
     // If found, this value already consumed cardinality budget in this cycle.
     UTF8BytesString[] cur = this.curValues;
@@ -202,7 +201,9 @@ final class PropertyCardinalityHandler {
     return null;
   }
 
-  /** Doubles the current table, or creates the smallest one, and rehashes its values. */
+  /**
+   * Doubles the current table, or creates the smallest one, and rehashes its values.
+   */
   private UTF8BytesString[] grow(UTF8BytesString[] old) {
     int capacity =
         old == null ? capacityFor(1, this.maxCapacity) : Math.min(this.maxCapacity, old.length * 2);
@@ -228,7 +229,9 @@ final class PropertyCardinalityHandler {
     return slot;
   }
 
-  /** The size of the current-cycle table, or 0 while the handler holds none. */
+  /**
+   * The size of the current-cycle table, or 0 while the handler holds none.
+   */
   @VisibleForTesting
   int tableCapacity() {
     return this.curValues == null ? 0 : this.curValues.length;
@@ -236,7 +239,9 @@ final class PropertyCardinalityHandler {
 
   private UTF8BytesString tracerBlockedValue() {
     UTF8BytesString cacheBlocked = this.cacheBlocked;
-    if (cacheBlocked != null) return cacheBlocked;
+    if (cacheBlocked != null) {
+      return cacheBlocked;
+    }
 
     this.cacheBlocked = cacheBlocked = UTF8BytesString.create("tracer_blocked_value");
     return cacheBlocked;

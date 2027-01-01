@@ -5,14 +5,16 @@ import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
 import datadog.trace.api.InstrumenterConfig;
 
-/** Captures the values bound to the statements of {@link PreparedStatementInstrumentation}. */
+/**
+ * Captures the values bound to the statements of {@link PreparedStatementInstrumentation}.
+ */
 @AutoService(InstrumenterModule.class)
 public final class PreparedStatementQueryParametersInstrumentation
     extends AbstractQueryParametersInstrumentation
     implements Instrumenter.ForKnownTypes,
-        Instrumenter.ForConfiguredType,
-        Instrumenter.HasMethodAdvice {
-
+    Instrumenter.ForConfiguredType,
+    Instrumenter.HasMethodAdvice
+{
   /**
    * The base classes where MariaDB Connector/J declares the setters, {@code clearParameters},
    * {@code registerOutParameter} and batches. They are only known types here: the span module would
@@ -20,18 +22,17 @@ public final class PreparedStatementQueryParametersInstrumentation
    * config.
    */
   private static final String[] MARIADB_BASE_TYPES = {
-    // v2.x, which declares the setters on BasePrepareStatement
-    "org.mariadb.jdbc.BasePrepareStatement",
-    // v1.x and v2.x callable bases, which declare registerOutParameter
-    "org.mariadb.jdbc.CallableProcedureStatement",
-    "org.mariadb.jdbc.CallableFunctionStatement",
-    // v3.x, which declares the setters and batches on BasePreparedStatement
-    "org.mariadb.jdbc.BasePreparedStatement",
-    // v3.x callables, which declare clearParameters and registerOutParameter
-    "org.mariadb.jdbc.BaseCallableStatement",
-    "org.mariadb.jdbc.FunctionStatement",
+      // v2.x, which declares the setters on BasePrepareStatement
+      "org.mariadb.jdbc.BasePrepareStatement",
+      // v1.x and v2.x callable bases, which declare registerOutParameter
+      "org.mariadb.jdbc.CallableProcedureStatement",
+      "org.mariadb.jdbc.CallableFunctionStatement",
+      // v3.x, which declares the setters and batches on BasePreparedStatement
+      "org.mariadb.jdbc.BasePreparedStatement",
+      // v3.x callables, which declare clearParameters and registerOutParameter
+      "org.mariadb.jdbc.BaseCallableStatement",
+      "org.mariadb.jdbc.FunctionStatement"
   };
-
   private static final String[] KNOWN_TYPES =
       concat(PreparedStatementInstrumentation.CONCRETE_TYPES, MARIADB_BASE_TYPES);
 

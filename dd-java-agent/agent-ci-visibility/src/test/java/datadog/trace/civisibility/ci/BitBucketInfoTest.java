@@ -2,12 +2,10 @@ package datadog.trace.civisibility.ci;
 
 import static datadog.trace.civisibility.ci.BitBucketInfo.BITBUCKET;
 import static datadog.trace.civisibility.ci.BitBucketInfo.BITBUCKET_WORKSPACE_PATH;
-
 import java.util.HashMap;
 import java.util.Map;
 
 class BitBucketInfoTest extends CITagsProviderTest {
-
   @Override
   String getProviderName() {
     return BitBucketInfo.BITBUCKET_PROVIDER_NAME;

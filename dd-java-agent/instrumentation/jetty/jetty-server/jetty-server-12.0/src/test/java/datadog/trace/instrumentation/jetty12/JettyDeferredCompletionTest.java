@@ -5,7 +5,6 @@ import static org.eclipse.jetty.util.thread.Invocable.InvocationType.NON_BLOCKIN
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,15 +16,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.tabletest.junit.TableTest;
 
-/** Unit tests for {@link JettyDeferredCompletion}. */
+/**
+ * Unit tests for {@link JettyDeferredCompletion}.
+ */
 class JettyDeferredCompletionTest {
-
   private static final IOException FAILURE = new IOException("blocked");
-
   private static final long JOIN_TIMEOUT_MS = SECONDS.toMillis(10);
-
   private static final int RACE_ITERATIONS = 2_000;
-
   private final RecordingCallback delegate = new RecordingCallback();
   private final JettyDeferredCompletion completion = new JettyDeferredCompletion(delegate);
 
@@ -148,13 +145,12 @@ class JettyDeferredCompletionTest {
 
   @Test
   void delegateThrowingDuringReplayDoesNotEscape() {
-    Callback throwing =
-        new Callback() {
-          @Override
-          public void failed(Throwable x) {
-            throw new IllegalStateException("write pending");
-          }
-        };
+    Callback throwing = new Callback() {
+      @Override
+      public void failed(Throwable x) {
+        throw new IllegalStateException("write pending");
+      }
+    };
     JettyDeferredCompletion wrapper = new JettyDeferredCompletion(throwing);
     wrapper.blockWriteStarted();
     wrapper.failed(FAILURE);

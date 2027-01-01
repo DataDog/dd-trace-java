@@ -3,7 +3,6 @@ package datadog.trace.bootstrap.instrumentation.messaging;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -16,20 +15,17 @@ import org.tabletest.junit.TableTest;
  * and every other {@code _dd.p.*} tag stays dropped as it is on master.
  */
 class DatadogAttributeParserTest {
-
   private static final String TRACE_CONTEXT =
       "\"x-datadog-trace-id\":\"1234567890\","
-          + "\"x-datadog-parent-id\":\"9876543210\","
-          + "\"x-datadog-sampling-priority\":\"1\"";
+      + "\"x-datadog-parent-id\":\"9876543210\","
+      + "\"x-datadog-sampling-priority\":\"1\"";
 
   private static Map<String, String> parse(String json) {
     Map<String, String> collected = new LinkedHashMap<>();
-    DatadogAttributeParser.forEachProperty(
-        (key, value) -> {
-          collected.put(key, value);
-          return true;
-        },
-        json);
+    DatadogAttributeParser.forEachProperty((key, value) -> {
+      collected.put(key, value);
+      return true;
+    }, json);
     return collected;
   }
 
@@ -43,14 +39,22 @@ class DatadogAttributeParserTest {
    * would change the {@code dd.trace_id} format in logs, neither of which belongs in this change.
    */
   @TableTest({
-    "scenario          | tags                                                                   | expected                                   ",
-    "llmobs only       | '_dd.p.llmobs_sid=sess-1'                                              | '_dd.p.llmobs_sid=sess-1'                  ",
-    "llmobs first      | '_dd.p.llmobs_sid=sess-1,_dd.p.dm=-1'                                  | '_dd.p.llmobs_sid=sess-1'                  ",
-    "llmobs last       | '_dd.p.dm=-1,_dd.p.llmobs_sid=sess-1'                                  | '_dd.p.llmobs_sid=sess-1'                  ",
-    "llmobs in between | '_dd.p.dm=-1,_dd.p.llmobs_sid=sess-1,_dd.p.tid=6aa01c5400000000'       | '_dd.p.llmobs_sid=sess-1'                  ",
-    "several llmobs    | '_dd.p.llmobs_ml_app=app,_dd.p.tid=6aa01c5400000000,_dd.p.llmobs_sr=1' | '_dd.p.llmobs_ml_app=app,_dd.p.llmobs_sr=1'",
-    "trace source      | '_dd.p.ts=02,_dd.p.llmobs_sid=sess-1'                                  | '_dd.p.llmobs_sid=sess-1'                  ",
-    "empty value       | '_dd.p.llmobs_sid=,_dd.p.dm=-1'                                        | '_dd.p.llmobs_sid='                        "
+      "scenario          | tags                                                          "
+      + "         | expected                                   ",
+      "llmobs only       | '_dd.p.llmobs_sid=sess-1'                                     "
+      + "         | '_dd.p.llmobs_sid=sess-1'                  ",
+      "llmobs first      | '_dd.p.llmobs_sid=sess-1,_dd.p.dm=-1'                         "
+      + "         | '_dd.p.llmobs_sid=sess-1'                  ",
+      "llmobs last       | '_dd.p.dm=-1,_dd.p.llmobs_sid=sess-1'                         "
+      + "         | '_dd.p.llmobs_sid=sess-1'                  ",
+      "llmobs in between | '_dd.p.dm=-1,_dd.p.llmobs_sid=sess-1,_dd.p."
+      + "tid=6aa01c5400000000'       | '_dd.p.llmobs_sid=sess-1'                  ",
+      "several llmobs    | '_dd.p.llmobs_ml_app=app,_dd.p.tid=6aa01c5400000000,_dd.p."
+      + "llmobs_sr=1' | '_dd.p.llmobs_ml_app=app,_dd.p.llmobs_sr=1'",
+      "trace source      | '_dd.p.ts=02,_dd.p.llmobs_sid=sess-1'                         "
+      + "         | '_dd.p.llmobs_sid=sess-1'                  ",
+      "empty value       | '_dd.p.llmobs_sid=,_dd.p.dm=-1'                               "
+      + "         | '_dd.p.llmobs_sid='                        "
   })
   void forwardsOnlyTheLlmObsPropagationTags(String tags, String expected) {
     assertEquals(expected, parseWithTags(tags).get("x-datadog-tags"));
@@ -86,23 +90,28 @@ class DatadogAttributeParserTest {
    */
   @Test
   void readsAPropertyWhoseNameAlsoAppearsInsideAnEarlierValue() {
-    Map<String, String> collected =
-        parse(
-            "{\"x-datadog-trace-id\":\"1234567890\","
-                + "\"x-datadog-tags\":\"_dd.p.llmobs_ml_app=x-datadog-sampling-priority:9\","
-                + "\"x-datadog-parent-id\":\"9876543210\","
-                + "\"x-datadog-sampling-priority\":\"1\"}");
+    Map<String, String> collected = parse(
+        "{\"x-datadog-trace-id\":\"1234567890\","
+        + "\"x-datadog-tags\":\"_dd.p.llmobs_ml_app=x-datadog-sampling-priority:9\","
+        + "\"x-datadog-parent-id\":\"9876543210\","
+        + "\"x-datadog-sampling-priority\":\"1\"}"
+    );
     assertEquals("1", collected.get("x-datadog-sampling-priority"));
     assertEquals(
-        "_dd.p.llmobs_ml_app=x-datadog-sampling-priority:9", collected.get("x-datadog-tags"));
+        "_dd.p.llmobs_ml_app=x-datadog-sampling-priority:9",
+        collected.get("x-datadog-tags")
+    );
   }
 
-  /** The tags are only read once a trace id has been found, which is what gates the whole block. */
+  /**
+   * The tags are only read once a trace id has been found, which is what gates the whole block.
+   */
   @Test
   void forwardsNothingWhenThereIsNoTraceId() {
     assertEquals(
         0,
         parse("{\"x-datadog-tags\":\"_dd.p.llmobs_sid=sess-1\"}").size(),
-        "tags should not be read without a trace id");
+        "tags should not be read without a trace id"
+    );
   }
 }

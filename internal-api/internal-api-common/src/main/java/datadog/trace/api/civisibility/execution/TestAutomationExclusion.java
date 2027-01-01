@@ -9,11 +9,12 @@ import java.util.Collection;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-/** Test-local execution exclusions declared through public annotations or native framework tags. */
+/**
+ * Test-local execution exclusions declared through public annotations or native framework tags.
+ */
 public enum TestAutomationExclusion {
   NO_AUTO_RETRY(NoAutoRetry.TAG, NoAutoRetry.class),
   PREVENT_FAILURE_SUPPRESSION(PreventFailureSuppression.TAG, PreventFailureSuppression.class);
-
   private final String tag;
   private final Class<? extends Annotation> annotationType;
 
@@ -22,7 +23,9 @@ public enum TestAutomationExclusion {
     this.annotationType = annotationType;
   }
 
-  /** Returns whether native tags or the test method declare this exclusion. */
+  /**
+   * Returns whether native tags or the test method declare this exclusion.
+   */
   public boolean isDeclared(@Nonnull TestSourceData source, @Nullable Collection<String> tags) {
     if (tags != null && tags.contains(tag)) {
       return true;

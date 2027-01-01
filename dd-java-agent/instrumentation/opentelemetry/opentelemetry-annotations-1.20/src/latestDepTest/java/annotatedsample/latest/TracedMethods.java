@@ -8,7 +8,6 @@ import static io.opentelemetry.api.trace.SpanKind.INTERNAL;
 import static io.opentelemetry.api.trace.SpanKind.PRODUCER;
 import static io.opentelemetry.api.trace.SpanKind.SERVER;
 import static java.util.concurrent.TimeUnit.SECONDS;
-
 import io.opentelemetry.instrumentation.annotations.SpanAttribute;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.util.List;
@@ -105,7 +104,9 @@ public class TracedMethods {
 
   @WithSpan
   public static CompletableFuture<String> traceAsyncFailingCompletableFuture(
-      CountDownLatch latch, RuntimeException exception) {
+      CountDownLatch latch,
+      RuntimeException exception
+  ) {
     return CompletableFuture.supplyAsync(() -> {
       await(latch);
       throw exception;
@@ -122,7 +123,9 @@ public class TracedMethods {
 
   @WithSpan
   public static CompletionStage<String> traceAsyncFailingCompletionStage(
-      CountDownLatch latch, RuntimeException exception) {
+      CountDownLatch latch,
+      RuntimeException exception
+  ) {
     return CompletableFuture.supplyAsync(() -> {
       await(latch);
       throw exception;

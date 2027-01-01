@@ -5,7 +5,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +18,6 @@ class NativeImageJmxSmokeTest {
   @Test
   void buildsWithAgentAfterBuildTimeMxBeanRegistration() throws Exception {
     Path directory = newBuildDirectory();
-
     // The control must pass first: the fixture alone must not retain the builder's MBean server.
     runImage(directory, "control", true);
     runImage(directory, "withAgent", true);
@@ -27,16 +25,16 @@ class NativeImageJmxSmokeTest {
 
   @Test
   void supportsRuntimeJmxAfterBuildTimeMxBeanRegistration() throws Exception {
-    assertTrue(
-        runImage(newBuildDirectory(), "runtimeJmx", true)
-            .contains("Runtime JMX metrics available"));
+    assertTrue(runImage(newBuildDirectory(), "runtimeJmx", true)
+      .contains("Runtime JMX metrics available")
+    );
   }
 
   @Test
   void supportsRuntimeJmxWithDefaultClassInitialization() throws Exception {
-    assertTrue(
-        runImage(newBuildDirectory(), "runtimeOnly", false)
-            .contains("Runtime JMX server available"));
+    assertTrue(runImage(newBuildDirectory(), "runtimeOnly", false)
+      .contains("Runtime JMX server available")
+    );
   }
 
   private Path newBuildDirectory() throws Exception {
@@ -52,30 +50,36 @@ class NativeImageJmxSmokeTest {
     try (InputStream input = Files.newInputStream(manifest)) {
       artifacts.load(input);
     }
-    Path executable = manifest.getParent().resolve(artifacts.getProperty(scenario + ".executable"));
+    Path executable = manifest
+      .getParent()
+      .resolve(artifacts.getProperty(scenario + ".executable"));
     Path buildLog = manifest.getParent().resolve(artifacts.getProperty(scenario + ".buildLog"));
     String output = new String(Files.readAllBytes(buildLog), UTF_8);
-    assertEquals(
-        initializeAtBuildTime,
-        output.contains("Build-time MXBean registered"),
-        () -> "Fixture did not run: " + buildLog);
+    assertEquals(initializeAtBuildTime, output.contains("Build-time MXBean registered"), () ->
+        "Fixture did not run: "
+        + buildLog);
     Path runLog = directory.resolve(scenario + "-run.log");
     assertEquals(0, run(Arrays.asList(executable.toString()), runLog, 30), () -> "See " + runLog);
     String runtimeOutput = new String(Files.readAllBytes(runLog), UTF_8);
     assertTrue(runtimeOutput.contains("Native application started"), () -> "See " + runLog);
     assertFalse(
         runtimeOutput.contains("Build-time MXBean registered"),
-        "Registration must happen during image building, not application startup");
+        "Registration must happen during image building, not application startup"
+    );
     return runtimeOutput;
   }
 
   private int run(List<String> command, Path log, long timeoutSeconds) throws Exception {
     Process process =
-        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        new ProcessBuilder(command)
+      .redirectErrorStream(true)
+      .redirectOutput(log.toFile())
+      .start();
     try {
-      assertTrue(
-          process.waitFor(timeoutSeconds, SECONDS),
-          () -> "Timed out: " + command + "; log: " + log);
+      assertTrue(process.waitFor(timeoutSeconds, SECONDS), () -> "Timed out: "
+          + command
+          + "; log: "
+          + log);
       return process.exitValue();
     } finally {
       process.destroyForcibly();

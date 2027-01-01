@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -16,8 +15,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class FlatHashtableTest {
-
-  /** Self-contained entry: carries its own key (the identity FlatHashtable relies on). */
+  /**
+   * Self-contained entry: carries its own key (the identity FlatHashtable relies on).
+   */
   static final class TestEntry {
     final String key;
 
@@ -35,7 +35,8 @@ class FlatHashtableTest {
   static final class TestEntryStrategy extends FlatHashtable.EntryStrategy<TestEntry, String> {
     static final TestEntryStrategy INSTANCE = new TestEntryStrategy();
 
-    private TestEntryStrategy() {}
+    private TestEntryStrategy() {
+    }
 
     @Override
     public boolean matches(TestEntry entry, String key) {
@@ -44,18 +45,24 @@ class FlatHashtableTest {
 
     @Override
     public long hashOf(TestEntry entry) {
-      return entry.key.hashCode(); // consistent with the default hashKey (key.hashCode())
+      // consistent with the default hashKey (key.hashCode())
+      return entry.key.hashCode();
     }
   }
 
-  /** Non-capturing create strategy (a constructor method ref => singleton-cached, alloc-free). */
+  /**
+   * Non-capturing create strategy (a constructor method ref => singleton-cached, alloc-free).
+   */
   private static final FlatHashtable.CreateStrategy<TestEntry, String> CREATE = TestEntry::new;
 
-  /** All keys/entries hash to slot 0, so inserts chain by linear probing — exercises the probe. */
+  /**
+   * All keys/entries hash to slot 0, so inserts chain by linear probing — exercises the probe.
+   */
   static final class TestCollidingStrategy extends FlatHashtable.EntryStrategy<TestEntry, String> {
     static final TestCollidingStrategy INSTANCE = new TestCollidingStrategy();
 
-    private TestCollidingStrategy() {}
+    private TestCollidingStrategy() {
+    }
 
     @Override
     public long hashKey(String key) {
@@ -81,14 +88,19 @@ class FlatHashtableTest {
    */
   @Test
   void homeFoldsInProcessSeed() {
-    int mask = 63; // 64-slot table
+    // 64-slot table
+    int mask = 63;
     for (long hash : new long[] {0L, 1L, 0x1234_5678_9ABC_DEF0L, -1L, Long.MIN_VALUE}) {
       assertEquals(
-          unseededHome(hash, mask), FlatHashtable.home(hash ^ FlatHashtable.HASH_SEED, mask));
+          unseededHome(hash, mask),
+          FlatHashtable.home(hash ^ FlatHashtable.HASH_SEED, mask)
+      );
     }
   }
 
-  /** {@link FlatHashtable#home} without the seed. */
+  /**
+   * {@link FlatHashtable#home} without the seed.
+   */
   private static int unseededHome(long hash, int mask) {
     long mix = hash * 0x9E3779B97F4A7C15L;
     mix ^= mix >>> 32;
@@ -114,9 +126,11 @@ class FlatHashtableTest {
    */
   static final class TestLastSlotStrategy extends FlatHashtable.EntryStrategy<TestEntry, String> {
     static final TestLastSlotStrategy INSTANCE = new TestLastSlotStrategy();
-    private static final long LAST_SLOT_HASH = hashLandingOn(1, 1); // slot 1 of a 2-slot table
+    // slot 1 of a 2-slot table
+    private static final long LAST_SLOT_HASH = hashLandingOn(1, 1);
 
-    private TestLastSlotStrategy() {}
+    private TestLastSlotStrategy() {
+    }
 
     @Override
     public long hashKey(String key) {
@@ -141,17 +155,22 @@ class FlatHashtableTest {
     final String key;
 
     TestHashedEntry(String key) {
-      super(key.hashCode()); // cache the default hashKey (key.hashCode())
+      // cache the default hashKey (key.hashCode())
+      super(key.hashCode());
       this.key = key;
     }
   }
 
-  /** Strategy for {@link TestHashedEntry}: {@code hashOf} reads the cached hash. */
+  /**
+   * Strategy for {@link TestHashedEntry}: {@code hashOf} reads the cached hash.
+   */
   static final class TestHashedStrategy
-      extends FlatHashtable.EntryStrategy<TestHashedEntry, String> {
+      extends FlatHashtable.EntryStrategy<TestHashedEntry, String>
+  {
     static final TestHashedStrategy INSTANCE = new TestHashedStrategy();
 
-    private TestHashedStrategy() {}
+    private TestHashedStrategy() {
+    }
 
     @Override
     public boolean matches(TestHashedEntry entry, String key) {
@@ -168,10 +187,12 @@ class FlatHashtableTest {
    * Case-insensitive strategy: {@code hashKey} sealed by the CI base, {@code matches} folds case.
    */
   static final class TestCaseInsensitiveStrategy
-      extends FlatHashtable.CaseInsensitiveStringStrategy<TestEntry> {
+      extends FlatHashtable.CaseInsensitiveStringStrategy<TestEntry>
+  {
     static final TestCaseInsensitiveStrategy INSTANCE = new TestCaseInsensitiveStrategy();
 
-    private TestCaseInsensitiveStrategy() {}
+    private TestCaseInsensitiveStrategy() {
+    }
 
     @Override
     public boolean matches(TestEntry entry, String key) {
@@ -199,7 +220,8 @@ class FlatHashtableTest {
   void capacityFor_roundsToPowerOfTwoAtLeastTwiceLimit() {
     assertEquals(2, FlatHashtable.capacityFor(1));
     assertEquals(8, FlatHashtable.capacityFor(4));
-    assertEquals(16, FlatHashtable.capacityFor(6)); // 6*2-1=11 -> 8 -> 16
+    // 6*2-1=11 -> 8 -> 16
+    assertEquals(16, FlatHashtable.capacityFor(6));
   }
 
   @Test
@@ -238,22 +260,26 @@ class FlatHashtableTest {
     // capacityFor(1) == 2 slots.
     TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new);
     assertTrue(
-        FlatHashtable.tryGetOrCreate(table, "k0", TestEntryStrategy.INSTANCE, CREATE) != null);
+        FlatHashtable.tryGetOrCreate(table, "k0", TestEntryStrategy.INSTANCE, CREATE) != null
+    );
     assertTrue(
-        FlatHashtable.tryGetOrCreate(table, "k1", TestEntryStrategy.INSTANCE, CREATE) != null);
+        FlatHashtable.tryGetOrCreate(table, "k1", TestEntryStrategy.INSTANCE, CREATE) != null
+    );
     // Both slots occupied by distinct keys -> a third distinct key finds no room.
     assertNull(FlatHashtable.tryGetOrCreate(table, "k2", TestEntryStrategy.INSTANCE, CREATE));
     // ...but an existing key still resolves even when full.
     assertSame(
         FlatHashtable.get(table, "k0", TestEntryStrategy.INSTANCE),
-        FlatHashtable.tryGetOrCreate(table, "k0", TestEntryStrategy.INSTANCE, CREATE));
+        FlatHashtable.tryGetOrCreate(table, "k0", TestEntryStrategy.INSTANCE, CREATE)
+    );
   }
 
   @Test
   void hashKey_isStableForEqualKeys() {
     assertEquals(
         TestEntryStrategy.INSTANCE.hashKey("route"),
-        TestEntryStrategy.INSTANCE.hashKey(new String("route")));
+        TestEntryStrategy.INSTANCE.hashKey(new String("route"))
+    );
   }
 
   @Test
@@ -268,15 +294,12 @@ class FlatHashtableTest {
 
     assertNotSame(a, b);
     assertNotSame(b, c);
-
     // each resolves via probe-past-occupied + match-after-probe
     assertSame(a, FlatHashtable.get(table, "a", TestCollidingStrategy.INSTANCE));
     assertSame(b, FlatHashtable.get(table, "b", TestCollidingStrategy.INSTANCE));
     assertSame(c, FlatHashtable.get(table, "c", TestCollidingStrategy.INSTANCE));
-
     // existing colliding key: found after probing, no new entry minted
     assertSame(b, FlatHashtable.tryGetOrCreate(table, "b", TestCollidingStrategy.INSTANCE, CREATE));
-
     // absent key: probe past the 3 occupied slots, hit an empty slot -> null
     assertNull(FlatHashtable.get(table, "absent", TestCollidingStrategy.INSTANCE));
   }
@@ -298,11 +321,11 @@ class FlatHashtableTest {
 
   @Test
   void get_returnsNullWhenTableFullAndKeyAbsent() {
-    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new); // 2 slots
+    // 2 slots
+    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new);
     FlatHashtable.tryGetOrCreate(table, "k0", TestCollidingStrategy.INSTANCE, CREATE);
     // fills slots 0 and 1
     FlatHashtable.tryGetOrCreate(table, "k1", TestCollidingStrategy.INSTANCE, CREATE);
-
     // get() probes both occupied slots, wraps back to start -> null (get's full-wrap branch)
     assertNull(FlatHashtable.get(table, "absent", TestCollidingStrategy.INSTANCE));
   }
@@ -327,7 +350,8 @@ class FlatHashtableTest {
 
   @Test
   void insert_returnsFalseWhenFull() {
-    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new); // 2 slots
+    // 2 slots
+    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new);
     assertTrue(FlatHashtable.insert(table, new TestEntry("k0"), TestEntryStrategy.INSTANCE));
     assertTrue(FlatHashtable.insert(table, new TestEntry("k1"), TestEntryStrategy.INSTANCE));
     // no room
@@ -359,7 +383,8 @@ class FlatHashtableTest {
 
   @Test
   void iterator_yieldsEveryEntrySharingTheHash() {
-    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new); // COLLIDING sends all to slot 0
+    // COLLIDING sends all to slot 0
+    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new);
     TestEntry a = FlatHashtable.tryGetOrCreate(table, "a", TestCollidingStrategy.INSTANCE, CREATE);
     TestEntry b = FlatHashtable.tryGetOrCreate(table, "b", TestCollidingStrategy.INSTANCE, CREATE);
     TestEntry c = FlatHashtable.tryGetOrCreate(table, "c", TestCollidingStrategy.INSTANCE, CREATE);
@@ -374,10 +399,10 @@ class FlatHashtableTest {
 
   @Test
   void iterator_filtersOutEntriesWithADifferentHash() {
-    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new); // entries at slot 0, hashOf == 0
+    // entries at slot 0, hashOf == 0
+    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new);
     FlatHashtable.tryGetOrCreate(table, "a", TestCollidingStrategy.INSTANCE, CREATE);
     FlatHashtable.tryGetOrCreate(table, "b", TestCollidingStrategy.INSTANCE, CREATE);
-
     // a hash that shares the entries' home slot (0) but that no stored entry has as its hashOf
     long sameHomeOtherHash = hashLandingOn(0, table.length - 1);
     Iterator<TestEntry> it =
@@ -423,14 +448,16 @@ class FlatHashtableTest {
 
   @Test
   void cursor_yieldsEveryEntrySharingTheHash() {
-    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new); // COLLIDING sends all to slot 0
+    // COLLIDING sends all to slot 0
+    TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new);
     TestEntry a = FlatHashtable.tryGetOrCreate(table, "a", TestCollidingStrategy.INSTANCE, CREATE);
     TestEntry b = FlatHashtable.tryGetOrCreate(table, "b", TestCollidingStrategy.INSTANCE, CREATE);
     TestEntry c = FlatHashtable.tryGetOrCreate(table, "c", TestCollidingStrategy.INSTANCE, CREATE);
 
     assertEquals(
         new HashSet<>(Arrays.asList(a, b, c)),
-        drain(FlatHashtable.cursor(table, 0, TestCollidingStrategy.INSTANCE)));
+        drain(FlatHashtable.cursor(table, 0, TestCollidingStrategy.INSTANCE))
+    );
   }
 
   @Test
@@ -442,7 +469,8 @@ class FlatHashtableTest {
 
     assertEquals(
         new HashSet<>(Arrays.asList(a, b)),
-        drain(FlatHashtable.cursor(table, 0, TestCollidingStrategy.INSTANCE)));
+        drain(FlatHashtable.cursor(table, 0, TestCollidingStrategy.INSTANCE))
+    );
     assertNull(FlatHashtable.cursor(table, 5, TestCollidingStrategy.INSTANCE).next());
   }
 
@@ -459,14 +487,14 @@ class FlatHashtableTest {
 
   @Test
   void entryCursor_yieldsOnlyEntriesWithTheHash() {
-    TestHashEntry[] table = FlatHashtable.create(4, TestHashEntry[]::new); // 8 slots, mask 7
+    // 8 slots, mask 7
+    TestHashEntry[] table = FlatHashtable.create(4, TestHashEntry[]::new);
     TestHashEntry a = new TestHashEntry("a", 0);
     TestHashEntry b = new TestHashEntry("b", 0);
     FlatHashtable.insert(table, a);
     FlatHashtable.insert(table, b);
     // shares the home slot (0) but a different hash -> must be filtered out
     FlatHashtable.insert(table, new TestHashEntry("c", hashLandingOn(0, table.length - 1)));
-
     // 2-arg Entry overload -> the specialized cursor (constant strategy, inlined hashOf)
     assertEquals(new HashSet<>(Arrays.asList(a, b)), drain(FlatHashtable.cursor(table, 0)));
   }
@@ -499,12 +527,14 @@ class FlatHashtableTest {
   void capacityFor_rejectsCardinalityRequiringCapacityAboveMaxInt() {
     // 536870913 at 0.5 needs 2^31 slots, which overflows a signed int -> clear error, not
     // an opaque NegativeArraySizeException from create().
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> FlatHashtable.capacityFor(536870913, FlatHashtable.DEFAULT_LOAD_FACTOR));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> FlatHashtable.capacityFor(268435457, FlatHashtable.LOW_LOAD_FACTOR));
+    assertThrows(IllegalArgumentException.class, () -> FlatHashtable.capacityFor(
+        536870913,
+        FlatHashtable.DEFAULT_LOAD_FACTOR
+    ));
+    assertThrows(IllegalArgumentException.class, () -> FlatHashtable.capacityFor(
+        268435457,
+        FlatHashtable.LOW_LOAD_FACTOR
+    ));
   }
 
   @Test
@@ -542,7 +572,8 @@ class FlatHashtableTest {
 
   @Test
   void resize_entryFlavor_growsAndKeepsEveryEntryFindable() {
-    TestHashedEntry[] table = FlatHashtable.create(4, TestHashedEntry[]::new); // 8 slots, 2 entries
+    // 8 slots, 2 entries
+    TestHashedEntry[] table = FlatHashtable.create(4, TestHashedEntry[]::new);
     FlatHashtable.insert(table, new TestHashedEntry("a"));
     FlatHashtable.insert(table, new TestHashedEntry("b"));
 
@@ -554,13 +585,18 @@ class FlatHashtableTest {
 
   @Test
   void resizingInsert_generalFlavor_growsPastCapacityAndReturnsTheTable() {
-    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new); // 2 slots
+    // 2 slots
+    TestEntry[] table = FlatHashtable.create(1, TestEntry[]::new);
     for (int i = 0; i < 10; ++i) {
-      table =
-          FlatHashtable.resizingInsert(
-              table, new TestEntry("k" + i), TestEntryStrategy.INSTANCE, TestEntry[]::new);
+      table = FlatHashtable.resizingInsert(
+          table,
+          new TestEntry("k" + i),
+          TestEntryStrategy.INSTANCE,
+          TestEntry[]::new
+      );
     }
-    assertTrue(table.length >= 16); // grew from 2 to hold 10 at load factor <= 0.5
+    // grew from 2 to hold 10 at load factor <= 0.5
+    assertTrue(table.length >= 16);
     for (int i = 0; i < 10; ++i) {
       assertEquals("k" + i, FlatHashtable.get(table, "k" + i, TestEntryStrategy.INSTANCE).key);
     }
@@ -568,10 +604,14 @@ class FlatHashtableTest {
 
   @Test
   void resizingInsert_entryFlavor_growsPastCapacityAndReturnsTheTable() {
-    TestHashedEntry[] table = FlatHashtable.create(1, TestHashedEntry[]::new); // 2 slots
+    // 2 slots
+    TestHashedEntry[] table = FlatHashtable.create(1, TestHashedEntry[]::new);
     for (int i = 0; i < 10; ++i) {
-      table =
-          FlatHashtable.resizingInsert(table, new TestHashedEntry("k" + i), TestHashedEntry[]::new);
+      table = FlatHashtable.resizingInsert(
+          table,
+          new TestHashedEntry("k" + i),
+          TestHashedEntry[]::new
+      );
     }
     assertTrue(table.length >= 16);
     for (int i = 0; i < 10; ++i) {
@@ -579,7 +619,9 @@ class FlatHashtableTest {
     }
   }
 
-  /** Entry with an explicitly-set cached hash — lets a test force a shared-hash bucket. */
+  /**
+   * Entry with an explicitly-set cached hash — lets a test force a shared-hash bucket.
+   */
   static final class TestHashEntry extends FlatHashtable.Entry {
     final String key;
 
@@ -610,7 +652,8 @@ class FlatHashtableTest {
 
   @Test
   void entryIterator_filtersOutEntriesWithADifferentHash() {
-    TestHashEntry[] table = FlatHashtable.create(4, TestHashEntry[]::new); // 8 slots, mask 7
+    // 8 slots, mask 7
+    TestHashEntry[] table = FlatHashtable.create(4, TestHashEntry[]::new);
     FlatHashtable.insert(table, new TestHashEntry("a", 0));
     FlatHashtable.insert(table, new TestHashEntry("b", 0));
     // shares the home slot (0) but a different hash -> must be filtered out
@@ -637,22 +680,35 @@ class FlatHashtableTest {
   @Test
   void caseInsensitiveStrategy_matchesRegardlessOfCase() {
     TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new);
-    TestEntry stored =
-        FlatHashtable.tryGetOrCreate(
-            table, "Content-Type", TestCaseInsensitiveStrategy.INSTANCE, CREATE);
-
+    TestEntry stored = FlatHashtable.tryGetOrCreate(
+        table,
+        "Content-Type",
+        TestCaseInsensitiveStrategy.INSTANCE,
+        CREATE
+    );
     // Look-ups in any case resolve to the same stored entry, allocation-free.
     assertSame(
-        stored, FlatHashtable.get(table, "content-type", TestCaseInsensitiveStrategy.INSTANCE));
+        stored,
+        FlatHashtable.get(table, "content-type", TestCaseInsensitiveStrategy.INSTANCE)
+    );
     assertSame(
-        stored, FlatHashtable.get(table, "CONTENT-TYPE", TestCaseInsensitiveStrategy.INSTANCE));
+        stored,
+        FlatHashtable.get(table, "CONTENT-TYPE", TestCaseInsensitiveStrategy.INSTANCE)
+    );
     assertSame(
-        stored, FlatHashtable.get(table, "cOnTeNt-TyPe", TestCaseInsensitiveStrategy.INSTANCE));
+        stored,
+        FlatHashtable.get(table, "cOnTeNt-TyPe", TestCaseInsensitiveStrategy.INSTANCE)
+    );
     // tryGetOrCreate with a differently-cased key does not mint a second entry.
     assertSame(
         stored,
         FlatHashtable.tryGetOrCreate(
-            table, "CONTENT-TYPE", TestCaseInsensitiveStrategy.INSTANCE, CREATE));
+            table,
+            "CONTENT-TYPE",
+            TestCaseInsensitiveStrategy.INSTANCE,
+            CREATE
+        )
+    );
     assertNull(FlatHashtable.get(table, "content-length", TestCaseInsensitiveStrategy.INSTANCE));
   }
 
@@ -666,8 +722,10 @@ class FlatHashtableTest {
    */
   @Test
   void caseInsensitiveStrategy_doesNotFalseMissOnSupplementaryCasePair() {
-    String s1 = new String(Character.toChars(0x10400)); // DESERET CAPITAL LETTER LONG I
-    String s2 = new String(Character.toChars(0x10428)); // DESERET SMALL LETTER LONG I
+    // DESERET CAPITAL LETTER LONG I
+    String s1 = new String(Character.toChars(0x10400));
+    // DESERET SMALL LETTER LONG I
+    String s2 = new String(Character.toChars(0x10428));
     TestEntry[] table = FlatHashtable.create(4, TestEntry[]::new);
     TestEntry stored =
         FlatHashtable.tryGetOrCreate(table, s1, TestCaseInsensitiveStrategy.INSTANCE, CREATE);

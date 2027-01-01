@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import datadog.trace.api.civisibility.domain.JavaAgent;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
@@ -40,7 +39,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 public class MavenUtilsTest extends AbstractMavenTest {
-
   private static final Configuration FREEMARKER = new Configuration(Configuration.VERSION_2_3_30);
 
   static {
@@ -63,22 +61,29 @@ public class MavenUtilsTest extends AbstractMavenTest {
         Arguments.of(new ComparableVersion("3.5.0"), new ComparableVersion("3.6.3")),
         Arguments.of(
             new ComparableVersion(getLatestMavenSurefireVersion()),
-            new ComparableVersion("3.6.3")));
+            new ComparableVersion("3.6.3")
+        )
+    );
   }
 
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetMojoConfigValueReturnsNullIfValueNotSet(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetMojoConfigValueReturnsNullIfValueNotSet,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetMojoConfigValueReturnsNullIfValueNotSet(ExecutionEvent executionEvent) {
@@ -95,16 +100,21 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetMojoConfigValueReturnsConfiguredValue(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetMojoConfigValueReturnsConfiguredValue,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetMojoConfigValueReturnsConfiguredValue(ExecutionEvent executionEvent) {
@@ -121,20 +131,26 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetMojoConfigValueResolvesPropertyPlaceholders(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetMojoConfigValueResolvesPropertyPlaceholders,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetMojoConfigValueResolvesPropertyPlaceholders(
-      ExecutionEvent executionEvent) {
+      ExecutionEvent executionEvent
+  ) {
     MojoExecution mojoExecution = executionEvent.getMojoExecution();
     if (!MavenUtils.isTestExecution(mojoExecution)) {
       return false;
@@ -149,21 +165,27 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetMojoConfigValueResolvesPropertiesSuppliedViaCmdLine(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetMojoConfigValueResolvesPropertiesSuppliedViaCmdLine,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion),
-        "-Dsurefire.parallel.timeout=112233");
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        ),
+        "-Dsurefire.parallel.timeout=112233"
+    );
   }
 
   private boolean assertGetMojoConfigValueResolvesPropertiesSuppliedViaCmdLine(
-      ExecutionEvent executionEvent) {
+      ExecutionEvent executionEvent
+  ) {
     MojoExecution mojoExecution = executionEvent.getMojoExecution();
     if (!MavenUtils.isTestExecution(mojoExecution)) {
       return false;
@@ -178,16 +200,21 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetArgLineResolvesLatePropertyPlaceholders(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetArgLineResolvesLatePropertyPlaceholders,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetArgLineResolvesLatePropertyPlaceholders(ExecutionEvent executionEvent) {
@@ -205,11 +232,13 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetJacocoAgent(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(this::assertGetJacocoAgent, "samplePomJacoco.xml", "test");
   }
 
@@ -229,47 +258,46 @@ public class MavenUtilsTest extends AbstractMavenTest {
 
   @Test
   public void testGetJacocoAgentFallsBackToDedicatedJacocoProperty() throws Exception {
-    executeMaven(
-        executionEvent -> {
-          MojoExecution mojoExecution = executionEvent.getMojoExecution();
-          if (!MavenUtils.isTestExecution(mojoExecution)) {
-            return false;
-          }
-          MavenSession session = executionEvent.getSession();
-          MavenProject project = executionEvent.getProject();
+    executeMaven(executionEvent -> {
+      MojoExecution mojoExecution = executionEvent.getMojoExecution();
+      if (!MavenUtils.isTestExecution(mojoExecution)) {
+        return false;
+      }
+      MavenSession session = executionEvent.getSession();
+      MavenProject project = executionEvent.getProject();
 
-          assertNull(MavenUtils.getJacocoAgent(session, project, mojoExecution));
+      assertNull(MavenUtils.getJacocoAgent(session, project, mojoExecution));
+      // A non-JaCoCo -javaagent without '=' must not mask the dedicated JaCoCo property
+      mojoExecution.setConfiguration(MavenUtils.setXmlConfigurationValue(
+          "-javaagent:/tmp/other-agent.jar -Dfoo=bar",
+          mojoExecution.getConfiguration(),
+          "argLine"
+      ));
+      project
+        .getProperties()
+        .setProperty(
+            MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
+            "-javaagent:/tmp/org.jacoco.agent-0.8.16-runtime.jar=destfile=/tmp/jacoco.exec"
+        );
 
-          // A non-JaCoCo -javaagent without '=' must not mask the dedicated JaCoCo property
-          mojoExecution.setConfiguration(
-              MavenUtils.setXmlConfigurationValue(
-                  "-javaagent:/tmp/other-agent.jar -Dfoo=bar",
-                  mojoExecution.getConfiguration(),
-                  "argLine"));
-          project
-              .getProperties()
-              .setProperty(
-                  MavenProjectConfigurator.JACOCO_ARG_LINE_PROPERTY,
-                  "-javaagent:/tmp/org.jacoco.agent-0.8.16-runtime.jar=destfile=/tmp/jacoco.exec");
-
-          JavaAgent jacocoAgent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
-          assertNotNull(jacocoAgent);
-          assertEquals("/tmp/org.jacoco.agent-0.8.16-runtime.jar", jacocoAgent.getPath());
-          assertEquals("destfile=/tmp/jacoco.exec", jacocoAgent.getArguments());
-          return true;
-        },
-        "sampleProjectSurefireArgLine/pom.xml",
-        "test");
+      JavaAgent jacocoAgent = MavenUtils.getJacocoAgent(session, project, mojoExecution);
+      assertNotNull(jacocoAgent);
+      assertEquals("/tmp/org.jacoco.agent-0.8.16-runtime.jar", jacocoAgent.getPath());
+      assertEquals("destfile=/tmp/jacoco.exec", jacocoAgent.getArguments());
+      return true;
+    }, "sampleProjectSurefireArgLine/pom.xml", "test");
   }
 
   @Test
   public void testParseAndExtractJacocoAgentHandlesQuotesWhitespaceAndOtherAgents() {
     assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar -Dfoo=bar"));
     assertNull(MavenUtils.parseJacocoAgent("-javaagent:/tmp/other-agent.jar=opt=jacoco"));
-    assertNull(
-        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar -Dfoo=1"));
-    assertNull(
-        MavenUtils.parseJacocoAgent("-javaagent:/work/jacoco-demo/tools/other-agent.jar=opt=1"));
+    assertNull(MavenUtils.parseJacocoAgent(
+        "-javaagent:/work/jacoco-demo/tools/other-agent.jar -Dfoo=1"
+    ));
+    assertNull(MavenUtils.parseJacocoAgent(
+        "-javaagent:/work/jacoco-demo/tools/other-agent.jar=opt=1"
+    ));
 
     JavaAgent optionless =
         MavenUtils.parseJacocoAgent("-Dfoo=bar\n\t-javaagent:/tmp/org.jacoco.agent-runtime.jar");
@@ -278,10 +306,12 @@ public class MavenUtilsTest extends AbstractMavenTest {
     assertNull(optionless.getArguments());
 
     String quotedArgLine =
-        "\"-javaagent:/my path/org.jacoco.agent-0.8.16-runtime.jar=destfile=/my path/jacoco.exec\" -Dother=1";
+        "\"-javaagent:/my path/org.jacoco.agent-0.8.16-runtime.jar=destfile=/my "
+        + "path/jacoco.exec\" -Dother=1";
     assertEquals(
         "\"-javaagent:/my path/org.jacoco.agent-0.8.16-runtime.jar=destfile=/my path/jacoco.exec\"",
-        MavenUtils.extractJacocoAgentArg(quotedArgLine));
+        MavenUtils.extractJacocoAgentArg(quotedArgLine)
+    );
     JavaAgent quoted = MavenUtils.parseJacocoAgent(quotedArgLine);
     assertNotNull(quoted);
     assertEquals("/my path/org.jacoco.agent-0.8.16-runtime.jar", quoted.getPath());
@@ -298,26 +328,30 @@ public class MavenUtilsTest extends AbstractMavenTest {
         createAgentJar(jacocoDir.resolve("jacoco-helper.jar"), "com.example.HelperAgent");
     assertNull(
         MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedNamedJacoco.toAbsolutePath()),
-        "Non-JaCoCo JAR on disk must not match even if its filename contains jacoco");
+        "Non-JaCoCo JAR on disk must not match even if its filename contains jacoco"
+    );
 
     Path unrelatedInJacocoDir =
         createAgentJar(jacocoDir.resolve("other-agent.jar"), "com.example.OtherAgent");
     assertNull(
         MavenUtils.parseJacocoAgent("-javaagent:" + unrelatedInJacocoDir.toAbsolutePath()),
-        "Unrelated JAR in a jacoco* directory must not match");
+        "Unrelated JAR in a jacoco* directory must not match"
+    );
 
-    Path renamedJacoco =
-        createAgentJar(
-            tempDir.resolve("custom-coverage.jar"), "org.jacoco.agent.rt.internal_c6d9594.PreMain");
+    Path renamedJacoco = createAgentJar(
+        tempDir.resolve("custom-coverage.jar"),
+        "org.jacoco.agent.rt.internal_c6d9594.PreMain"
+    );
     JavaAgent detectedAbsolute =
         MavenUtils.parseJacocoAgent("-javaagent:" + renamedJacoco.toAbsolutePath());
     assertNotNull(detectedAbsolute, "Renamed JaCoCo JAR on disk should be detected via manifest");
     assertEquals(renamedJacoco.toAbsolutePath().toString(), detectedAbsolute.getPath());
     assertNull(detectedAbsolute.getArguments());
 
-    JavaAgent detectedRelative =
-        MavenUtils.parseJacocoAgent(
-            "-javaagent:custom-coverage.jar=destfile=jacoco.exec", tempDir.toFile());
+    JavaAgent detectedRelative = MavenUtils.parseJacocoAgent(
+        "-javaagent:custom-coverage.jar=destfile=jacoco.exec",
+        tempDir.toFile()
+    );
     assertNotNull(detectedRelative, "Relative renamed JaCoCo JAR should be resolved via baseDir");
     assertEquals("custom-coverage.jar", detectedRelative.getPath());
     assertEquals("destfile=jacoco.exec", detectedRelative.getArguments());
@@ -327,8 +361,7 @@ public class MavenUtilsTest extends AbstractMavenTest {
     Manifest manifest = new Manifest();
     manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     manifest.getMainAttributes().putValue("Premain-Class", premainClass);
-    try (JarOutputStream jos =
-        new JarOutputStream(new FileOutputStream(jarPath.toFile()), manifest)) {
+    try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jarPath.toFile()), manifest)) {
       jos.flush();
     }
     return jarPath;
@@ -337,16 +370,21 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetEffectiveJvmFallbackUsesJvmProperty(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetEffectiveJvmFallbackUsesJvmProperty,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetEffectiveJvmFallbackUsesJvmProperty(ExecutionEvent executionEvent) {
@@ -363,11 +401,13 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetEffectiveJvmFallbackUsesToolchains(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     assumeTrue(surefirePluginVersion.compareTo(SUREFIRE_3_0_0) >= 0);
     assumeTrue(getCurrentMavenVersion().compareTo(MAVEN_3_3_1) >= 0);
 
@@ -376,9 +416,12 @@ public class MavenUtilsTest extends AbstractMavenTest {
         this::assertGetEffectiveJvmFallbackUsesToolchains,
         "samplePomToolchains.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion),
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        ),
         "--global-toolchains",
-        toolchainsFile.getAbsolutePath());
+        toolchainsFile.getAbsolutePath()
+    );
   }
 
   private boolean assertGetEffectiveJvmFallbackUsesToolchains(ExecutionEvent executionEvent) {
@@ -399,7 +442,9 @@ public class MavenUtilsTest extends AbstractMavenTest {
    * toolchains template, substituting the path to the real my-jdk-home directory.
    */
   private static File createToolchainsFile()
-      throws URISyntaxException, IOException, TemplateException {
+      throws URISyntaxException,
+      IOException,
+      TemplateException {
     File toolchainJdkHome = new File(MavenUtilsTest.class.getResource("my-jdk-home").toURI());
     Map<String, String> replacements =
         Collections.singletonMap("my_jdk_home_path", toolchainJdkHome.getAbsolutePath());
@@ -415,16 +460,21 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetForkedJvmPath(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetForkedJvmPath,
         "samplePomJacoco.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetForkedJvmPath(ExecutionEvent executionEvent) {
@@ -442,16 +492,21 @@ public class MavenUtilsTest extends AbstractMavenTest {
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetClasspath(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetClasspath,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private void assertClasspath(Collection<Path> classpath, String... suffixes) {
@@ -460,8 +515,11 @@ public class MavenUtilsTest extends AbstractMavenTest {
 
     for (String suffix : suffixes) {
       assertFalse(
-          classpath.stream().noneMatch(c -> c.toString().endsWith(suffix)),
-          "Missing entry: " + suffix);
+          classpath
+            .stream()
+            .noneMatch(c -> c.toString().endsWith(suffix)),
+          "Missing entry: " + suffix
+      );
     }
   }
 
@@ -479,28 +537,35 @@ public class MavenUtilsTest extends AbstractMavenTest {
         "/classes",
         "/junit-4.13.2.jar",
         "/hamcrest-core-1.3.jar",
-        "/commons-lang3-3.17.0.jar");
+        "/commons-lang3-3.17.0.jar"
+    );
     return true;
   }
 
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetClasspathConsidersAdditionalClasspathDependencies(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     assumeTrue(surefirePluginVersion.compareTo(SUREFIRE_3_2_0) >= 0);
     executeMaven(
         this::assertGetClasspathConsidersAdditionalClasspathDependencies,
         "samplePomAdditionalClasspathDependencies.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetClasspathConsidersAdditionalClasspathDependencies(
-      ExecutionEvent executionEvent) {
+      ExecutionEvent executionEvent
+  ) {
     MojoExecution mojoExecution = executionEvent.getMojoExecution();
     if (!MavenUtils.isTestExecution(mojoExecution)) {
       return false;
@@ -514,27 +579,34 @@ public class MavenUtilsTest extends AbstractMavenTest {
         "/classes",
         "/junit-4.13.2.jar",
         "/hamcrest-core-1.3.jar",
-        "/commons-io-2.16.1.jar");
+        "/commons-io-2.16.1.jar"
+    );
     return true;
   }
 
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetClasspathConsidersAdditionalClasspathElements(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetClasspathConsidersAdditionalClasspathElements,
         "samplePomAdditionalClasspathElements.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetClasspathConsidersAdditionalClasspathElements(
-      ExecutionEvent executionEvent) {
+      ExecutionEvent executionEvent
+  ) {
     MojoExecution mojoExecution = executionEvent.getMojoExecution();
     if (!MavenUtils.isTestExecution(mojoExecution)) {
       return false;
@@ -549,23 +621,29 @@ public class MavenUtilsTest extends AbstractMavenTest {
         "/junit-4.13.2.jar",
         "/hamcrest-core-1.3.jar",
         "/path/to/additional/classpath/element",
-        "/path/to/another/additional/classpath/element");
+        "/path/to/another/additional/classpath/element"
+    );
     return true;
   }
 
   @ParameterizedTest
   @MethodSource("surefireVersions")
   public void testGetContainer(
-      ComparableVersion surefirePluginVersion, ComparableVersion minRequiredMavenVersion)
-      throws Exception {
+      ComparableVersion surefirePluginVersion,
+      ComparableVersion minRequiredMavenVersion
+  ) throws Exception {
     assumeTrue(
         minRequiredMavenVersion.compareTo(getCurrentMavenVersion()) <= 0,
-        "Newer maven version required to run chosen version of Surefire plugin");
+        "Newer maven version required to run chosen version of Surefire plugin"
+    );
     executeMaven(
         this::assertGetContainer,
         "samplePom.xml",
         String.format(
-            "org.apache.maven.plugins:maven-surefire-plugin:%s:test", surefirePluginVersion));
+            "org.apache.maven.plugins:maven-surefire-plugin:%s:test",
+            surefirePluginVersion
+        )
+    );
   }
 
   private boolean assertGetContainer(ExecutionEvent executionEvent) {

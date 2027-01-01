@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.api.DDTags;
@@ -63,7 +62,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import scala.Function0;
 import scala.Option;
 
-/** Versioned behavior coverage for independent Spark application traces. */
+/**
+ * Versioned behavior coverage for independent Spark application traces.
+ */
 @WithConfig(key = DATA_JOBS_ENABLED, value = "true")
 @WithConfig(key = DATA_JOBS_OPENLINEAGE_ENABLED, value = "true")
 @WithConfig(key = "integration.spark.enabled", value = "true")
@@ -129,8 +130,9 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   void listenerKeepsItsConstructionTimeMode() throws Exception {
     SparkSession spark = newSession("fixed-listener-mode", false, true);
     OpenlineageParentContext external =
-        OpenlineageParentContext.from(spark.sparkContext().getConf())
-            .orElseThrow(AssertionError::new);
+        OpenlineageParentContext
+      .from(spark.sparkContext().getConf())
+      .orElseThrow(AssertionError::new);
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, "false");
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, "false");
 
@@ -164,7 +166,9 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(application.getSpanId(), sql.getParentId());
     assertEquals(sql.getSpanId(), job.getParentId());
     assertFalse(stages.isEmpty());
-    assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));
+    assertTrue(stages
+      .stream()
+      .allMatch(s -> s.getParentId() == job.getSpanId()));
   }
 
   @Test
@@ -194,7 +198,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   @ParameterizedTest(name = "forwarding: dedicated={0}, experimental={1}, parent={2}")
   @CsvSource({"true, false, true", "true, false, false", "false, true, true", "false, true, false"})
   void forwardsReservedTraceIdBeforeBatchWork(
-      boolean dedicated, boolean experimental, boolean openLineage) throws Exception {
+      boolean dedicated,
+      boolean experimental,
+      boolean openLineage
+  ) throws Exception {
     injectSysConfig(DATA_JOBS_SPARK_SPAN_LINKS_ENABLED, Boolean.toString(dedicated));
     injectSysConfig(DATA_JOBS_EXPERIMENTAL_FEATURES_ENABLED, Boolean.toString(experimental));
     RecordingSparkListener openLineageListener = new RecordingSparkListener();
@@ -230,13 +237,18 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(0, application.getParentId());
     assertEquals(application.getSpanId(), job.getParentId());
     assertEquals(2, stages.size());
-    assertTrue(stages.stream().allMatch(stage -> stage.getParentId() == job.getSpanId()));
-    assertTrue(trace.stream().allMatch(span -> span.getTraceId().equals(forwardedTraceId)));
+    assertTrue(stages
+      .stream()
+      .allMatch(stage -> stage.getParentId() == job.getSpanId()));
+    assertTrue(trace
+      .stream()
+      .allMatch(span -> span.getTraceId().equals(forwardedTraceId)));
     assertTrue(runTags.contains("_dd.ol_intake.emit_spans:false"));
     if (openLineage) {
       OpenlineageParentContext external =
-          OpenlineageParentContext.from(spark.sparkContext().getConf())
-              .orElseThrow(AssertionError::new);
+          OpenlineageParentContext
+        .from(spark.sparkContext().getConf())
+        .orElseThrow(AssertionError::new);
       assertNotEquals(external.getTraceId(), application.getTraceId());
       assertLink(application, external.getTraceId(), external.getSpanId());
     } else {
@@ -265,10 +277,12 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   void databricksForwardsTheOpenLineageParentTraceId() throws Exception {
     SparkSession spark = newSession("databricks-openlineage-identity", true, true);
     assertEquals(
-        OpenlineageParentContext.from(spark.sparkContext().getConf())
-            .orElseThrow(AssertionError::new)
-            .getTraceId(),
-        AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage());
+        OpenlineageParentContext
+          .from(spark.sparkContext().getConf())
+          .orElseThrow(AssertionError::new)
+          .getTraceId(),
+        AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage()
+    );
     stopCurrentSession();
   }
 
@@ -280,7 +294,6 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     setDatabricksTask(spark, "1234", "5678", "9012");
     spark.range(0, 10).coalesce(1).count();
     stopCurrentSession();
-
     // [spark.sql, spark.job, spark.stage...], then [spark.application]
     writer.waitForTraces(2);
     assertEquals(2, writer.size());
@@ -288,7 +301,6 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     DDSpan application = assertTaskRunApplication(allSpans, "9012");
     DDSpan sql = onlySpan(allSpans, "spark.sql");
     DDSpan job = onlySpan(allSpans, "spark.job");
-
     // A successful SQL execution ends with an empty error message from Spark 3.4
     assertFalse(application.isError());
 
@@ -379,7 +391,8 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     stopCurrentSession();
     assertEquals(0, writer.size());
     listener.onJobEnd(
-        new SparkListenerJobEnd(9001, System.currentTimeMillis(), JobSucceeded$.MODULE$));
+        new SparkListenerJobEnd(9001, System.currentTimeMillis(), JobSucceeded$.MODULE$)
+    );
 
     List<DDSpan> trace = waitForSingleTrace();
     DDSpan application = onlySpan(trace, "spark.application");
@@ -395,7 +408,6 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     setDatabricksTask(spark, "1234", "5678", "9013");
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
-
     // Each run reports [spark.job, spark.stage...], then [spark.application]
     writer.waitForTraces(4);
     assertEquals(4, writer.size());
@@ -404,26 +416,31 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(2, spans(allSpans, "spark.job").size());
     for (String taskRunId : Arrays.asList("9012", "9013")) {
       DDSpan application = assertTaskRunApplication(allSpans, taskRunId);
-      List<DDSpan> trace =
-          allSpans.stream()
-              .filter(span -> span.getTraceId().equals(application.getTraceId()))
-              .collect(Collectors.toList());
+      List<DDSpan> trace = allSpans
+        .stream()
+        .filter(span -> span.getTraceId().equals(application.getTraceId()))
+        .collect(Collectors.toList());
       DDSpan job = onlySpan(trace, "spark.job");
       List<DDSpan> stages = spans(trace, "spark.stage");
 
       assertEquals(application.getSpanId(), job.getParentId());
       assertFalse(stages.isEmpty());
-      assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));
+      assertTrue(stages
+        .stream()
+        .allMatch(s -> s.getParentId() == job.getSpanId()));
     }
   }
 
-  /** Asserts the shape of the one task-run application span reported for {@code taskRunId}. */
+  /**
+   * Asserts the shape of the one task-run application span reported for {@code taskRunId}.
+   */
   private static DDSpan assertTaskRunApplication(List<DDSpan> spans, String taskRunId) {
-    List<DDSpan> matches =
-        spans(spans, "spark.application").stream()
-            .filter(span -> taskRunId.equals(String.valueOf(span.getTag("databricks_task_run_id"))))
-            .collect(Collectors.toList());
-    assertEquals(1, matches.size(), "expected exactly one spark.application span for " + taskRunId);
+    List<DDSpan> matches = spans(spans, "spark.application")
+      .stream()
+      .filter(span -> taskRunId.equals(String.valueOf(span.getTag("databricks_task_run_id"))))
+      .collect(Collectors.toList());
+    assertEquals(1, matches.size(), "expected exactly one spark.application span for "
+        + taskRunId);
     DDSpan application = matches.get(0);
     DatabricksParentContext task = new DatabricksParentContext("1234", "5678", taskRunId, 0);
 
@@ -431,7 +448,9 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertNotEquals(task.getTraceId(), application.getTraceId());
     assertLink(application, task.getTraceId(), task.getSpanId());
     assertEquals(
-        "databricks_task_run", String.valueOf(application.getTag("_dd.spark.application_scope")));
+        "databricks_task_run",
+        String.valueOf(application.getTag("_dd.spark.application_scope"))
+    );
     assertEquals("shutdown", String.valueOf(application.getTag("_dd.spark.run_close_reason")));
     return application;
   }
@@ -439,8 +458,9 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   private void assertOpenLineageMode(boolean enabled) throws Exception {
     SparkSession spark = newSession("flag-mode-" + enabled, false, true);
     OpenlineageParentContext external =
-        OpenlineageParentContext.from(spark.sparkContext().getConf())
-            .orElseThrow(AssertionError::new);
+        OpenlineageParentContext
+      .from(spark.sparkContext().getConf())
+      .orElseThrow(AssertionError::new);
     DDTraceId forwardedTraceId = AbstractDatadogSparkListener.listener.getTraceIdForOpenLineage();
     TestSparkComputation.generateTestSparkComputation(spark);
     stopCurrentSession();
@@ -453,8 +473,12 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     assertEquals(forwardedTraceId, application.getTraceId());
     assertEquals(application.getSpanId(), job.getParentId());
     assertFalse(stages.isEmpty());
-    assertTrue(stages.stream().allMatch(s -> s.getParentId() == job.getSpanId()));
-    assertTrue(trace.stream().allMatch(s -> s.getTraceId().equals(application.getTraceId())));
+    assertTrue(stages
+      .stream()
+      .allMatch(s -> s.getParentId() == job.getSpanId()));
+    assertTrue(trace
+      .stream()
+      .allMatch(s -> s.getTraceId().equals(application.getTraceId())));
     if (enabled) {
       assertEquals(0, application.getParentId());
       assertNotEquals(external.getTraceId(), application.getTraceId());
@@ -467,26 +491,26 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private SparkSession newSession(String appName, boolean databricks, boolean openLineage) {
-    SparkSession.Builder builder =
-        SparkSession.builder()
-            .master("local[2]")
-            .appName(appName)
-            .config("spark.default.parallelism", "2")
-            .config("spark.sql.shuffle.partitions", "2")
-            .config("spark.ui.enabled", "false");
+    SparkSession.Builder builder = SparkSession
+      .builder()
+      .master("local[2]")
+      .appName(appName)
+      .config("spark.default.parallelism", "2")
+      .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.ui.enabled", "false");
     if (databricks) {
       builder
-          .config("spark.databricks.sparkContextId", "test-context")
-          .config("spark.databricks.clusterUsageTags.clusterName", "job-1234-run-5678-Job_cluster");
+        .config("spark.databricks.sparkContextId", "test-context")
+        .config("spark.databricks.clusterUsageTags.clusterName", "job-1234-run-5678-Job_cluster");
     }
     if (openLineage) {
       builder
-          .config("spark.openlineage.parentRunId", PARENT_RUN_ID)
-          .config("spark.openlineage.parentJobNamespace", "default")
-          .config("spark.openlineage.parentJobName", "parent-job")
-          .config("spark.openlineage.rootParentRunId", ROOT_PARENT_RUN_ID)
-          .config("spark.openlineage.rootParentJobNamespace", "default")
-          .config("spark.openlineage.rootParentJobName", "root-job");
+        .config("spark.openlineage.parentRunId", PARENT_RUN_ID)
+        .config("spark.openlineage.parentJobNamespace", "default")
+        .config("spark.openlineage.parentJobName", "parent-job")
+        .config("spark.openlineage.rootParentRunId", ROOT_PARENT_RUN_ID)
+        .config("spark.openlineage.rootParentJobNamespace", "default")
+        .config("spark.openlineage.rootParentJobName", "root-job");
     }
     currentSession = builder.getOrCreate();
     return currentSession;
@@ -509,9 +533,10 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private static List<DDSpan> spans(List<DDSpan> spans, String operationName) {
-    return spans.stream()
-        .filter(span -> operationName.contentEquals(span.getOperationName()))
-        .collect(Collectors.toList());
+    return spans
+      .stream()
+      .filter(span -> operationName.contentEquals(span.getOperationName()))
+      .collect(Collectors.toList());
   }
 
   private static DDSpan onlySpan(List<DDSpan> spans, String operationName) {
@@ -528,18 +553,26 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
   }
 
   private static void setDatabricksTask(
-      SparkSession spark, String jobId, String jobRunId, String taskRunId) {
+      SparkSession spark,
+      String jobId,
+      String jobRunId,
+      String taskRunId
+  ) {
     spark.sparkContext().setLocalProperty("spark.databricks.job.id", jobId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.parentRunId", jobRunId);
     spark.sparkContext().setLocalProperty("spark.databricks.job.runId", taskRunId);
   }
 
-  /** {@code SparkListenerSQLExecutionEnd.errorMessage} exists from Spark 3.4. */
+  /**
+   * {@code SparkListenerSQLExecutionEnd.errorMessage} exists from Spark 3.4.
+   */
   private static void assumeSqlExecutionEndHasErrorMessage() {
     assumeTrue(
-        Arrays.stream(SparkListenerSQLExecutionEnd.class.getConstructors())
-            .anyMatch(constructor -> constructor.getParameterCount() >= 3),
-        "SparkListenerSQLExecutionEnd has no errorMessage before Spark 3.4");
+        Arrays
+          .stream(SparkListenerSQLExecutionEnd.class.getConstructors())
+          .anyMatch(constructor -> constructor.getParameterCount() >= 3),
+        "SparkListenerSQLExecutionEnd has no errorMessage before Spark 3.4"
+    );
   }
 
   /**
@@ -551,17 +584,20 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     QueryExecution queryExecution = spark.range(0, 10).coalesce(1).queryExecution();
     Function0<Object> body =
         () -> {
-          queryExecution.toRdd().count();
-          throw new IllegalStateException(failure);
-        };
+      queryExecution.toRdd().count();
+      throw new IllegalStateException(failure);
+    };
     // The signature differs on the Spark 2.4 compile classpath
-    Method withNewExecutionId =
-        SQLExecution$.MODULE$
-            .getClass()
-            .getMethod("withNewExecutionId", QueryExecution.class, Option.class, Function0.class);
+    Method withNewExecutionId = SQLExecution$.MODULE$
+      .getClass()
+      .getMethod("withNewExecutionId", QueryExecution.class, Option.class, Function0.class);
     try {
       withNewExecutionId.invoke(
-          SQLExecution$.MODULE$, queryExecution, Option.apply("driver-failure"), body);
+          SQLExecution$.MODULE$,
+          queryExecution,
+          Option.apply("driver-failure"),
+          body
+      );
       fail("expected the SQL execution to fail");
     } catch (InvocationTargetException e) {
       assertEquals(failure, e.getCause().getMessage());
@@ -574,12 +610,12 @@ public abstract class AbstractSparkSpanLinksTest extends AbstractInstrumentation
     try {
       for (Constructor<?> constructor : SparkListenerJobStart.class.getConstructors()) {
         if (constructor.getParameterCount() == 4) {
-          return (SparkListenerJobStart)
-              constructor.newInstance(
-                  jobId,
-                  System.currentTimeMillis(),
-                  scala.collection.immutable.Nil$.MODULE$,
-                  new Properties());
+          return (SparkListenerJobStart) constructor.newInstance(
+              jobId,
+              System.currentTimeMillis(),
+              scala.collection.immutable.Nil$.MODULE$,
+              new Properties()
+          );
         }
       }
     } catch (ReflectiveOperationException e) {

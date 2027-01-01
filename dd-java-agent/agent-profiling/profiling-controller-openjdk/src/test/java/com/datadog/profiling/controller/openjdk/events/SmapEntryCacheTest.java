@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import datadog.environment.JavaVirtualMachine;
 import datadog.environment.OperatingSystem;
 import java.io.ByteArrayOutputStream;
@@ -30,7 +29,8 @@ import org.tabletest.junit.TableTest;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class SmapEntryCacheTest {
-  @TempDir Path directory;
+  @TempDir
+  Path directory;
   private String previousEncoding;
 
   @BeforeEach
@@ -48,23 +48,39 @@ class SmapEntryCacheTest {
   }
 
   @TableTest({
-    "Scenario               | Native charset | Path charset | Pathname             | Expected pathname      ",
-    "ASCII path             | UTF-8          | US-ASCII     | /tmp/lib.so          | /tmp/lib.so            ",
-    "UTF-8 path             | UTF-8          | UTF-8        | /tmp/café.so         | /tmp/café.so           ",
-    "UTF-8 on ASCII host    | US-ASCII       | UTF-8        | /tmp/café.so         | /tmp/café.so           ",
-    "UTF-8 on Latin-1 host  | ISO-8859-1     | UTF-8        | /tmp/café.so         | /tmp/café.so           ",
-    "native Latin-1 path    | ISO-8859-1     | ISO-8859-1   | /tmp/café.so         | /tmp/café.so           ",
-    "native Windows-1252    | windows-1252   | windows-1252 | /tmp/café-€.so       | /tmp/café-€.so         ",
-    "Latin-1 on UTF-8 host  | UTF-8          | ISO-8859-1   | /tmp/café.so         | /tmp/caf\\xe9.so       ",
-    "Latin-1 on ASCII host  | US-ASCII       | ISO-8859-1   | /tmp/café.so         | /tmp/caf\\xe9.so       ",
-    "highest byte           | US-ASCII       | ISO-8859-1   | /tmp/ÿ.so            | /tmp/\\xff.so          ",
-    "unmappable native byte | windows-1252   | ISO-8859-1   | /tmp/\u0081.so       | /tmp/\\x81.so          ",
-    "literal escape text    | UTF-8          | UTF-8        | /tmp/literal\\xe9.so | /tmp/literal\\\\xe9.so ",
-    "escaped byte and slash | US-ASCII       | ISO-8859-1   | /tmp/café\\xe9.so    | /tmp/caf\\xe9\\\\xe9.so"
+      "Scenario               | Native charset | Path charset | Pathname             | "
+      + "Expected pathname      ",
+      "ASCII path             | UTF-8          | US-ASCII     | /tmp/lib.so          | "
+      + "/tmp/lib.so            ",
+      "UTF-8 path             | UTF-8          | UTF-8        | /tmp/café.so         | "
+      + "/tmp/café.so           ",
+      "UTF-8 on ASCII host    | US-ASCII       | UTF-8        | /tmp/café.so         | "
+      + "/tmp/café.so           ",
+      "UTF-8 on Latin-1 host  | ISO-8859-1     | UTF-8        | /tmp/café.so         | "
+      + "/tmp/café.so           ",
+      "native Latin-1 path    | ISO-8859-1     | ISO-8859-1   | /tmp/café.so         | "
+      + "/tmp/café.so           ",
+      "native Windows-1252    | windows-1252   | windows-1252 | /tmp/café-€.so       | "
+      + "/tmp/café-€.so         ",
+      "Latin-1 on UTF-8 host  | UTF-8          | ISO-8859-1   | /tmp/café.so         | "
+      + "/tmp/caf\\xe9.so       ",
+      "Latin-1 on ASCII host  | US-ASCII       | ISO-8859-1   | /tmp/café.so         | "
+      + "/tmp/caf\\xe9.so       ",
+      "highest byte           | US-ASCII       | ISO-8859-1   | /tmp/ÿ.so            | "
+      + "/tmp/\\xff.so          ",
+      "unmappable native byte | windows-1252   | ISO-8859-1   | /tmp/\u0081.so       | "
+      + "/tmp/\\x81.so          ",
+      "literal escape text    | UTF-8          | UTF-8        | /tmp/literal\\xe9.so | "
+      + "/tmp/literal\\\\xe9.so ",
+      "escaped byte and slash | US-ASCII       | ISO-8859-1   | /tmp/café\\xe9.so    | "
+      + "/tmp/caf\\xe9\\\\xe9.so"
   })
   void readsPathnameWithoutReplacingBytes(
-      String nativeCharset, String pathCharset, String pathname, String expectedPathname)
-      throws Exception {
+      String nativeCharset,
+      String pathCharset,
+      String pathname,
+      String expectedPathname
+  ) throws Exception {
     List<SmapEntryEvent> events =
         readSmaps(nativeCharset, entry(pathname, Charset.forName(pathCharset)));
 
@@ -105,7 +121,7 @@ class SmapEntryCacheTest {
 
   private static byte[] entry(String pathname, Charset charset) {
     return ("00400000-00401000 r-xp 00000000 08:02 1234 " + pathname + "\nSize: 4 kB\n")
-        .getBytes(charset);
+      .getBytes(charset);
   }
 
   @Test
@@ -131,14 +147,14 @@ class SmapEntryCacheTest {
     assumeTrue(OperatingSystem.isLinux());
     // We need at least Java 22 for the annotated regions
     assumeTrue(JavaVirtualMachine.isJavaVersionAtLeast(22));
-    SmapEntryCache smapEntryCache =
-        new SmapEntryCache(Duration.ofHours(1)); // set up a really long expiration duration
+    // set up a really long expiration duration
+    SmapEntryCache smapEntryCache = new SmapEntryCache(Duration.ofHours(1));
     List<SmapEntryEvent> events1 = smapEntryCache.getEvents();
     List<SmapEntryEvent> events2 = smapEntryCache.getEvents();
     // the cache is using double buffered event list so we can use identity comparison
     assertSame(events1, events2);
-
-    smapEntryCache.invalidate(); // pretend expiring the cache
+    // pretend expiring the cache
+    smapEntryCache.invalidate();
     events1 = smapEntryCache.getEvents();
     assertNotSame(events1, events2);
   }

@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -46,24 +45,23 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
       complete(source, outcome, failure);
     }
 
-    GraphQLObjectType parentType =
-        GraphQLObjectType.newObject()
-            .name("Query")
-            .field(field -> field.name("value").type(GraphQLString))
-            .build();
+    GraphQLObjectType parentType = GraphQLObjectType
+      .newObject()
+      .name("Query")
+      .field(field -> field.name("value").type(GraphQLString))
+      .build();
     DataFetchingEnvironment environment = mock(DataFetchingEnvironment.class);
     when(environment.getParentType()).thenReturn(parentType);
     when(environment.getField()).thenReturn(Field.newField("value").build());
     when(environment.getFieldType()).thenReturn(GraphQLString);
-    InstrumentationFieldFetchParameters parameters =
-        mock(InstrumentationFieldFetchParameters.class);
+    InstrumentationFieldFetchParameters parameters = mock(InstrumentationFieldFetchParameters.class);
 
     AtomicReference<AgentSpan> field = new AtomicReference<>();
     DataFetcher<CompletableFuture<String>> delegate =
         ignored -> {
-          field.set(activeSpan());
-          return source;
-        };
+      field.set(activeSpan());
+      return source;
+    };
 
     AgentSpan request = startSpan("test", "request");
     AgentSpan application = startSpan("test", "application");
@@ -112,9 +110,10 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
       if (!outcome.equals("success")) {
         assertEquals(
             outcome.equals("cancel")
-                ? CancellationException.class.getName()
-                : IllegalArgumentException.class.getName(),
-            fieldSpan.getTag("error.type"));
+            ? CancellationException.class.getName()
+            : IllegalArgumentException.class.getName(),
+            fieldSpan.getTag("error.type")
+        );
       }
       assertNull(activeSpan());
     } finally {
@@ -134,8 +133,7 @@ public abstract class AbstractGraphQLCallbackExclusionTest extends AbstractInstr
     return ScopeDiagnostics.report().records().size();
   }
 
-  private static void complete(
-      CompletableFuture<String> source, String outcome, Throwable failure) {
+  private static void complete(CompletableFuture<String> source, String outcome, Throwable failure) {
     if (outcome.equals("cancel")) {
       source.cancel(false);
     } else if (failure != null) {

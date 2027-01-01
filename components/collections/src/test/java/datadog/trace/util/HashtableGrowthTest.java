@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,13 +27,14 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Growth of the {@link Hashtable.D1} / {@link Hashtable.D2} bucket arrays, and the static resize.
  */
 class HashtableGrowthTest {
-
   /**
    * capacityFor(100) is 256 buckets; the table starts at a quarter (64) and doubles at 49 and 97.
    */
   private static final int BOUND = 100;
 
-  /** Growth is opt-in: an explicit initial capacity, here 0, starts at the quarter-size floor. */
+  /**
+   * Growth is opt-in: an explicit initial capacity, here 0, starts at the quarter-size floor.
+   */
   private static Hashtable.Sizing growable(int bound) {
     return Hashtable.Sizing.bounded(bound).initialCapacity(0);
   }
@@ -47,7 +47,9 @@ class HashtableGrowthTest {
     return Hashtable.D2.create(PairEntry.class, growable(bound));
   }
 
-  /** A quarter of the full size, at least 16 buckets, never more than the full size. */
+  /**
+   * A quarter of the full size, at least 16 buckets, never more than the full size.
+   */
   private static int quarterStart(int full) {
     return Math.min(full, Math.max(16, full / 4));
   }
@@ -58,7 +60,6 @@ class HashtableGrowthTest {
 
   @Nested
   class D1Growth {
-
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 5, 12, 13, 24, 25, 48, 49, 100, 1000})
     void startsAtAQuarterAndGrowsAtMostTwiceToCapacityFor(int bound) {
@@ -95,7 +96,8 @@ class HashtableGrowthTest {
         if (table.buckets.length != last) {
           assertEquals(last * 2, table.buckets.length);
           last = table.buckets.length;
-          lengths.add(i + 1); // the size at which it grew
+          // the size at which it grew
+          lengths.add(i + 1);
           lengths.add(last);
         }
       }
@@ -144,17 +146,20 @@ class HashtableGrowthTest {
       List<ObjIntConsumer<Hashtable.D1<String, StringIntEntry>>> paths = new ArrayList<>();
       paths.add((t, i) -> assertTrue(t.insert(new StringIntEntry(key(i), i))));
       paths.add((t, i) -> assertTrue(t.tryInsertOrReplace(new StringIntEntry(key(i), i))));
-      paths.add((t, i) ->
-          assertTrue(t.tryGetOrCreate(key(i), k -> new StringIntEntry(k, i)).isPresent()));
-      paths.add(
-          (t, i) -> assertNotNull(t.tryGetOrCreateOrNull(key(i), k -> new StringIntEntry(k, i))));
-      paths.add((t, i) ->
-          assertTrue(
-              t.tryGetOrCreateOrEvict(key(i), k -> new StringIntEntry(k, i), e -> true)
-                  .isPresent()));
-      paths.add((t, i) ->
-          assertNotNull(
-              t.tryGetOrCreateOrEvictOrNull(key(i), k -> new StringIntEntry(k, i), e -> true)));
+      paths.add((t, i) -> assertTrue(t
+        .tryGetOrCreate(key(i), k -> new StringIntEntry(k, i))
+        .isPresent()
+      ));
+      paths.add((t, i) -> assertNotNull(t.tryGetOrCreateOrNull(key(i), k -> new StringIntEntry(k, i))
+      ));
+      paths.add((t, i) -> assertTrue(t
+        .tryGetOrCreateOrEvict(key(i), k -> new StringIntEntry(k, i), e -> true)
+        .isPresent()
+      ));
+      paths.add((t, i) -> assertNotNull(t.tryGetOrCreateOrEvictOrNull(key(i), k -> new StringIntEntry(
+          k,
+          i
+      ), e -> true)));
 
       for (int p = 0; p < paths.size(); p++) {
         Hashtable.D1<String, StringIntEntry> table = d1(BOUND);
@@ -180,10 +185,8 @@ class HashtableGrowthTest {
       List<Consumer<Hashtable.D1<String, StringIntEntry>>> creates = new ArrayList<>();
       creates.add(t -> t.tryGetOrCreate("boom", HashtableGrowthTest::failingCreate));
       creates.add(t -> t.tryGetOrCreateOrNull("boom", HashtableGrowthTest::failingCreate));
-      creates.add(
-          t -> t.tryGetOrCreateOrEvict("boom", HashtableGrowthTest::failingCreate, e -> true));
-      creates.add(t ->
-          t.tryGetOrCreateOrEvictOrNull("boom", HashtableGrowthTest::failingCreate, e -> true));
+      creates.add(t -> t.tryGetOrCreateOrEvict("boom", HashtableGrowthTest::failingCreate, e -> true));
+      creates.add(t -> t.tryGetOrCreateOrEvictOrNull("boom", HashtableGrowthTest::failingCreate, e -> true));
 
       for (int c = 0; c < creates.size(); c++) {
         Hashtable.D1<String, StringIntEntry> table = d1(BOUND);
@@ -237,10 +240,10 @@ class HashtableGrowthTest {
       for (int i = 0; i < BOUND; i++) {
         table.tryGetOrCreateOrEvict(key(i), k -> new StringIntEntry(k, 0), e -> false);
       }
-      assertFalse(
-          table
-              .tryGetOrCreateOrEvict("extra", k -> new StringIntEntry(k, 0), e -> false)
-              .isPresent());
+      assertFalse(table
+        .tryGetOrCreateOrEvict("extra", k -> new StringIntEntry(k, 0), e -> false)
+        .isPresent()
+      );
       assertEquals(BOUND, table.size());
     }
 
@@ -317,7 +320,6 @@ class HashtableGrowthTest {
 
   @Nested
   class D2Growth {
-
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 7, 12, 13, 100, 1000})
     void startsAtAQuarterAndGrowsAtMostTwiceToCapacityFor(int bound) {
@@ -348,10 +350,12 @@ class HashtableGrowthTest {
       paths.add((t, i) -> assertTrue(t.tryInsertOrReplace(new PairEntry(key(i), i))));
       paths.add((t, i) -> assertTrue(t.tryGetOrCreate(key(i), i, PairEntry::new).isPresent()));
       paths.add((t, i) -> assertNotNull(t.tryGetOrCreateOrNull(key(i), i, PairEntry::new)));
-      paths.add((t, i) ->
-          assertTrue(t.tryGetOrCreateOrEvict(key(i), i, PairEntry::new, e -> true).isPresent()));
-      paths.add((t, i) ->
-          assertNotNull(t.tryGetOrCreateOrEvictOrNull(key(i), i, PairEntry::new, e -> true)));
+      paths.add((t, i) -> assertTrue(t
+        .tryGetOrCreateOrEvict(key(i), i, PairEntry::new, e -> true)
+        .isPresent()
+      ));
+      paths.add((t, i) -> assertNotNull(t.tryGetOrCreateOrEvictOrNull(key(i), i, PairEntry::new, e -> true)
+      ));
 
       for (int p = 0; p < paths.size(); p++) {
         Hashtable.D2<String, Integer, PairEntry> table = d2(BOUND);
@@ -377,11 +381,8 @@ class HashtableGrowthTest {
       List<Consumer<Hashtable.D2<String, Integer, PairEntry>>> creates = new ArrayList<>();
       creates.add(t -> t.tryGetOrCreate("boom", 0, HashtableGrowthTest::failingCreatePair));
       creates.add(t -> t.tryGetOrCreateOrNull("boom", 0, HashtableGrowthTest::failingCreatePair));
-      creates.add(t ->
-          t.tryGetOrCreateOrEvict("boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
-      creates.add(t ->
-          t.tryGetOrCreateOrEvictOrNull(
-              "boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
+      creates.add(t -> t.tryGetOrCreateOrEvict("boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
+      creates.add(t -> t.tryGetOrCreateOrEvictOrNull("boom", 0, HashtableGrowthTest::failingCreatePair, e -> true));
 
       for (int c = 0; c < creates.size(); c++) {
         Hashtable.D2<String, Integer, PairEntry> table = d2(BOUND);
@@ -428,7 +429,6 @@ class HashtableGrowthTest {
 
   @Nested
   class ExplicitSizing {
-
     @Test
     void defaultSizingIsFixedAndNeverGrows() {
       int full = Hashtable.capacityFor(BOUND);
@@ -459,8 +459,7 @@ class HashtableGrowthTest {
     void explicitInitialCapacityAboveTheFloorSetsStartThenGrowsToTheCap() {
       // capacityFor(1000) is 2048 buckets, so the floor is 512; 700 entries need 1024.
       Hashtable.Sizing sizing = Hashtable.Sizing.bounded(1000).initialCapacity(700);
-      Hashtable.D1<String, StringIntEntry> table =
-          Hashtable.D1.create(StringIntEntry.class, sizing);
+      Hashtable.D1<String, StringIntEntry> table = Hashtable.D1.create(StringIntEntry.class, sizing);
       assertEquals(1024, Hashtable.capacityFor(700));
       assertEquals(Hashtable.capacityFor(700), table.buckets.length);
       for (int i = 0; i < 1000; i++) {
@@ -468,8 +467,7 @@ class HashtableGrowthTest {
       }
       assertEquals(Hashtable.capacityFor(1000), table.buckets.length);
 
-      Hashtable.D2<String, Integer, PairEntry> table2 =
-          Hashtable.D2.create(PairEntry.class, sizing);
+      Hashtable.D2<String, Integer, PairEntry> table2 = Hashtable.D2.create(PairEntry.class, sizing);
       assertEquals(Hashtable.capacityFor(700), table2.buckets.length);
       for (int i = 0; i < 1000; i++) {
         assertTrue(table2.insert(new PairEntry(key(i), i)));
@@ -482,22 +480,23 @@ class HashtableGrowthTest {
       assertEquals(
           512,
           Hashtable.D1.create(
-                  StringIntEntry.class, Hashtable.Sizing.bounded(1000).initialCapacity(100))
-              .buckets
-              .length);
+              StringIntEntry.class,
+              Hashtable.Sizing.bounded(1000).initialCapacity(100)
+          ).buckets.length
+      );
       assertEquals(
           512,
-          Hashtable.D2.create(PairEntry.class, Hashtable.Sizing.bounded(1000).initialCapacity(1))
-              .buckets
-              .length);
+          Hashtable.D2.create(PairEntry.class, Hashtable.Sizing.bounded(1000).initialCapacity(1)).buckets.length
+      );
     }
 
     @Test
     void zeroInitialCapacityStartsAtTheFloor() {
       // capacityFor(50) is 128 buckets, so the floor is 32.
       Hashtable.D1<String, StringIntEntry> table =
-          Hashtable.D1.create(
-              StringIntEntry.class, Hashtable.Sizing.bounded(50).initialCapacity(0));
+          Hashtable.D1.create(StringIntEntry.class, Hashtable.Sizing
+        .bounded(50)
+        .initialCapacity(0));
       assertEquals(32, table.buckets.length);
       for (int i = 0; i < 50; i++) {
         assertTrue(table.insert(new StringIntEntry(key(i), i)));
@@ -511,8 +510,7 @@ class HashtableGrowthTest {
     @Test
     void initialCapacityAtTheBoundStartsFullSizeAndNeverGrows() {
       Hashtable.Sizing sizing = Hashtable.Sizing.bounded(BOUND).initialCapacity(BOUND * 10);
-      Hashtable.D1<String, StringIntEntry> table =
-          Hashtable.D1.create(StringIntEntry.class, sizing);
+      Hashtable.D1<String, StringIntEntry> table = Hashtable.D1.create(StringIntEntry.class, sizing);
       Hashtable.Entry[] initial = table.buckets;
       assertEquals(Hashtable.capacityFor(BOUND), initial.length);
       for (int i = 0; i < BOUND; i++) {
@@ -524,7 +522,6 @@ class HashtableGrowthTest {
 
   @Nested
   class StaticResize {
-
     @Test
     void resizeRelinksEveryEntryIntoADoubledArray() {
       Hashtable.Entry[] buckets = Hashtable.create(4);
@@ -545,9 +542,7 @@ class HashtableGrowthTest {
       assertEquals(entries.size(), count[0]);
       for (CollidingKeyEntry expected : entries) {
         CollidingKeyEntry found = null;
-        for (CollidingKeyEntry e = Hashtable.bucketFor(grown, expected.keyHash);
-            e != null;
-            e = e.next()) {
+        for (CollidingKeyEntry e = Hashtable.bucketFor(grown, expected.keyHash); e != null; e = e.next()) {
           if (e.matches(expected.key())) {
             found = e;
           }
@@ -585,7 +580,6 @@ class HashtableGrowthTest {
 
       Hashtable.Entry[] grown = Hashtable.resize(size, buckets);
       assertEquals(3, size.estimateSize());
-
       // Doubled, bucket 0 chains [e, p] and y stays in bucket 1. A scan that restarted from the
       // head
       // of bucket 0 evicts e. A stale one would resume after p, skip e and evict y.

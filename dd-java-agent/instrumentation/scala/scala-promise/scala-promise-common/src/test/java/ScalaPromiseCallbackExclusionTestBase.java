@@ -4,7 +4,6 @@ import static datadog.trace.bootstrap.instrumentation.api.AgentTracer.startSpan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-
 import datadog.context.ContextScope;
 import datadog.trace.agent.test.AbstractInstrumentationTest;
 import datadog.trace.agent.test.scopediag.ScopeDiagnostics;
@@ -28,15 +27,23 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
   }
 
   @TableTest({
-    "scenario             | kind                            | registerActive | completeActive | failure      ",
-    "registration context | {EXCLUDED, ORDINARY, INHERITED} | true           | false          | {false, true}",
-    "both contexts        | {EXCLUDED, ORDINARY, INHERITED} | true           | true           | {false, true}",
-    "completion context   | {EXCLUDED, ORDINARY, INHERITED} | false          | true           | {false, true}",
-    "root context         | {EXCLUDED, ORDINARY, INHERITED} | false          | false          | {false, true}"
+      "scenario             | kind                            | registerActive | "
+      + "completeActive | failure      ",
+      "registration context | {EXCLUDED, ORDINARY, INHERITED} | true           | false   "
+      + "       | {false, true}",
+      "both contexts        | {EXCLUDED, ORDINARY, INHERITED} | true           | true    "
+      + "       | {false, true}",
+      "completion context   | {EXCLUDED, ORDINARY, INHERITED} | false          | true    "
+      + "       | {false, true}",
+      "root context         | {EXCLUDED, ORDINARY, INHERITED} | false          | false   "
+      + "       | {false, true}"
   })
   void pendingCallback(
-      CallbackKind kind, boolean registerActive, boolean completeActive, boolean failure)
-      throws Exception {
+      CallbackKind kind,
+      boolean registerActive,
+      boolean completeActive,
+      boolean failure
+  ) throws Exception {
     Promise<String> promise = Promise$.MODULE$.apply();
     QueuedContext executor = new QueuedContext();
     OrdinaryCallback callback = callback(kind);
@@ -67,23 +74,24 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
 
       assertEquals(kind == CallbackKind.ORDINARY && registerActive ? 1 : 0, registrationCaptures);
       assertEquals(
-          kind == CallbackKind.ORDINARY
-                  && completeActive
-                  && (!registerActive || completionPriority())
-              ? 1
-              : 0,
-          completionCaptures);
+          kind == CallbackKind.ORDINARY && completeActive && (!registerActive
+          || completionPriority()) ? 1 : 0,
+          completionCaptures
+      );
       assertEquals(1, callback.calls);
       assertEquals(failure, callback.failed);
       assertSame(
           kind != CallbackKind.ORDINARY
-              ? null
-              : completeActive && (!registerActive || completionPriority())
-                  ? completion
-                  : registerActive ? registration : null,
-          callback.parent);
+          ? null
+          : completeActive && (!registerActive || completionPriority())
+          ? completion
+          : registerActive ? registration : null,
+          callback.parent
+      );
       assertEquals(
-          callback.parent == null ? 0 : callback.parent.getSpanId(), callback.child.getParentId());
+          callback.parent == null ? 0 : callback.parent.getSpanId(),
+          callback.child.getParentId()
+      );
       assertNull(activeSpan());
     } finally {
       if (scope != null) {
@@ -126,14 +134,19 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
       executor.drain();
 
       assertEquals(
-          kind != CallbackKind.ORDINARY ? 0 : completionPriority() ? 2 : 1, registrationCaptures);
+          kind != CallbackKind.ORDINARY ? 0 : completionPriority() ? 2 : 1,
+          registrationCaptures
+      );
       assertEquals(1, callback.calls);
       assertEquals(failure, callback.failed);
       assertSame(
           kind != CallbackKind.ORDINARY ? null : completionPriority() ? completion : registration,
-          callback.parent);
+          callback.parent
+      );
       assertEquals(
-          callback.parent == null ? 0 : callback.parent.getSpanId(), callback.child.getParentId());
+          callback.parent == null ? 0 : callback.parent.getSpanId(),
+          callback.child.getParentId()
+      );
       assertNull(activeSpan());
     } finally {
       if (scope != null) {
@@ -180,10 +193,11 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
     }
   }
 
-  static class ExcludedCallback extends OrdinaryCallback
-      implements SkipScalaPromiseContextCapture {}
+  static class ExcludedCallback extends OrdinaryCallback implements SkipScalaPromiseContextCapture {
+  }
 
-  static class InheritedCallback extends ExcludedCallback {}
+  static class InheritedCallback extends ExcludedCallback {
+  }
 
   static class QueuedContext implements ExecutionContext {
     final ArrayDeque<Runnable> tasks = new ArrayDeque<>();
@@ -212,7 +226,8 @@ abstract class ScalaPromiseCallbackExclusionTestBase extends AbstractInstrumenta
 
 @WithConfig(key = "trace.integration.scala_promise_completion_priority.enabled", value = "true")
 abstract class ScalaPromiseCallbackExclusionCompletionPriorityTestBase
-    extends ScalaPromiseCallbackExclusionTestBase {
+    extends ScalaPromiseCallbackExclusionTestBase
+{
   @Override
   boolean completionPriority() {
     return true;
