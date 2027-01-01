@@ -437,6 +437,28 @@ class OtlpStatsMetricWriterTest {
   }
 
   @Test
+  void consecutiveBucketsStartAtTheirOwnWindowStart() throws IOException {
+    // trace-stats histograms are forced to DELTA, so each point covers its own bucket window
+    CapturingSender sender = new CapturingSender();
+    OtlpStatsMetricWriter writer = new OtlpStatsMetricWriter(sender);
+
+    writer.startBucket(1, BUCKET_START, BUCKET_DURATION);
+    writer.add(okEntry(SECONDS.toNanos(1), 1));
+    writer.finishBucket();
+    DataPoint first = decode(sender.lastPayload).dataPoints.get(0);
+
+    writer.startBucket(1, BUCKET_START + BUCKET_DURATION, BUCKET_DURATION);
+    writer.add(okEntry(SECONDS.toNanos(1), 1));
+    writer.finishBucket();
+    DecodedMetric second = decode(sender.lastPayload);
+
+    assertEquals(BUCKET_START, first.start);
+    assertEquals(TEMPORALITY_DELTA, second.temporality);
+    assertEquals(BUCKET_START + BUCKET_DURATION, second.dataPoints.get(0).start);
+    assertEquals(BUCKET_START + 2 * BUCKET_DURATION, second.dataPoints.get(0).end);
+  }
+
+  @Test
   void httpAndGrpcAttributesAppearOnlyWhenSet() throws IOException {
     AggregateEntry e = entry("GET /users/{id}", false, 200, "GET", "/users/{id}", "0");
     AggregateEntryTestUtils.recordOk(e, SECONDS.toNanos(1));
