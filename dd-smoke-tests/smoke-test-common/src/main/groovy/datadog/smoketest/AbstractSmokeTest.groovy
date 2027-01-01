@@ -190,8 +190,9 @@ abstract class AbstractSmokeTest extends ProcessManager {
         throw t
       }
     }
-    traceCount.addAndGet(count)
+    // Store the headers first: tests wait on the count before reading them
     lastTraceRequestHeaders = request.headers
+    traceCount.addAndGet(count)
     println("Received ${protocol} traces: " + countString)
     response.status(200).send()
   }
