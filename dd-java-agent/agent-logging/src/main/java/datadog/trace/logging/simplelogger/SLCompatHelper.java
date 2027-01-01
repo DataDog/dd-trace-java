@@ -1,5 +1,8 @@
 package datadog.trace.logging.simplelogger;
 
+import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
+import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
+
 import datadog.json.JsonWriter;
 import datadog.trace.logging.LogLevel;
 import datadog.trace.logging.LoggerHelper;
@@ -81,13 +84,7 @@ class SLCompatHelper extends LoggerHelper {
       buf.append('[');
     }
 
-    if (settings.warnLevelString != null && level == LogLevel.WARN) {
-      buf.append(settings.warnLevelString);
-    } else if (marker != null) {
-      buf.append(marker.getName());
-    } else {
-      buf.append(level.name());
-    }
+    buf.append(levelText(level, marker));
     if (settings.levelInBrackets) {
       buf.append(']');
     }
@@ -107,6 +104,21 @@ class SLCompatHelper extends LoggerHelper {
     if (!settings.embedException && t != null) {
       t.printStackTrace(settings.printStream);
     }
+  }
+
+  /**
+   * Returns the text for the level position: the configured WARN string, else the marker name, else
+   * the level. The telemetry markers only route a message to or away from telemetry, so they never
+   * replace the level.
+   */
+  private String levelText(LogLevel level, Marker marker) {
+    if (settings.warnLevelString != null && level == LogLevel.WARN) {
+      return settings.warnLevelString;
+    }
+    if (marker != null && marker != SEND_TELEMETRY && marker != EXCLUDE_TELEMETRY) {
+      return marker.getName();
+    }
+    return level.name();
   }
 
   private void embedException(StringBuilder buf, Throwable t) {
@@ -160,13 +172,7 @@ class SLCompatHelper extends LoggerHelper {
 
     writer.name("level");
 
-    if (settings.warnLevelString != null && level == LogLevel.WARN) {
-      writer.value(wrappedValueWithBracketsIfRequested(settings.warnLevelString));
-    } else if (marker != null) {
-      writer.value(wrappedValueWithBracketsIfRequested(marker.getName()));
-    } else {
-      writer.value(wrappedValueWithBracketsIfRequested(level.name()));
-    }
+    writer.value(wrappedValueWithBracketsIfRequested(levelText(level, marker)));
 
     if (!logName.isEmpty()) {
       writer.name("logger.name").value(logName);

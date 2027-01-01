@@ -1,5 +1,7 @@
 package datadog.trace.logging.simplelogger;
 
+import static datadog.trace.api.telemetry.LogCollector.EXCLUDE_TELEMETRY;
+import static datadog.trace.api.telemetry.LogCollector.SEND_TELEMETRY;
 import static datadog.trace.logging.LogLevel.DEBUG;
 import static datadog.trace.logging.LogLevel.ERROR;
 import static datadog.trace.logging.LogLevel.INFO;
@@ -9,6 +11,7 @@ import static datadog.trace.logging.LogLevel.WARN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import datadog.slf4j.impl.StaticMarkerBinder;
 import datadog.trace.logging.LogLevel;
 import datadog.trace.logging.NoStackException;
 import java.io.ByteArrayOutputStream;
@@ -20,6 +23,7 @@ import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.Marker;
 import org.tabletest.junit.TableTest;
 
 class SLCompatHelperTest {
@@ -311,6 +315,62 @@ class SLCompatHelperTest {
         output.matches(
             "^\\{\"origin\":\"dd.trace\",\"level\":\"INFO\",\"logger.name\":\"foo\",\"message\":\"log\",\"exception\":\\{\"message\":\"wrong\",\"stackTrace\":\\[.*\\]\\}\\}\n$"),
         output);
+  }
+
+  @TableTest({
+    "scenario              | marker            | warnS  | expected    ",
+    "no marker             |                   |        | WARN log    ",
+    "marker                | CRITICAL          |        | CRITICAL log",
+    "send telemetry        | SEND_TELEMETRY    |        | WARN log    ",
+    "exclude telemetry     | EXCLUDE_TELEMETRY |        | WARN log    ",
+    "warn string on marker | CRITICAL          | DANGER | DANGER log  "
+  })
+  void testMarkerInPlaceOfLevel(String marker, String warnS, String expected) {
+    // when
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+    SLCompatHelper helper =
+        createHelper(outputStream, warnS, false, false, false, false, null, false, false);
+
+    helper.log(WARN, marker(marker), 0, 4711, "thread", "log", null);
+
+    // then
+    assertEquals(expected + "\n", outputStream.toString());
+  }
+
+  @TableTest({
+    "scenario              | marker            | warnS  | level   ",
+    "no marker             |                   |        | WARN    ",
+    "marker                | CRITICAL          |        | CRITICAL",
+    "send telemetry        | SEND_TELEMETRY    |        | WARN    ",
+    "exclude telemetry     | EXCLUDE_TELEMETRY |        | WARN    ",
+    "warn string on marker | CRITICAL          | DANGER | DANGER  "
+  })
+  void testMarkerInPlaceOfLevelInJson(String marker, String warnS, String level) {
+    // when
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+    SLCompatHelper helper =
+        createHelper(outputStream, warnS, false, false, false, false, null, false, true);
+
+    helper.logJson(WARN, marker(marker), 0, 4711, "thread", "log", null);
+
+    // then
+    assertEquals(
+        "{\"origin\":\"dd.trace\",\"level\":\"" + level + "\",\"message\":\"log\"}\n",
+        outputStream.toString());
+  }
+
+  /** Returns the telemetry marker with the given name, or a plain marker for any other name. */
+  private static Marker marker(String name) {
+    if (name == null) {
+      return null;
+    }
+    if (name.equals(SEND_TELEMETRY.getName())) {
+      return SEND_TELEMETRY;
+    }
+    if (name.equals(EXCLUDE_TELEMETRY.getName())) {
+      return EXCLUDE_TELEMETRY;
+    }
+    return StaticMarkerBinder.getSingleton().getMarkerFactory().getMarker(name);
   }
 
   private static SLCompatHelper createHelper(
