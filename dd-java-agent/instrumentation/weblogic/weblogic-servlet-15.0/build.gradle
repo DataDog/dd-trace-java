@@ -1,0 +1,16 @@
+plugins {
+  id 'dd-trace-java.module.instrumentation'
+}
+
+// No muzzle block: WebLogic has no public artifact to check against, so the instrumentations opt
+// out of build-time muzzle through muzzleDirective(). Runtime reference checks still apply.
+
+dependencies {
+  compileOnly group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '5.0.0'
+  // Shares the Jakarta helpers, including the javax ones that module relocates into its jar.
+  implementation project(':dd-java-agent:instrumentation:servlet:jakarta-servlet-5.0')
+
+  testImplementation group: 'jakarta.servlet', name: 'jakarta.servlet-api', version: '5.0.0'
+  // Servlet 5 container with no server instrumentation on the classpath (WebLogic 15 proxy).
+  testImplementation group: 'org.apache.tomcat.embed', name: 'tomcat-embed-core', version: '10.0.8'
+}

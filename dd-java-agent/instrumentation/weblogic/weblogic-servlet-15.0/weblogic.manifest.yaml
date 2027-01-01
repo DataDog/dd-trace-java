@@ -1,0 +1,10 @@
+_v: 1
+name: weblogic
+display_name: Oracle WebLogic Server
+description: Creates the servlet.request server span for inbound requests on WebLogic 15+ (Jakarta Servlet 5), including
+  filters, async requests and AppSec blocking, since WebLogic has no server instrumentation.
+packages: []
+category:
+- http.server
+systems: []
+creation_date: '2026-12-29'

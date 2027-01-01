@@ -16,7 +16,8 @@ public class JakartaServletBlockingHelper {
   private static final byte[] EMPTY_BYTE_ARRAY = new byte[0];
   private static final Logger log = LoggerFactory.getLogger(JakartaServletBlockingHelper.class);
 
-  public static void commitBlockingResponse(
+  /** Returns {@code false} when the response was already committed and could not be replaced. */
+  public static boolean commitBlockingResponse(
       TraceSegment segment,
       HttpServletRequest httpServletRequest,
       HttpServletResponse resp,
@@ -26,7 +27,7 @@ public class JakartaServletBlockingHelper {
       String securityResponseId) {
     int statusCode = BlockingActionHelper.getHttpCode(statusCode_);
     if (!start(resp, statusCode)) {
-      return;
+      return false;
     }
 
     for (Map.Entry<String, String> h : extraHeaders.entrySet()) {
@@ -55,6 +56,7 @@ public class JakartaServletBlockingHelper {
     } catch (IOException e) {
       log.warn("Error sending error page", e);
     }
+    return true;
   }
 
   public static void commitBlockingResponse(

@@ -46,6 +46,8 @@ def relocatedJavaxJar = tasks.register('relocatedJavaxJar', ShadowJar) {
   include '**/BufferedReaderWrapper.class'
   include '**/ServletBlockingHelper.class'
   include '**/AbstractServletInputStreamWrapper.class'
+  include '**/HttpServletExtractAdapter*.class'
+  include '**/ServletRequestURIAdapter.class'
 
   includeEmptyDirs = false
 }
