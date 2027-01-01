@@ -193,8 +193,6 @@ import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LAMBDA_SNAPSTART_CL
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_FLUSH_INTERVAL;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_LONG_RUNNING_INITIAL_FLUSH_INTERVAL;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_POST_PROCESSING_TIMEOUT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_BEHAVIOR_EXTRACT;
 import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_PROPAGATION_EXTRACT_FIRST;
@@ -893,6 +891,8 @@ public class Config {
 
   // General OTLP settings, which the signals without their own fall back to. They have no
   // DD_-prefixed form, so they are not declared with the Datadog settings in OtlpConfig.
+  private static final String OTLP_EXPORTER = "otlp";
+  private static final String OTEL_TRACES_EXPORTER = "otel.traces.exporter";
   private static final String OTEL_EXPORTER_OTLP_ENDPOINT = "otel.exporter.otlp.endpoint";
   private static final String OTEL_EXPORTER_OTLP_HEADERS = "otel.exporter.otlp.headers";
   private static final String OTEL_EXPORTER_OTLP_PROTOCOL = "otel.exporter.otlp.protocol";
@@ -1089,6 +1089,7 @@ public class Config {
   private final OtlpConfig.Temporality otlpMetricsTemporalityPreference;
 
   private final boolean otelTracesSpanMetricsEnabled;
+  private final SdkMode sdkMode;
   private final boolean traceOtelSemanticsEnabled;
 
   private final String traceOtelExporter;
@@ -1615,17 +1616,28 @@ public class Config {
 
     integrationSynapseLegacyOperationName =
         configProvider.getBoolean(INTEGRATION_SYNAPSE_LEGACY_OPERATION_NAME, false);
-    traceOtelSemanticsEnabled =
-        configProvider.getBoolean(
-            TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
-    String configuredTraceOtelExporter = configProvider.getString(TRACE_OTEL_EXPORTER);
+    // The instrumenter configuration is fixed at build time in a native image
+    sdkMode =
+        Platform.isNativeImage()
+            ? InstrumenterConfig.resolveSdkMode(configProvider)
+            : instrumenterConfig.getSdkMode();
+    final boolean otelMode = sdkMode == SdkMode.OTEL;
+    traceOtelSemanticsEnabled = configProvider.getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, otelMode);
+    String configuredTraceOtelExporter =
+        configProvider.getString(TRACE_OTEL_EXPORTER, otelMode ? OTLP_EXPORTER : null);
+    if (otelMode) {
+      ConfigCollector.get().putDefault(OTEL_TRACES_EXPORTER, OTLP_EXPORTER);
+      configProvider.getOtelSetting(OTEL_TRACES_EXPORTER);
+    }
     if (traceOtelSemanticsEnabled) {
-      if (configuredTraceOtelExporter != null
-          && !"otlp".equalsIgnoreCase(configuredTraceOtelExporter)) {
-        logOverriddenSettingWarning(TRACE_OTEL_EXPORTER, TRACE_OTEL_SEMANTICS_ENABLED, "otlp");
+      traceOtelExporter = OTLP_EXPORTER;
+      if (!OTLP_EXPORTER.equalsIgnoreCase(configuredTraceOtelExporter)) {
+        if (configuredTraceOtelExporter != null) {
+          logOverriddenSettingWarning(
+              TRACE_OTEL_EXPORTER, TRACE_OTEL_SEMANTICS_ENABLED, OTLP_EXPORTER);
+        }
+        reportOtelSemanticsOverride(TRACE_OTEL_EXPORTER, traceOtelExporter);
       }
-      traceOtelExporter = "otlp";
-      reportOtelSemanticsOverride(TRACE_OTEL_EXPORTER, traceOtelExporter);
     } else {
       traceOtelExporter = configuredTraceOtelExporter;
     }
@@ -1634,13 +1646,16 @@ public class Config {
         configProvider.getString(
             WRITER_TYPE, otlpTracesExporter ? OTLP_WRITER_TYPE : DEFAULT_AGENT_WRITER_TYPE);
     if (traceOtelSemanticsEnabled) {
+      writerType = OTLP_WRITER_TYPE;
       if (!OTLP_WRITER_TYPE.equals(configuredWriterType)) {
         logOverriddenSettingWarning(WRITER_TYPE, TRACE_OTEL_SEMANTICS_ENABLED, OTLP_WRITER_TYPE);
+        reportOtelSemanticsOverride(WRITER_TYPE, writerType);
       }
-      writerType = OTLP_WRITER_TYPE;
-      reportOtelSemanticsOverride(WRITER_TYPE, writerType);
     } else {
       writerType = configuredWriterType;
+    }
+    if (otelMode && configProvider.isOtelSdkDisabled() && isTraceEnabled()) {
+      logOtelSdkDisabledWithTracingEnabled();
     }
     boolean isDatadogTraceWriter = !otlpTracesExporter;
     injectBaggageAsTagsEnabled =
@@ -2289,9 +2304,7 @@ public class Config {
             DEFAULT_METRICS_OTEL_CONTAINER_IDENTITY);
 
     traceOtelSdkSelfMonitoringMetricsEnabled =
-        configProvider.getBoolean(
-            TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED,
-            DEFAULT_TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED);
+        configProvider.getBoolean(TRACE_OTEL_SDK_SELF_MONITORING_METRICS_ENABLED, otelMode);
 
     // keep OTLP default timeout below the overall export timeout
     int defaultOtlpMetricsTimeout = Math.min(metricsOtelTimeout, DEFAULT_METRICS_OTEL_TIMEOUT);
@@ -2515,10 +2528,22 @@ public class Config {
         ProtocolVersion.fromConfigValue(
             configProvider.getString(
                 TRACE_AGENT_PROTOCOL_VERSION, DEFAULT_TRACE_AGENT_PROTOCOL_VERSION));
-
     // Check if we need to fall back to legacy flag of `0.5` protocol.
-    if (protocol != ProtocolVersion.V1_0
-        && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false)) {
+    final boolean legacyV05Enabled =
+        (otelMode || protocol != ProtocolVersion.V1_0)
+            && configProvider.getBoolean(ENABLE_TRACE_AGENT_V05, false);
+
+    if (otelMode) {
+      // read after the default above, so that its null default is not reported first
+      final String configuredProtocol = configProvider.getString(TRACE_AGENT_PROTOCOL_VERSION);
+      if (configuredProtocol != null && !configuredProtocol.isEmpty()) {
+        logIgnoredAgentProtocolSetting(TRACE_AGENT_PROTOCOL_VERSION, configuredProtocol);
+      }
+      if (legacyV05Enabled) {
+        logIgnoredAgentProtocolSetting(ENABLE_TRACE_AGENT_V05, "true");
+      }
+      protocol = ProtocolVersion.fromConfigValue(DEFAULT_TRACE_AGENT_PROTOCOL_VERSION);
+    } else if (legacyV05Enabled) {
       protocol = ProtocolVersion.V0_5;
     }
 
@@ -6210,7 +6235,7 @@ public class Config {
   }
 
   public boolean isLogsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(logsOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(logsOtelExporter);
   }
 
   public boolean isOtlpLogsExportEnabled() {
@@ -6258,7 +6283,7 @@ public class Config {
   }
 
   public boolean isMetricsOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(metricsOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(metricsOtelExporter);
   }
 
   public boolean isOtlpMetricsExportEnabled() {
@@ -6342,12 +6367,16 @@ public class Config {
     return traceOtelSemanticsEnabled;
   }
 
+  public SdkMode getSdkMode() {
+    return sdkMode;
+  }
+
   public boolean isTraceOtelEnabled() {
     return instrumenterConfig.isTraceOtelEnabled();
   }
 
   public boolean isTraceOtlpExporterEnabled() {
-    return "otlp".equalsIgnoreCase(traceOtelExporter);
+    return OTLP_EXPORTER.equalsIgnoreCase(traceOtelExporter);
   }
 
   public boolean isOtlpTracesExportEnabled() {
@@ -6542,6 +6571,27 @@ public class Config {
         propertyNameToSystemPropertyName(setting),
         propertyNameToSystemPropertyName(overridingSetting),
         value);
+  }
+
+  private static void logIgnoredAgentProtocolSetting(String setting, String value) {
+    final String message =
+        "Ignoring "
+            + propertyNameToEnvironmentVariableName(setting)
+            + "="
+            + InstrumenterConfig.visible(value)
+            + ": DD_SDK_MODE=otel exports traces over OTLP, and the Datadog trace protocol settings do not apply in OpenTelemetry mode.";
+    log.warn(message);
+  }
+
+  private void logOtelSdkDisabledWithTracingEnabled() {
+    final String exportTarget =
+        isOtlpTracesExportEnabled() ? "over OTLP" : "with the Datadog protocol";
+    final String semantics = traceOtelSemanticsEnabled ? "OpenTelemetry" : "Datadog";
+    log.warn(
+        "Misconfiguration: DD_SDK_MODE=otel, OTEL_SDK_DISABLED=true and DD_TRACE_ENABLED=true are set together. "
+            + "Tracing is enabled, but the OpenTelemetry tracing API, metrics and logs are disabled. "
+            + "Traces are exported {} semantics.",
+        exportTarget + ", with " + semantics);
   }
 
   private static void reportOtelSemanticsOverride(String setting, Object value) {
@@ -7686,6 +7736,8 @@ public class Config {
         + otlpMetricsTemporalityPreference
         + ", otelTracesSpanMetricsEnabled="
         + otelTracesSpanMetricsEnabled
+        + ", sdkMode="
+        + sdkMode
         + ", traceOtelSemanticsEnabled="
         + traceOtelSemanticsEnabled
         + ", traceStatsInterval="

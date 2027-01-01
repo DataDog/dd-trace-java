@@ -48,6 +48,27 @@ class OtelStartupLogSettingsWriterTest extends DDJavaSpecification {
     assertFalse(startupLog.containsKey("OTEL_METRIC_EXPORT_INTERVAL"));
   }
 
+  @Test
+  void writesSdkModeDatadogByDefault() throws IOException {
+    assertEquals("datadog", startupLog().get("DD_SDK_MODE"));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "opentelemetry", env = true, addPrefix = false)
+  void writesSdkModeOtelForAlias() throws IOException {
+    Map<String, Object> startupLog = startupLog();
+
+    assertEquals("otel", startupLog.get("DD_SDK_MODE"));
+    assertEquals(true, startupLog.get("DD_TRACE_OTEL_ENABLED"));
+    assertEquals("otlp", startupLog.get("OTEL_TRACES_EXPORTER"));
+  }
+
+  @Test
+  @WithConfig(key = "DD_SDK_MODE", value = "invalid", env = true, addPrefix = false)
+  void writesDatadogForInvalidMode() throws IOException {
+    assertEquals("datadog", startupLog().get("DD_SDK_MODE"));
+  }
+
   /** The operator-style configuration of the OTEL_STARTUP_LOGS system-tests scenario. */
   @Test
   @WithConfig(key = "DD_TRACE_OTEL_ENABLED", value = "true", env = true, addPrefix = false)

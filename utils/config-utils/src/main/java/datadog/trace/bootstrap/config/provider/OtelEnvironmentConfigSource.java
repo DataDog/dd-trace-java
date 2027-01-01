@@ -1,11 +1,9 @@
 package datadog.trace.bootstrap.config.provider;
 
-import static datadog.trace.api.ConfigDefaults.DEFAULT_LOGS_OTEL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_METRICS_OTEL_ENABLED;
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.GeneralConfig.ENV;
 import static datadog.trace.api.config.GeneralConfig.LOG_LEVEL;
 import static datadog.trace.api.config.GeneralConfig.RUNTIME_METRICS_ENABLED;
+import static datadog.trace.api.config.GeneralConfig.SDK_MODE;
 import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
 import static datadog.trace.api.config.GeneralConfig.TAGS;
 import static datadog.trace.api.config.GeneralConfig.VERSION;
@@ -51,6 +49,7 @@ import static datadog.trace.util.ConfigStrings.toEnvVarLowerCase;
 
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigOrigin;
+import datadog.trace.api.SdkMode;
 import datadog.trace.api.TracePropagationStyle;
 import datadog.trace.api.telemetry.OtelEnvMetricCollectorProvider;
 import datadog.trace.config.inversion.ConfigHelper;
@@ -83,6 +82,8 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   private final Properties datadogConfigFile;
 
   private final ConfigProvider gateSettings;
+
+  private final boolean otelMode;
 
   @Override
   protected String get(String key) {
@@ -121,10 +122,12 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   OtelEnvironmentConfigSource(Properties datadogConfigFile, ConfigProvider gateSettings) {
     this.datadogConfigFile = datadogConfigFile;
     this.gateSettings = gateSettings;
+    this.otelMode = SdkMode.parse(gateSettings.getString(SDK_MODE)) == SdkMode.OTEL;
     // OTEL_SDK_DISABLED applies even when no OpenTelemetry signal is enabled
     this.sdkDisabled = "true".equalsIgnoreCase(getOtelProperty("otel.sdk.disabled"));
     this.enabled =
-        !sdkDisabled && (traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
+        !sdkDisabled
+            && (otelMode || traceOtelEnabled() || metricsOtelEnabled() || logsOtelEnabled());
 
     if (sdkDisabled) {
       // DD_TRACE_ENABLED can turn tracing back on, unlike the other switches, which
@@ -168,6 +171,9 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
 
     if (traceOtelEnabled()) {
       setupTraceOtelEnvironment();
+    } else if (otelMode) {
+      // the mode exports traces over OTLP even when the OpenTelemetry tracing API is off
+      setupTracesExporterEnvironment();
     }
 
     if (metricsOtelEnabled()) {
@@ -199,24 +205,19 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
         getOtelProperty(
             "otel.traces.span.metrics.enabled", "dd." + OTEL_TRACES_SPAN_METRICS_ENABLED));
 
+    setupTracesExporterEnvironment();
+  }
+
+  private void setupTracesExporterEnvironment() {
     switch (selectExporter("traces")) {
-      case OTLP: // traces defaults to non-OTLP (i.e. datadog)
+      case UNSET: // traces defaults to OTLP in otel mode, and to non-OTLP (i.e. datadog) otherwise
+        if (otelMode) {
+          setupOtlpTracesEnvironment();
+        }
+        break;
+      case OTLP:
         capture(TRACE_OTEL_EXPORTER, "otlp");
-        capture(
-            OTLP_TRACES_HEADERS,
-            getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS));
-        capture(
-            OTLP_TRACES_PROTOCOL,
-            getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL));
-        capture(
-            OTLP_TRACES_COMPRESSION,
-            getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION));
-        capture(
-            OTLP_TRACES_TIMEOUT,
-            getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT));
-        capture(
-            OTLP_TRACES_ENDPOINT,
-            getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT));
+        setupOtlpTracesEnvironment();
         break;
       case NONE:
         capture(TRACE_ENABLED, "false");
@@ -224,6 +225,22 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
       default:
         break;
     }
+  }
+
+  private void setupOtlpTracesEnvironment() {
+    capture(
+        OTLP_TRACES_HEADERS, getOtelOtlpProperty("traces", "headers", "dd." + OTLP_TRACES_HEADERS));
+    capture(
+        OTLP_TRACES_PROTOCOL,
+        getOtelOtlpProperty("traces", "protocol", "dd." + OTLP_TRACES_PROTOCOL));
+    capture(
+        OTLP_TRACES_COMPRESSION,
+        getOtelOtlpProperty("traces", "compression", "dd." + OTLP_TRACES_COMPRESSION));
+    capture(
+        OTLP_TRACES_TIMEOUT, getOtelOtlpProperty("traces", "timeout", "dd." + OTLP_TRACES_TIMEOUT));
+    capture(
+        OTLP_TRACES_ENDPOINT,
+        getOtelOtlpProperty("traces", "endpoint", "dd." + OTLP_TRACES_ENDPOINT));
   }
 
   private void setupMetricsOtelEnvironment() {
@@ -321,15 +338,15 @@ final class OtelEnvironmentConfigSource extends ConfigProvider.Source {
   }
 
   private boolean traceOtelEnabled() {
-    return gateSettings.getBoolean(TRACE_OTEL_ENABLED, DEFAULT_TRACE_OTEL_ENABLED);
+    return gateSettings.getBoolean(TRACE_OTEL_ENABLED, otelMode);
   }
 
   private boolean metricsOtelEnabled() {
-    return gateSettings.getBoolean(METRICS_OTEL_ENABLED, DEFAULT_METRICS_OTEL_ENABLED);
+    return gateSettings.getBoolean(METRICS_OTEL_ENABLED, otelMode);
   }
 
   private boolean logsOtelEnabled() {
-    return gateSettings.getBoolean(LOGS_OTEL_ENABLED, DEFAULT_LOGS_OTEL_ENABLED);
+    return gateSettings.getBoolean(LOGS_OTEL_ENABLED, otelMode);
   }
 
   /**

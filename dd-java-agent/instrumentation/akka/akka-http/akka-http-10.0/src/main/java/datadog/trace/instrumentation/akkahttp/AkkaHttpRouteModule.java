@@ -1,14 +1,12 @@
 package datadog.trace.instrumentation.akkahttp;
 
-import static datadog.trace.api.ConfigDefaults.DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED;
-import static datadog.trace.api.config.GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 
 import com.google.auto.service.AutoService;
 import datadog.trace.agent.tooling.Instrumenter;
 import datadog.trace.agent.tooling.InstrumenterModule;
-import datadog.trace.bootstrap.config.provider.ConfigProvider;
+import datadog.trace.api.InstrumenterConfig;
 import java.util.List;
 import java.util.Map;
 
@@ -21,9 +19,7 @@ public final class AkkaHttpRouteModule extends InstrumenterModule.Tracing {
 
   @Override
   protected boolean defaultEnabled() {
-    return super.defaultEnabled()
-        && ConfigProvider.getInstance()
-            .getBoolean(TRACE_OTEL_SEMANTICS_ENABLED, DEFAULT_TRACE_OTEL_SEMANTICS_ENABLED);
+    return super.defaultEnabled() && InstrumenterConfig.get().isTraceOtelSemanticsEnabled();
   }
 
   @Override

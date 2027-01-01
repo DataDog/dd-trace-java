@@ -3,6 +3,8 @@ import datadog.trace.agent.test.base.HttpServerTest
 import datadog.trace.agent.test.base.WithHttpServer
 import datadog.trace.agent.test.naming.TestingGenericHttpNamingConventions
 import datadog.trace.agent.test.naming.TestingOtelHttpSemantics
+import datadog.trace.api.config.GeneralConfig
+import datadog.trace.api.config.OtlpConfig
 import datadog.trace.api.config.TraceInstrumentationConfig
 import datadog.trace.test.util.ThreadUtils
 import datadog.trace.instrumentation.akkahttp.AkkaHttpServerDecorator
@@ -416,6 +418,19 @@ abstract class AkkaHttpRouteOtelSemanticsTest extends WithHttpServer<AkkaHttpTes
 }
 
 class AkkaHttpRouteOtelSemanticsForkedTest extends AkkaHttpRouteOtelSemanticsTest {
+}
+
+class AkkaHttpRouteSdkModeOtelForkedTest extends AkkaHttpRouteOtelSemanticsTest {
+  @Override
+  void configurePreAgent() {
+    super.configurePreAgent()
+    // the mode alone must enable the route capture, without the semantics setting
+    removeSysConfig(GeneralConfig.TRACE_OTEL_SEMANTICS_ENABLED)
+    injectSysConfig(GeneralConfig.SDK_MODE, 'otel')
+    // the OTLP metrics and logs exporters are not on the instrumentation test classpath
+    injectSysConfig(OtlpConfig.METRICS_OTEL_ENABLED, 'false')
+    injectSysConfig(OtlpConfig.LOGS_OTEL_ENABLED, 'false')
+  }
 }
 
 class AkkaHttpRouteOtelSemanticsCompletionPriorityForkedTest extends AkkaHttpRouteOtelSemanticsTest {
