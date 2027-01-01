@@ -61,7 +61,7 @@
   <!-- ================================================= -->
   <transportReceiver name="http" class="org.apache.synapse.transport.passthru.PassThroughHttpListener">
     <parameter name="port">0</parameter>
-    <parameter name="httpGetProcessor" locked="false">org.apache.synapse.transport.passthru.api.PassThroughNHttpGetProcessor</parameter>
+    <parameter name="httpGetProcessor" locked="false">datadog.trace.instrumentation.synapse3.LateWorkerExitGetProcessor</parameter>
   </transportReceiver>
 
   <!-- ================================================= -->

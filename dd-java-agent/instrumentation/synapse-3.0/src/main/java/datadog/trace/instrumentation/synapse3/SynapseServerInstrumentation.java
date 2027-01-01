@@ -21,6 +21,7 @@ import datadog.trace.bootstrap.instrumentation.api.AgentSpan;
 import net.bytebuddy.asm.Advice;
 import org.apache.http.HttpRequest;
 import org.apache.http.HttpResponse;
+import org.apache.http.nio.ContentEncoder;
 import org.apache.http.nio.NHttpServerConnection;
 
 @AutoService(InstrumenterModule.class)
@@ -49,6 +50,12 @@ public final class SynapseServerInstrumentation extends InstrumenterModule.Traci
             .and(named("responseReady"))
             .and(takesArgument(0, named("org.apache.http.nio.NHttpServerConnection"))),
         getClass().getName() + "$ServerResponseAdvice");
+    transformer.applyAdvice(
+        isMethod()
+            .and(named("outputReady"))
+            .and(takesArgument(0, named("org.apache.http.nio.NHttpServerConnection")))
+            .and(takesArgument(1, named("org.apache.http.nio.ContentEncoder"))),
+        getClass().getName() + "$ServerResponseCompleteAdvice");
     transformer.applyAdvice(
         isMethod()
             .and(namedOneOf("closed", "exception", "timeout"))
@@ -139,6 +146,37 @@ public final class SynapseServerInstrumentation extends InstrumenterModule.Traci
         span.finish();
       } else {
         scope.close();
+      }
+    }
+  }
+
+  /**
+   * Finishes the span once the response has been written in full, unless another advice already
+   * did. A GET request answered by the server worker, such as {@code ?wsdl}, submits its response
+   * from the worker thread, so {@code responseReady} never sees it; if the I/O reactor writes the
+   * whole response before the worker's {@code run()} exits, the connection has already dropped the
+   * response and the worker can't finish the span either.
+   */
+  public static final class ServerResponseCompleteAdvice {
+    @Advice.OnMethodExit(onThrowable = Throwable.class, suppress = Throwable.class)
+    public static void responseComplete(
+        @Advice.Argument(0) final NHttpServerConnection connection,
+        @Advice.Argument(1) final ContentEncoder encoder) {
+      if (!encoder.isCompleted()) {
+        return;
+      }
+      // the connection still holds the response here: it resets its output after outputReady
+      Context context = (Context) connection.getContext().removeAttribute(SYNAPSE_CONTEXT_KEY);
+      if (null != context && context != rootContext()) {
+        AgentSpan span = spanFromContext(context);
+        if (null != span) {
+          HttpResponse httpResponse = connection.getHttpResponse();
+          if (null != httpResponse) {
+            DECORATE.onResponse(span, httpResponse);
+          }
+          DECORATE.beforeFinish(context);
+          span.finish();
+        }
       }
     }
   }
