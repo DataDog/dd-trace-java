@@ -6,10 +6,13 @@ import static datadog.trace.api.ConfigOrigin.DEFAULT;
 import static datadog.trace.api.ConfigOrigin.ENV;
 import static datadog.trace.api.ConfigOrigin.JVM_PROP;
 import static datadog.trace.api.ConfigSetting.DEFAULT_SEQ_ID;
+import static datadog.trace.api.config.GeneralConfig.SERVICE_NAME;
+import static datadog.trace.api.config.GeneralConfig.VERSION;
 import static datadog.trace.api.config.OtlpConfig.TRACE_OTEL_ENABLED;
 import static datadog.trace.api.config.TracerConfig.TRACE_HTTP_SERVER_PATH_RESOURCE_NAME_MAPPING;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectEnvConfig;
 import static datadog.trace.test.junit.utils.config.WithConfigExtension.injectSysConfig;
+import static datadog.trace.test.junit.utils.config.WithConfigExtension.removeEnvConfig;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
@@ -61,6 +64,34 @@ class ConfigProviderTest {
   @AfterEach
   void cleanup() {
     ConfigHelper.get().setConfigInversionStrict(strictness);
+  }
+
+  @Test
+  void buildTimeSettingsAreDefaultsForTheRunningApplication() {
+    injectEnvConfig("TRACE_OTEL_ENABLED", "true");
+    injectEnvConfig("OTEL_SERVICE_NAME", "build-service", false);
+    injectEnvConfig("VERSION", "build-version");
+    try {
+      ConfigProvider.captureBuildTimeSettings();
+      removeEnvConfig("TRACE_OTEL_ENABLED");
+      removeEnvConfig("OTEL_SERVICE_NAME", false);
+      removeEnvConfig("VERSION");
+
+      ConfigProvider defaults = ConfigProvider.createDefault();
+      assertEquals("build-service", defaults.getString(SERVICE_NAME));
+      assertEquals("build-version", defaults.getString(VERSION));
+
+      injectEnvConfig("OTEL_SERVICE_NAME", "run-service", false);
+      injectEnvConfig("VERSION", "run-version");
+      ConfigProvider overridden = ConfigProvider.createDefault();
+      assertEquals("run-service", overridden.getString(SERVICE_NAME));
+      assertEquals("run-version", overridden.getString(VERSION));
+
+      injectEnvConfig("SERVICE_NAME", "datadog-service");
+      assertEquals("datadog-service", ConfigProvider.createDefault().getString(SERVICE_NAME));
+    } finally {
+      ConfigProvider.clearBuildTimeSettings();
+    }
   }
 
   @Test

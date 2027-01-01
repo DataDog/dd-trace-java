@@ -36,6 +36,11 @@ abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
       "-Dquarkus.http.port=${httpPort}"
     ])
     command.addAll(additionalArguments())
+    // Does not exist when the image is built
+    File configFile = new File(buildDirectory, "tmp/quarkus-native-${getClass().simpleName}.properties")
+    configFile.parentFile.mkdirs()
+    configFile.text = 'dd.trace.global.tags=from.config.file:true'
+    command.add(1, "-Ddd.trace.config=${configFile.absolutePath}".toString())
     ProcessBuilder processBuilder = new ProcessBuilder(command)
     processBuilder.directory(new File(buildDirectory))
   }
@@ -79,6 +84,17 @@ abstract class QuarkusNativeSmokeTest extends AbstractServerSmokeTest {
     })
     waitForTraceCount(totalInvocations) == totalInvocations
     validateLogInjection(resourceName()) == totalInvocations
+  }
+
+  def "settings of the running application override those of the image"() {
+    setup:
+    def poll = new PollingConditions(timeout: 30)
+
+    expect:
+    doAndValidateRequest(1)
+    waitForSpan(poll) { DecodedSpan span ->
+      span.meta.get('version') == VERSION && span.meta.get('from.config.file') == 'true'
+    }
   }
 
   def "resolved service does not spuriously tag _dd.base_service"() {

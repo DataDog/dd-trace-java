@@ -7,6 +7,10 @@ import static datadog.trace.api.config.GeneralConfig.CONFIGURATION_FILE;
 import datadog.environment.SystemProperties;
 import datadog.trace.api.ConfigCollector;
 import datadog.trace.api.ConfigOrigin;
+import datadog.trace.api.config.GeneralConfig;
+import datadog.trace.api.config.OtlpConfig;
+import datadog.trace.api.env.CapturedEnvironment;
+import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.bootstrap.config.provider.civisibility.CiEnvironmentVariables;
 import datadog.trace.util.ConfigStrings;
 import de.thetaphi.forbiddenapis.SuppressForbidden;
@@ -14,6 +18,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
@@ -23,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -35,6 +39,17 @@ public final class ConfigProvider {
   }
 
   private static final Logger log = LoggerFactory.getLogger(ConfigProvider.class);
+
+  /** Settings to use as defaults in the running application when it does not provide them. */
+  private static final String[] BUILD_TIME_DEFAULTS = {
+    GeneralConfig.VERSION,
+    OtlpConfig.TRACE_OTEL_ENABLED,
+    OtlpConfig.METRICS_OTEL_ENABLED,
+    OtlpConfig.LOGS_OTEL_ENABLED
+  };
+
+  /** Sources kept from the native-image builder; empty unless running in a native image. */
+  private static Source[] buildTimeSources = {};
 
   private final boolean collectConfig;
 
@@ -547,6 +562,37 @@ public final class ConfigProvider {
     return Singleton.INSTANCE;
   }
 
+  /**
+   * Keeps settings of the native-image builder as defaults for the running application. They have
+   * the lowest priority, so anything set at run time overrides them.
+   *
+   * <p>The {@link #BUILD_TIME_DEFAULTS} are copied to {@link CapturedEnvironment} because {@link
+   * OtelEnvironmentConfigSource} needs them while it is being created.
+   */
+  public static void captureBuildTimeSettings() {
+    ConfigProvider builderConfig = withoutCollector();
+    buildTimeSources =
+        Arrays.stream(builderConfig.sources)
+            .filter(source ->
+                source instanceof PropertiesConfigSource
+                    || source instanceof OtelEnvironmentConfigSource)
+            .toArray(Source[]::new);
+    for (String key : BUILD_TIME_DEFAULTS) {
+      String value = builderConfig.getString(key);
+      if (value != null) {
+        CapturedEnvironment.get().getProperties().put(key, value);
+      }
+    }
+  }
+
+  @VisibleForTesting
+  static void clearBuildTimeSettings() {
+    buildTimeSources = new Source[0];
+    for (String key : BUILD_TIME_DEFAULTS) {
+      CapturedEnvironment.get().getProperties().remove(key);
+    }
+  }
+
   public static ConfigProvider createDefault() {
     Properties configProperties =
         loadConfigurationFile(
@@ -563,20 +609,21 @@ public final class ConfigProvider {
                 ConfigOrigin.ENV)
             : null;
 
-    return new ConfigProvider(
-        filterNonNull(
-            new SystemPropertiesConfigSource(),
-            StableConfigSource.FLEET,
-            ciEnvironmentSource,
-            new EnvironmentConfigSource(),
-            propertiesSource,
-            new OtelEnvironmentConfigSource(),
-            StableConfigSource.LOCAL,
-            new CapturedEnvironmentConfigSource()));
-  }
-
-  private static ConfigProvider.Source[] filterNonNull(ConfigProvider.Source... values) {
-    return Arrays.stream(values).filter(Objects::nonNull).toArray(Source[]::new);
+    List<ConfigProvider.Source> sources = new ArrayList<>();
+    sources.add(new SystemPropertiesConfigSource());
+    sources.add(StableConfigSource.FLEET);
+    if (ciEnvironmentSource != null) {
+      sources.add(ciEnvironmentSource);
+    }
+    sources.add(new EnvironmentConfigSource());
+    if (propertiesSource != null) {
+      sources.add(propertiesSource);
+    }
+    sources.add(new OtelEnvironmentConfigSource());
+    sources.add(StableConfigSource.LOCAL);
+    Collections.addAll(sources, buildTimeSources);
+    sources.add(new CapturedEnvironmentConfigSource());
+    return new ConfigProvider(sources.toArray(new Source[0]));
   }
 
   public static ConfigProvider withoutCollector() {
