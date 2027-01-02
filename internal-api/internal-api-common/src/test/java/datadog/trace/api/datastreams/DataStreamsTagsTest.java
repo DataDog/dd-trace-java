@@ -228,7 +228,8 @@ class DataStreamsTagsTest {
   void testTagByIndexReturnsTagsInCorrectOrder() {
     DataStreamsTags tags = getTags(0);
 
-    // Hash tags (0-6): bus, direction, exchange, topic, type, subscription, kafkaClusterId
+    // Hash tags (0-7): bus, direction, exchange, topic, type, subscription, kafkaClusterId,
+    // businessTransaction
     assertEquals("bus:bus0", tags.tagByIndex(0));
     assertEquals("direction:out", tags.tagByIndex(1));
     assertEquals("exchange:exchange0", tags.tagByIndex(2));
@@ -236,20 +237,23 @@ class DataStreamsTagsTest {
     assertEquals("type:type0", tags.tagByIndex(4));
     assertEquals("subscription:subscription0", tags.tagByIndex(5));
     assertEquals("kafka_cluster_id:kafka_cluster_id0", tags.tagByIndex(6));
+    assertNull(tags.tagByIndex(7));
+    assertEquals(
+        "business_transaction:GET /a", tags.withBusinessTransaction("GET /a").tagByIndex(7));
 
-    // Aggregation tags (7-11): datasetName, datasetNamespace, isManual, group, consumerGroup
-    assertEquals("ds.name:dataset_name0", tags.tagByIndex(7));
-    assertEquals("ds.namespace:dataset_namespace0", tags.tagByIndex(8));
-    assertEquals("manual_checkpoint:true", tags.tagByIndex(9));
-    assertEquals("group:group0", tags.tagByIndex(10));
-    assertEquals("consumer_group:consumer_group0", tags.tagByIndex(11));
+    // Aggregation tags (8-12): datasetName, datasetNamespace, isManual, group, consumerGroup
+    assertEquals("ds.name:dataset_name0", tags.tagByIndex(8));
+    assertEquals("ds.namespace:dataset_namespace0", tags.tagByIndex(9));
+    assertEquals("manual_checkpoint:true", tags.tagByIndex(10));
+    assertEquals("group:group0", tags.tagByIndex(11));
+    assertEquals("consumer_group:consumer_group0", tags.tagByIndex(12));
 
-    // Values (12-13): partition, hasRoutingKey
-    assertEquals("partition:partition0", tags.tagByIndex(12));
-    assertEquals("has_routing_key:true", tags.tagByIndex(13));
+    // Values (13-14): partition, hasRoutingKey
+    assertEquals("partition:partition0", tags.tagByIndex(13));
+    assertEquals("has_routing_key:true", tags.tagByIndex(14));
 
     // Out of bounds returns null
-    assertNull(tags.tagByIndex(14));
+    assertNull(tags.tagByIndex(15));
     assertNull(tags.tagByIndex(-1));
   }
 

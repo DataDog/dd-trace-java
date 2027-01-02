@@ -354,6 +354,9 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
         final URIDataAdapter url = url(request);
         if (url != null) {
           boolean supportsRaw = url.supportsRaw();
+          tracer()
+              .getDataStreamsMonitoring()
+              .resolveHttpServerCheckpoint(span, method, supportsRaw ? url.rawPath() : url.path());
           boolean encoded = supportsRaw && config.isHttpServerRawResource();
           boolean valid = url.isValid();
           String path = encoded ? url.rawPath() : url.path();
@@ -698,6 +701,7 @@ public abstract class HttpServerDecorator<REQUEST, CONNECTION, RESPONSE, REQUEST
   protected void doBeforeFinish(@Nonnull Context context) {
     AgentSpan span = fromContext(context);
     if (span != null) {
+      tracer().getDataStreamsMonitoring().resolveHttpServerCheckpoint(span, null, null);
       onRequestEndForInstrumentationGateway(span);
     }
 
