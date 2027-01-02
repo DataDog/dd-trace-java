@@ -244,4 +244,26 @@ class W3CHttpInjectorTest extends AbstractHttpInjectorTest {
     }
     throw new AssertionError("No 'p:' in dd tracestate: " + traceState);
   }
+
+  /** A carrier that stores bytes gets traceparent as bytes; one that stores Strings, a String. */
+  @Test
+  void traceparentIsTheSameAsBytesOrAsAString() {
+    DDSpanContext spanContext =
+        mockSpanContext(
+            DDTraceId.from("1"),
+            DDSpanId.from("2"),
+            USER_KEEP,
+            "fakeOrigin",
+            new HashMap<>(),
+            PropagationTags.factory().fromHeaderValue(DATADOG, "_dd.p.dm=-4"));
+    Map<String, String> strings = new HashMap<>();
+    this.injector.inject(spanContext, strings, RecordingSetters.STRINGS_ONLY);
+    RecordingSetters.Bytes bytes = new RecordingSetters.Bytes();
+    Map<String, String> carrier = new HashMap<>();
+
+    this.injector.inject(spanContext, carrier, bytes);
+
+    assertEquals(strings, carrier);
+    assertEquals(strings.get(TRACE_PARENT_KEY), bytes.asBytes.get(TRACE_PARENT_KEY));
+  }
 }
