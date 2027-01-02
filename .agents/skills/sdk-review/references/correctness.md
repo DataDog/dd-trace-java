@@ -110,6 +110,15 @@ Bugs, races, unhandled edge cases, and tests that pass when they shouldn't.
 - ❌ `startSpan("grpc.server", GRPC_SERVER)`
 - ✅ `startSpan(INSTRUMENTATION_NAME, GRPC_SERVER)` (the name passed to the module's `super(...)`)
 
+### COR-5.9: Read process and environment state at native-image run time
+- Quarkus initializes every class while it builds the native image unless [NativeImageGeneratorRunnerInstrumentation](../../../../dd-java-agent/instrumentation/graal/graal-native-image-20.0/src/main/java/datadog/trace/instrumentation/graal/nativeimage/NativeImageGeneratorRunnerInstrumentation.java) says otherwise, so static state holds the builder's values in every process started from that image.
+- Flag: a static initializer, static field, or eager singleton (`INSTANCE = new X(Config.get())`) in shipped tracer code that captures a value specific to the running process, such as an environment variable, system property, `Config` value, hostname, PID, container ID, random ID, start time, or bundled resource, when that class would be initialized at build time. Follow copies too: a class that stores another class's value in its own static needs the same treatment.
+- Also flag: a `build_time` entry for such a class, or a `rerun` entry with no stated reason. Prefer `run_time`. `rerun` still runs the initializer in the builder, which can fail builds that use GraalVM's default policy; it suits classes the builder itself must initialize.
+- Ask for: a check that runs the native executable with values that differ from the build, and builds with both the Quarkus and default policies.
+- Not when: the value is constant for the agent build, only the image builder uses it, or the class is `InstrumenterConfig` or another setting that is deliberately fixed when the image is built.
+- ❌ `static final String HOST = System.getenv("HOSTNAME");` in a class with no native-image entry
+- ✅ the same field in a holder class listed as `:run_time`
+
 ## 6. Tests
 
 ### COR-6.1: Reset every static field a test mutates in `@AfterEach` / `cleanup()`
