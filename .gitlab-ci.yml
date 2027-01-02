@@ -3,6 +3,7 @@ include:
     ref: '745818b5d65805d5852b07cbdf4d09c29b3da6c9' # v0.1.6; keep in sync with LLMVAL_PLATFORM_REF
     file: '/ci/llm-validation.gitlab-ci.yml'
   - local: ".gitlab/one-pipeline.locked.yml"
+  - local: ".gitlab/ci-builder-image.yml"
   - local: ".gitlab/benchmarks.yml"
   - local: ".gitlab/exploration-tests.yml"
   - local: ".gitlab/ci-visibility-tests.yml"
@@ -24,6 +25,7 @@ include:
   - local: ".gitlab/java-benchmark-configs.yml"
 
 stages:
+  - ci-images
   - build
   - publish
   - shared-pipeline-build
@@ -64,10 +66,6 @@ variables:
   MASS_READ_URL: "https://mass-read.us1.ddbuild.io"
   MAVEN_REPOSITORY_PROXY: "https://depot-read-api-java.us1.ddbuild.io/magicmirror/magicmirror/@current/"
   GRADLE_PLUGIN_PROXY: "https://depot-read-api-java.us1.ddbuild.io/magicmirror/magicmirror/@current/"
-  BUILDER_IMAGE_REPO: "registry.ddbuild.io/images/mirror/dd-trace-java-docker-build" # images are pinned in images/mirror.lock.yaml in the ddoghq/images repo
-  BUILDER_IMAGE_VERSION_PREFIX: "ci-" # use either an empty string (e.g. "") for latest images or a version followed by a hyphen (e.g. "ci-" or "123_merge-")
-  # shortcut: tag republishing is not detected; use a content hash when CI builds the image.
-  ORG_GRADLE_PROJECT_ciBuilderImage: "${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}"
   TEST_COUNTS_S3_BUCKET: "dd-trace-java-ci-test-reports"
   REPO_NOTIFICATION_CHANNEL: "#apm-java-escalations"
   DEFAULT_TEST_JVMS: /^(8|11|17|21|25|tip)$/ # the latest "tip" version is 27
@@ -180,9 +178,11 @@ default:
       TIME_PARAMS=""
     fi
 
+    JOB_IMAGE_NAME=${CI_JOB_IMAGE##*/}
+    JOB_IMAGE_NAME=${JOB_IMAGE_NAME%%[:@]*}
     echo -e "${TEXT_BOLD}${TEXT_YELLOW}Runner dashboard, these are live (limited to a 1-hour window, and expire after 36 hours)${TEXT_CLEAR}"
-    echo -e "${TEXT_BOLD}${TEXT_YELLOW}   Containers:${TEXT_CLEAR} https://app.datadoghq.com/containers?${TIME_PARAMS}query=image_name%3A%2A%2Fdd-trace-java-docker-build%20AND%20pod_name%3A${POD_NAME}&live=false"
-    echo -e "${TEXT_BOLD}${TEXT_YELLOW}   Processes:${TEXT_CLEAR} https://app.datadoghq.com/process?${TIME_PARAMS}query=image_name%3A%2A%2Fdd-trace-java-docker-build%20AND%20pod_name%3A${POD_NAME}&live=false"
+    echo -e "${TEXT_BOLD}${TEXT_YELLOW}   Containers:${TEXT_CLEAR} https://app.datadoghq.com/containers?${TIME_PARAMS}query=image_name%3A%2A%2F${JOB_IMAGE_NAME}%20AND%20pod_name%3A${POD_NAME}&live=false"
+    echo -e "${TEXT_BOLD}${TEXT_YELLOW}   Processes:${TEXT_CLEAR} https://app.datadoghq.com/process?${TIME_PARAMS}query=image_name%3A%2A%2F${JOB_IMAGE_NAME}%20AND%20pod_name%3A${POD_NAME}&live=false"
 
 .tier_m:
   variables: &tier_m_variables
@@ -222,8 +222,10 @@ default:
     fi
 
 .gradle_build: &gradle_build
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}base
   stage: build
+  needs:
+    - publish-ci-builder-image
   variables:
     <<: *tier_m_variables
     MAVEN_OPTS: "-Xms256M -Xmx1024M"
@@ -318,8 +320,9 @@ default:
 # on the central publisher portal, it invalidates the old one. This check prevents going further.
 # See https://datadoghq.atlassian.net/wiki/x/Oog5OgE
 maven-central-pre-release-check:
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
-  stage: .pre
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}base
+  stage: ci-images
+  needs: [ publish-ci-builder-image ]
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
       when: on_success
@@ -370,6 +373,7 @@ dd-octo-sts-pre-release-check:
 
 build:
   needs:
+    - publish-ci-builder-image
     - job: maven-central-pre-release-check
       optional: true
     - job: dd-octo-sts-pre-release-check
@@ -399,7 +403,6 @@ build:
 
 build_tests:
   extends: .gradle_build
-  needs: []
   variables:
     <<: *tier_xl_variables
     DEPENDENCY_CACHE_POLICY: pull
@@ -423,6 +426,8 @@ build_tests:
 
 populate_plugin_cache:
   extends: .gradle_build
+  # Keep the stage barrier for the cache warmer.
+  needs: null
   cache:
     - &plugin_cache
       key: dependency-plugins-v1
@@ -456,6 +461,7 @@ populate_dep_cache:
   extends: build_tests
   # Wait for build-cache producers so their caches are uploaded before this job restores them.
   needs:
+    - publish-ci-builder-image
     - job: populate_plugin_cache
     - job: build
       artifacts: false
@@ -547,7 +553,6 @@ publish-artifacts-to-s3:
 spotless:
   extends: .gradle_build
   stage: tests
-  needs: []
   variables:
     GRADLE_MEMORY_MAX: 6G
     CACHE_TYPE: "spotless"
@@ -560,16 +565,16 @@ spotless:
 check-instrumentation-naming:
   extends: .gradle_build
   stage: tests
-  needs: [ ]
   script:
     - ./gradlew --version
     - run_gradle checkInstrumentationNaming $GRADLE_ARGS
 
 check-codeowners:
   # The Java builder base includes Python 3 and Git; the generic GBI image does not include Python.
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}base
   stage: tests
-  needs: []
+  needs:
+    - publish-ci-builder-image
   script:
     - python3 -m unittest discover -s tooling/tests -p 'test_check_codeowners.py'
     - python3 tooling/check_codeowners.py
@@ -586,16 +591,17 @@ test-mirror-community-pr:
 config-inversion-linter:
   extends: .gradle_build
   stage: tests
-  needs: []
   script:
     - ./gradlew --version
     - run_gradle checkConfigurations $GRADLE_ARGS
 
 test_published_artifacts:
   extends: .gradle_build
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}7 # Needs Java7 for some tests
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}7 # Needs Java7 for some tests
   stage: tests
-  needs: [ build ]
+  needs:
+    - build
+    - publish-ci-builder-image
   variables:
     CACHE_TYPE: "lib"
   script:
@@ -626,7 +632,9 @@ test_published_artifacts:
 validate_build:
   extends: .gradle_build
   stage: tests
-  needs: [ build ]
+  needs:
+    - build
+    - publish-ci-builder-image
   variables:
     CACHE_TYPE: "lib"
   parallel:
@@ -670,7 +678,9 @@ validate_build:
 
 .check_job:
   extends: .gradle_build
-  needs: [ build ]
+  needs:
+    - build
+    - publish-ci-builder-image
   stage: tests
   variables:
     CACHE_TYPE: "lib"
@@ -706,7 +716,8 @@ validate_build:
 
 check_build_src:
   extends: .check_job
-  needs: []
+  needs:
+    - publish-ci-builder-image
   variables:
     GRADLE_TARGET: ":buildSrc:build :build-logic:check"
 
@@ -745,6 +756,7 @@ muzzle:
   # Keep matrix vars exact and in build_tests declaration order:
   # https://docs.gitlab.com/ci/yaml/#needsparallelmatrix
   needs: &needs_build_tests_inst
+    - publish-ci-builder-image
     - job: build_tests
       parallel:
         matrix:
@@ -820,7 +832,7 @@ muzzle-dep-report:
 
 .test_job_common:
   extends: .gradle_build
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}$testJvm
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}$testJvm
   variables:
     <<: *tier_m_variables
     GRADLE_PARAMS: "-PskipFlakyTests"
@@ -895,7 +907,9 @@ muzzle-dep-report:
 .test_job_amd64:
   extends: .test_job_common
   tags: [ "docker-in-docker:amd64" ] # use docker-in-docker runner for testcontainers
-  needs: [ build_tests ]
+  needs:
+    - build_tests
+    - publish-ci-builder-image
   stage: tests
   rules:
     # Run all JVMs on master.
@@ -916,6 +930,7 @@ muzzle-dep-report:
   stage: tests-arm64
   # Use the amd64 build only as a compilation gate. Do not download its platform-specific artifacts.
   needs:
+    - publish-ci-builder-image
     - job: build
       artifacts: false
   variables:
@@ -1031,6 +1046,7 @@ test_base:
   # Keep matrix vars exact and in build_tests declaration order:
   # https://docs.gitlab.com/ci/yaml/#needsparallelmatrix
   needs:
+    - publish-ci-builder-image
     - job: build_tests
       parallel:
         matrix:
@@ -1079,6 +1095,7 @@ test_inst_latest:
   # Keep matrix vars exact and in build_tests declaration order:
   # https://docs.gitlab.com/ci/yaml/#needsparallelmatrix
   needs:
+    - publish-ci-builder-image
     - job: build_tests
       parallel:
         matrix:
@@ -1148,6 +1165,7 @@ test_profiling:
   # Keep matrix vars exact and in build_tests declaration order:
   # https://docs.gitlab.com/ci/yaml/#needsparallelmatrix
   needs:
+    - publish-ci-builder-image
     - job: build_tests
       parallel:
         matrix:
@@ -1203,6 +1221,7 @@ test_smoke:
   # Keep matrix vars exact and in build_tests declaration order:
   # https://docs.gitlab.com/ci/yaml/#needsparallelmatrix
   needs: &needs_build_tests_smoke
+    - publish-ci-builder-image
     - job: build_tests
       parallel:
         matrix:
@@ -1293,10 +1312,10 @@ test_smoke_semeru8_debugger:
     testJvm: "semeru8"
 
 aggregate_test_counts:
-  image: ${BUILDER_IMAGE_REPO}:${BUILDER_IMAGE_VERSION_PREFIX}base
+  image: ${JAVA_CI_BUILDER_REPO}:${JAVA_CI_BUILDER_PREFIX}base
   stage: test-summary
-  # Keep stage ordering, but prevent GitLab from downloading all previous-stage artifacts.
-  dependencies: []
+  # Keep stage ordering and download only the builder image dotenv report.
+  dependencies: [ publish-ci-builder-image ]
   rules:
     - if: '$POPULATE_CACHE'
       when: never
@@ -1369,6 +1388,7 @@ deploy_to_maven_central:
   extends: .gradle_build
   stage: publish-release-artifacts
   needs:
+    - publish-ci-builder-image
     - job: build
     - job: system_tests
       optional: true
@@ -1408,7 +1428,9 @@ deploy_to_maven_central:
 deploy_snapshot_with_ddprof_snapshot:
   extends: .gradle_build
   stage: publish
-  needs: [ build ]
+  needs:
+    - build
+    - publish-ci-builder-image
   variables:
     CACHE_TYPE: "lib"
   rules:

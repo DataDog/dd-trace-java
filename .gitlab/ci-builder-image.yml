@@ -1,0 +1,61 @@
+variables:
+  # Branch or full commit SHA of DataDog/dd-trace-java-docker-build to build.
+  # "master" follows upstream branch updates on each pipeline.
+  # A full commit SHA, e.g. "303a7cc15775a4d587c8bbf07dd213b538aade1a",
+  # always selects that commit. Release branches can pin a commit this way.
+  # TODO: switch to master once the naming and cooldown commands merge upstream.
+  CI_BUILDER_SOURCE_REF: "bdu/overridable-image-name"
+  # Temporarily skip the upstream 48h external-image cooldown for CI validation.
+  CI_BUILDER_SKIP_COOLDOWN: "true"
+
+# Every pipeline resolves the builder images; the jobs only build on a miss.
+.ci-builder-image:
+  stage: ci-images
+  image: registry.ddbuild.io/docker:27.3.1@sha256:cf09d6ca242641ea8202353f734284258961c8ea33e0ac22f62bd773b9f1d6c0
+
+build-ci-builder-image:
+  extends: .ci-builder-image
+  # Builds push untagged digests, so newer pipelines can cancel them safely.
+  interruptible: true
+  needs: []
+  tags: [ "docker-in-docker:$ARCH" ]
+  parallel:
+    matrix:
+      - ARCH: [ amd64, arm64 ]
+  variables:
+    DOCKER_LOOPBACK_SIZE: "80G"
+  script:
+    - bash .gitlab/ci-builder-image.sh build "$ARCH"
+  cache:
+    key:
+      prefix: "java-ci-builder-digests-$ARCH"
+      files: [ .gitlab/ci-builder-image.sh ]
+    paths:
+      - .ci-builder/digests/$ARCH-*.json
+      - .ci-builder/digests-$ARCH.sha256
+      - .ci-builder/uploaded-$ARCH
+  artifacts:
+    paths:
+      - .ci-builder/source-sha-*
+      - .ci-builder/digests/
+
+publish-ci-builder-image:
+  extends: .ci-builder-image
+  # Let tag creation and signing finish when a newer pipeline starts.
+  interruptible: false
+  needs: [ build-ci-builder-image ]
+  tags: [ "arch:amd64" ]
+  variables:
+    # Registry metadata and ddsign's gRPC require direct connections.
+    KUBERNETES_POD_ANNOTATIONS_REGISTRY_NO_PROXY: "beta.fabric.datadoghq.com/no-proxy-additions=auth.docker.io,registry-1.docker.io,ghcr.io,pkg-containers.githubusercontent.com,image-integrity-signer.us1.ddbuild.io"
+  # One publisher at a time, so concurrent pipelines for the same key keep the
+  # first complete tag set instead of overwriting it.
+  resource_group: java-ci-builder-publish
+  id_tokens:
+    DDSIGN_ID_TOKEN:
+      aud: image-integrity
+  script:
+    - bash .gitlab/ci-builder-image.sh publish
+  artifacts:
+    reports:
+      dotenv: .ci-builder/image.env
