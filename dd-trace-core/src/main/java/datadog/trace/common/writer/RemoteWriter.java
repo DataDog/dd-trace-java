@@ -42,6 +42,8 @@ public abstract class RemoteWriter implements Writer {
   private final TimeUnit flushTimeoutUnit;
 
   private volatile boolean closed;
+  // cleared by a MultiWriter whose other writer reports the span processor
+  private volatile boolean countsProcessorSpans = true;
   public final HealthMetrics healthMetrics;
 
   protected RemoteWriter(
@@ -75,7 +77,7 @@ public abstract class RemoteWriter implements Writer {
       log.debug("Dropped due to shutdown: {}", trace);
       handleDroppedTrace(trace);
       if (primaryBound(trace)) {
-        healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.ALREADY_SHUTDOWN);
+        onProcessorDrop(trace.size(), ProcessorDropReason.ALREADY_SHUTDOWN);
       }
     } else {
       if (trace.isEmpty()) {
@@ -106,7 +108,7 @@ public abstract class RemoteWriter implements Writer {
                   trace.size());
             }
             handleDroppedTrace(trace);
-            healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.QUEUE_FULL);
+            onProcessorDrop(trace.size(), ProcessorDropReason.QUEUE_FULL);
             break;
           case DROPPED_BUFFER_OVERFLOW_SAMPLED_OUT:
             // Only sampled-out traces were lost, so this is not worth alarming the user over.
@@ -137,7 +139,7 @@ public abstract class RemoteWriter implements Writer {
             handleDroppedTrace(trace);
             // the budget bounds the processor's queue in spans, so to the span processor's
             // metrics this is a full queue
-            healthMetrics.onProcessorSpans(trace.size(), ProcessorDropReason.QUEUE_FULL);
+            onProcessorDrop(trace.size(), ProcessorDropReason.QUEUE_FULL);
             break;
           case DROPPED_SPAN_BUDGET_SAMPLED_OUT:
             // Only sampled-out traces were lost, so this is not worth alarming the user over.
@@ -163,6 +165,21 @@ public abstract class RemoteWriter implements Writer {
     }
     if (alwaysFlush) {
       flush();
+    }
+  }
+
+  /**
+   * Stops reporting this writer's spans to the span processor metrics, for a {@link MultiWriter}
+   * writer whose traces another writer reports. Call before the writer starts or is shared.
+   */
+  void stopCountingProcessorSpans() {
+    countsProcessorSpans = false;
+    traceProcessingWorker.stopCountingProcessorSpans();
+  }
+
+  private void onProcessorDrop(final int spanCount, final ProcessorDropReason dropReason) {
+    if (countsProcessorSpans) {
+      healthMetrics.onProcessorSpans(spanCount, dropReason);
     }
   }
 

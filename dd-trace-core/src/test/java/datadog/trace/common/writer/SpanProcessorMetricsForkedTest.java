@@ -189,6 +189,66 @@ class SpanProcessorMetricsForkedTest extends DDCoreJavaSpecification {
     assertProcessed(before, 0, 4, 7);
   }
 
+  /**
+   * LLM Observability's MultiWriter gives every trace to an intake writer and to the agent writer.
+   * Only the agent writer reports the span processor, so each span is held, processed and dropped
+   * once.
+   */
+  @Test
+  void multiWriterReportsTheSpanProcessorOnce() {
+    SpanBudget intakeBudget = SpanBudget.of(100);
+    SpanBudget agentBudget = SpanBudget.of(100);
+    sink.onSpanBudget(intakeBudget);
+    sink.onSpanBudget(agentBudget);
+    PayloadDispatcher intakeDispatcher = mock(PayloadDispatcher.class);
+    PayloadDispatcher agentDispatcher = mock(PayloadDispatcher.class);
+    MultiWriter writer =
+        new MultiWriter(
+            new Writer[] {
+              new DDIntakeWriter(
+                  new TraceProcessingWorker(
+                      1024,
+                      intakeBudget,
+                      sink,
+                      intakeDispatcher,
+                      () -> false,
+                      FAST_LANE,
+                      -1,
+                      MILLISECONDS,
+                      null),
+                  intakeDispatcher,
+                  sink,
+                  1,
+                  SECONDS,
+                  false),
+              writer(
+                  new TraceProcessingWorker(
+                      1024,
+                      agentBudget,
+                      sink,
+                      agentDispatcher,
+                      () -> false,
+                      FAST_LANE,
+                      -1,
+                      MILLISECONDS,
+                      null),
+                  agentDispatcher)
+            });
+    Map<String, Long> before = processed();
+
+    // not started yet, so nothing drains the queues
+    writer.write(trace(USER_KEEP, 2));
+    assertEquals(2, intakeBudget.used(), "the intake writer holds its copy");
+    assertQueueSize(collect(), 2);
+
+    writer.start();
+    new PollingConditions(10).eventually(() -> assertQueueSize(collect(), 0));
+    writer.close();
+    writer.write(trace(USER_KEEP, 3));
+
+    assertProcessed(before, 2, 0, 3);
+  }
+
   /** The OTLP writer reports the processor of the sink it is given, like the other writers. */
   @Test
   void otlpWriterReportsItsProcessor() {

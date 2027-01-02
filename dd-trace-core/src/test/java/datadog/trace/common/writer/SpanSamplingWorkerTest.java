@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.tabletest.junit.TableTest;
 
 class SpanSamplingWorkerTest extends DDJavaSpecification {
@@ -184,8 +187,14 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     worker.close();
   }
 
-  @Test
-  void testUpdateDroppedTracesMetricWhenPrimaryQueueIsFull() throws InterruptedException {
+  /**
+   * A MultiWriter writer that doesn't report the span processor still reports the failed publish,
+   * but not the span processor's drop.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void testUpdateDroppedTracesMetricWhenPrimaryQueueIsFull(boolean countsProcessorSpans)
+      throws InterruptedException {
     BlockingQueue<Object> primaryQueue = new LinkedBlockingDeque<>(1);
     BlockingQueue<Object> secondaryQueue = new LinkedBlockingDeque<>(10);
     primaryQueue.offer(java.util.Collections.emptyList()); // occupy the entire queue
@@ -206,6 +215,9 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
             latch.countDown();
           }
         };
+    if (!countsProcessorSpans) {
+      worker.stopCountingProcessorSpans();
+    }
     worker.start();
     DDSpan span1 = mock(DDSpan.class);
     DDSpan span2 = mock(DDSpan.class);
@@ -220,7 +232,8 @@ class SpanSamplingWorkerTest extends DDJavaSpecification {
     assertTrue(latch.await(10, TimeUnit.SECONDS));
     assertTrue(secondaryQueue.isEmpty());
     verify(healthMetrics).onFailedPublish(eq((int) PrioritySampling.SAMPLER_DROP), anyInt());
-    verify(healthMetrics).onProcessorSpans(1, QUEUE_FULL); // only the sampled span
+    // only the sampled span
+    verify(healthMetrics, times(countsProcessorSpans ? 1 : 0)).onProcessorSpans(1, QUEUE_FULL);
     verify(healthMetrics, never()).onPublish(any(), anyInt());
     verify(healthMetrics, never()).onPartialPublish(anyInt());
 

@@ -33,8 +33,10 @@ public abstract class HealthMetrics implements AutoCloseable {
   public void onSpanBudget(final SpanBudget spanBudget) {}
 
   /**
-   * A writer's span budget, unregistered when the writer's span processor closes. Budgets that were
-   * never registered, or are unlimited, may be passed and are ignored.
+   * Unregisters a writer's span budget, when the writer's span processor closes, or when a {@code
+   * MultiWriter} stops the writer reporting the span processor because another of its writers
+   * reports the same traces. Budgets that were never registered, or are unlimited, may be passed
+   * and are ignored.
    */
   public void onSpanBudgetClosed(final SpanBudget spanBudget) {}
 

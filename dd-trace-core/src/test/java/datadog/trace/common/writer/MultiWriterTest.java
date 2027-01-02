@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -75,5 +76,35 @@ class MultiWriterTest extends DDJavaSpecification {
     verify(mockW1).incrementDropCounts(0);
     verify(mockW2).incrementDropCounts(0);
     verifyNoMoreInteractions(mockW1, mockW2);
+  }
+
+  /**
+   * Only one remote writer reports the span processor metrics: the first that isn't an intake
+   * writer, which LLM Observability puts first, otherwise the first. Other writers are left alone.
+   */
+  @Test
+  void testOnlyOneRemoteWriterCountsProcessorSpans() {
+    DDIntakeWriter llmObs = mock(DDIntakeWriter.class);
+    DDAgentWriter agent = mock(DDAgentWriter.class);
+    OtlpWriter otlp = mock(OtlpWriter.class);
+    Writer logging = mock(Writer.class);
+
+    new MultiWriter(new Writer[] {llmObs, logging, otlp, agent});
+
+    verify(llmObs).stopCountingProcessorSpans();
+    verify(otlp, never()).stopCountingProcessorSpans();
+    verify(agent).stopCountingProcessorSpans();
+    verifyNoMoreInteractions(logging);
+  }
+
+  @Test
+  void testFirstIntakeWriterCountsProcessorSpansWhenAllAreIntakeWriters() {
+    DDIntakeWriter first = mock(DDIntakeWriter.class);
+    DDIntakeWriter second = mock(DDIntakeWriter.class);
+
+    new MultiWriter(new Writer[] {null, first, second});
+
+    verify(first, never()).stopCountingProcessorSpans();
+    verify(second).stopCountingProcessorSpans();
   }
 }
