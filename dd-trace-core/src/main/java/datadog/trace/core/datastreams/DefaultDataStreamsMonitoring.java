@@ -49,8 +49,10 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import org.jctools.queues.MessagePassingQueue;
 import org.slf4j.Logger;
@@ -60,6 +62,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   private static final Logger log = LoggerFactory.getLogger(DefaultDataStreamsMonitoring.class);
 
   static final long FEATURE_CHECK_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(5);
+  static final long TRANSACTION_WARN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+  static final int CHECKPOINT_LIMIT_WARN_THRESHOLD = TransactionInfo.MAX_CHECKPOINTS - 16;
   static final long MAX_TRANSACTION_CONTAINER_SIZE = 1024 * 512;
   private static final String TRANSACTION_BUCKET_KEY = "";
 
@@ -88,6 +92,16 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
   // snapshots.
   private volatile Map<DataStreamsTransactionExtractor.Type, List<DataStreamsTransactionExtractor>>
       extractorsByType;
+
+  private List<DataStreamsTransactionExtractor> appliedExtractors;
+  private final AtomicLong transactionsTracked = new AtomicLong();
+  private final AtomicLong transactionsDroppedInboxFull = new AtomicLong();
+  private final AtomicLong transactionsDroppedCheckpointLimit = new AtomicLong();
+  private final AtomicLong transactionsDroppedUnsupported = new AtomicLong();
+  private long lastWarnedTransactionDrops;
+  private long nextTransactionDropWarn;
+  private long nextCheckpointLimitWarn;
+  private long lastLoggedTransactionsTracked = -1;
 
   public DefaultDataStreamsMonitoring(
       Config config,
@@ -196,8 +210,12 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
     TransactionInfo transactionInfo =
         new TransactionInfo(transactionId, timeSource.getCurrentTimeNanos(), checkpointName);
-    if (transactionInfo.isValid()) {
-      inbox.offer(transactionInfo);
+    if (!transactionInfo.isValid()) {
+      transactionsDroppedCheckpointLimit.incrementAndGet();
+    } else if (inbox.offer(transactionInfo)) {
+      transactionsTracked.incrementAndGet();
+    } else {
+      transactionsDroppedInboxFull.incrementAndGet();
     }
   }
 
@@ -207,18 +225,25 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
       DataStreamsTransactionExtractor.Type extractorType,
       Object source,
       TransactionSourceReader sourceReader) {
-    if (!supportsDataStreams || source == null || extractorsByType == null) {
+    Map<DataStreamsTransactionExtractor.Type, List<DataStreamsTransactionExtractor>> extractors =
+        extractorsByType;
+    if (source == null || extractors == null) {
       return;
     }
 
-    List<DataStreamsTransactionExtractor> extractorList = extractorsByType.get(extractorType);
+    List<DataStreamsTransactionExtractor> extractorList = extractors.get(extractorType);
     if (extractorList == null) {
       return;
     }
 
+    boolean supported = supportsDataStreams;
     for (DataStreamsTransactionExtractor extractor : extractorList) {
       String transactionId = sourceReader.readHeader(source, extractor.getValue());
       if (transactionId != null && !transactionId.isEmpty()) {
+        if (!supported) {
+          transactionsDroppedUnsupported.incrementAndGet();
+          continue;
+        }
         trackTransaction(transactionId, extractor.getName());
 
         span.setTag(Tags.DSM_TRANSACTION_ID, transactionId);
@@ -459,6 +484,7 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
             } else if (timeSource.getCurrentTimeNanos() >= nextFeatureCheck) {
               checkFeatures();
             }
+            reportTransactionCounters();
           } else if (payload == POISON_PILL) {
             if (supportsDataStreams) {
               flush(Long.MAX_VALUE);
@@ -507,6 +533,8 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
                       configReport.getTimestampNanos(), configReport.getServiceNameOverride());
               statsBucket.addKafkaConfig(configReport);
             }
+          } else if (payload instanceof TransactionInfo) {
+            transactionsDroppedUnsupported.incrementAndGet();
           }
         } catch (InterruptedException e) {
           currentThread.interrupt();
@@ -606,28 +634,122 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     }
   }
 
-  /** Loads the transaction extractors from config; called when Data Streams becomes enabled. */
-  private void updateExtractorsFromConfig() {
+  private synchronized void updateExtractorsFromConfig() {
     List<DataStreamsTransactionExtractor> extractors =
         traceConfigSupplier.get().getDataStreamsTransactionExtractors();
-    if (extractors == null) {
+    if (extractorsByType != null && Objects.equals(extractors, appliedExtractors)) {
+      return;
+    }
+    appliedExtractors = extractors;
+
+    if (extractors == null || extractors.isEmpty()) {
+      boolean hadExtractors = extractorsByType != null && !extractorsByType.isEmpty();
+      extractorsByType = Collections.emptyMap();
+      if (hadExtractors) {
+        log.info("Cleared data streams transaction extractors");
+      }
       return;
     }
 
-    // Build a new immutable snapshot
     Map<DataStreamsTransactionExtractor.Type, List<DataStreamsTransactionExtractor>> newMap =
         new EnumMap<>(DataStreamsTransactionExtractor.Type.class);
 
-    // we support up to MAX_NUM_EXTRACTORS
-    for (int i = 0; i < Math.min(extractors.size(), MAX_NUM_EXTRACTORS); i++) {
+    int count = Math.min(extractors.size(), MAX_NUM_EXTRACTORS);
+    int newCheckpointNames = 0;
+    for (int i = 0; i < count; i++) {
       DataStreamsTransactionExtractor extractor = extractors.get(i);
       List<DataStreamsTransactionExtractor> list =
           newMap.computeIfAbsent(extractor.getType(), k -> new ArrayList<>());
       list.add(extractor);
+      if (!TransactionInfo.isCheckpointRegistered(extractor.getName())) {
+        newCheckpointNames++;
+      }
+    }
+    for (Map.Entry<DataStreamsTransactionExtractor.Type, List<DataStreamsTransactionExtractor>>
+        entry : newMap.entrySet()) {
+      entry.setValue(Collections.unmodifiableList(entry.getValue()));
     }
 
-    extractorsByType = newMap;
-    log.debug("Added {} data streams transaction extractors", extractors.size());
+    extractorsByType = Collections.unmodifiableMap(newMap);
+    log.info(
+        "Loaded {} data streams transaction extractors: {}", count, extractors.subList(0, count));
+    if (extractors.size() > MAX_NUM_EXTRACTORS) {
+      log.warn(
+          "Ignoring {} data streams transaction extractors over the limit of {}",
+          extractors.size() - MAX_NUM_EXTRACTORS,
+          MAX_NUM_EXTRACTORS);
+    }
+    int remaining = TransactionInfo.MAX_CHECKPOINTS - TransactionInfo.getCheckpointCount();
+    if (newCheckpointNames > remaining) {
+      log.warn(
+          "Data streams transaction extractors use {} new checkpoint names but only {} of {} remain"
+              + " for this process; transactions for the extra names will be dropped",
+          newCheckpointNames,
+          remaining,
+          TransactionInfo.MAX_CHECKPOINTS);
+    }
+  }
+
+  private void reportTransactionCounters() {
+    long now = timeSource.getCurrentTimeNanos();
+    long tracked = transactionsTracked.get();
+    long inboxFull = transactionsDroppedInboxFull.get();
+    long checkpointLimit = transactionsDroppedCheckpointLimit.get();
+    long unsupported = transactionsDroppedUnsupported.get();
+    long dropped = inboxFull + checkpointLimit + unsupported;
+
+    if (tracked != lastLoggedTransactionsTracked && log.isDebugEnabled()) {
+      lastLoggedTransactionsTracked = tracked;
+      log.debug(
+          "Data streams transaction counters: tracked={} droppedInboxFull={}"
+              + " droppedCheckpointLimit={} droppedDataStreamsUnsupported={}",
+          tracked,
+          inboxFull,
+          checkpointLimit,
+          unsupported);
+    }
+
+    if (dropped > lastWarnedTransactionDrops && now - nextTransactionDropWarn >= 0) {
+      lastWarnedTransactionDrops = dropped;
+      nextTransactionDropWarn = now + TRANSACTION_WARN_INTERVAL_NANOS;
+      log.warn(
+          "Data streams transactions dropped: droppedInboxFull={} droppedCheckpointLimit={}"
+              + " droppedDataStreamsUnsupported={} (tracked={})",
+          inboxFull,
+          checkpointLimit,
+          unsupported,
+          tracked);
+    }
+
+    int checkpoints = TransactionInfo.getCheckpointCount();
+    if (checkpoints >= CHECKPOINT_LIMIT_WARN_THRESHOLD && now - nextCheckpointLimitWarn >= 0) {
+      nextCheckpointLimitWarn = now + TRANSACTION_WARN_INTERVAL_NANOS;
+      log.warn(
+          "Data streams transaction checkpoint names: {} of {} used for this process; new names"
+              + " beyond the limit are dropped until restart",
+          checkpoints,
+          TransactionInfo.MAX_CHECKPOINTS);
+    }
+  }
+
+  @VisibleForTesting
+  long getTransactionsTracked() {
+    return transactionsTracked.get();
+  }
+
+  @VisibleForTesting
+  long getTransactionsDroppedInboxFull() {
+    return transactionsDroppedInboxFull.get();
+  }
+
+  @VisibleForTesting
+  long getTransactionsDroppedCheckpointLimit() {
+    return transactionsDroppedCheckpointLimit.get();
+  }
+
+  @VisibleForTesting
+  long getTransactionsDroppedUnsupported() {
+    return transactionsDroppedUnsupported.get();
   }
 
   private void checkDynamicConfig() {
@@ -635,13 +757,9 @@ public class DefaultDataStreamsMonitoring implements DataStreamsMonitoring, Even
     updateSupportsDataStreams();
   }
 
-  /** Recomputes {@link #supportsDataStreams}, loading extractors when it turns on. */
   private void updateSupportsDataStreams() {
-    boolean wasSupported = supportsDataStreams;
     supportsDataStreams = agentSupportsDataStreams && configSupportsDataStreams;
-    if (supportsDataStreams && !wasSupported) {
-      updateExtractorsFromConfig();
-    }
+    updateExtractorsFromConfig();
   }
 
   /** Re-reads the live config so items enqueued right after a remote enable are not dropped. */

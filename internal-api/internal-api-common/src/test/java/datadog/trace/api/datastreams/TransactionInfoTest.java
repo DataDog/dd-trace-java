@@ -209,4 +209,28 @@ class TransactionInfoTest {
     assertEquals(0, nullCheckpoint.getBytes().length);
     assertEquals(0, TransactionInfo.getCheckpointIdCacheBytes().length);
   }
+
+  @Test
+  void testCheckpointRegistrationIsVisible() {
+    TransactionInfo.resetCache();
+    assertEquals(0, TransactionInfo.getCheckpointCount());
+    assertFalse(TransactionInfo.isCheckpointRegistered("start"));
+    assertFalse(TransactionInfo.isCheckpointRegistered(null));
+
+    new TransactionInfo("tx1", 1L, "start");
+    new TransactionInfo("tx2", 2L, "start");
+    new TransactionInfo("tx3", 3L, "finish");
+
+    assertTrue(TransactionInfo.isCheckpointRegistered("start"));
+    assertTrue(TransactionInfo.isCheckpointRegistered("finish"));
+    assertEquals(2, TransactionInfo.getCheckpointCount());
+
+    for (int i = 0; i < TransactionInfo.MAX_CHECKPOINTS; i++) {
+      new TransactionInfo("tx", 4L, "checkpoint-" + i);
+    }
+    assertEquals(TransactionInfo.MAX_CHECKPOINTS, TransactionInfo.getCheckpointCount());
+    assertFalse(new TransactionInfo("tx", 5L, "one-too-many").isValid());
+    assertFalse(TransactionInfo.isCheckpointRegistered("one-too-many"));
+    TransactionInfo.resetCache();
+  }
 }
