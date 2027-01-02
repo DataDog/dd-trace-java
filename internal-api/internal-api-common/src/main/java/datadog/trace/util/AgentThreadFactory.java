@@ -36,6 +36,7 @@ public final class AgentThreadFactory implements ThreadFactory {
 
     CRASHTRACKING_HTTP_DISPATCHER("dd-crashtracking-http-dispatcher"),
 
+    AGENT_SHUTDOWN("dd-agent-shutdown"),
     TELEMETRY("dd-telemetry"),
 
     FLEET_MANAGEMENT_POLLER("dd-fleet-management-poller"),

@@ -1,5 +1,7 @@
 package datadog.trace.core;
 
+import static datadog.communication.ddagent.AgentShutdown.Phase.PRODUCERS;
+import static datadog.communication.ddagent.AgentShutdown.Phase.RESOURCES;
 import static datadog.trace.api.DDTags.APM_ENABLED;
 import static datadog.trace.api.DDTags.DJM_ENABLED;
 import static datadog.trace.api.DDTags.DSM_ENABLED;
@@ -20,6 +22,7 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+import datadog.communication.ddagent.AgentShutdown;
 import datadog.communication.ddagent.DDAgentFeaturesDiscovery;
 import datadog.communication.ddagent.ExternalAgentLauncher;
 import datadog.communication.ddagent.SharedCommunicationObjects;
@@ -64,7 +67,6 @@ import datadog.trace.api.internal.VisibleForTesting;
 import datadog.trace.api.metrics.SpanMetricRegistry;
 import datadog.trace.api.naming.SpanNaming;
 import datadog.trace.api.remoteconfig.ServiceNameCollector;
-import datadog.trace.api.rum.RumInjector;
 import datadog.trace.api.sampling.PrioritySampling;
 import datadog.trace.api.scopemanager.ScopeListener;
 import datadog.trace.api.time.SystemTimeSource;
@@ -940,13 +942,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     callbackProviderIast = instrumentationGateway.getCallbackProvider(RequestContextSlot.IAST);
     universalCallbackProvider = instrumentationGateway.getUniversalCallbackProvider();
 
-    shutdownCallback = new ShutdownHook(this);
-    try {
-      Runtime.getRuntime().addShutdownHook(shutdownCallback);
-    } catch (final IllegalStateException ex) {
-      // The JVM is already shutting down.
-    }
-
     registerClassLoader(ClassLoader.getSystemClassLoader());
 
     StatusLogger.logStatus(config, initialSampler);
@@ -978,6 +973,20 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
               },
               1,
               SECONDS);
+    }
+
+    AgentShutdown shutdown = sharedCommunicationObjects.agentShutdown();
+    if (shutdown != null) {
+      shutdownCallback = null;
+      shutdown.register(PRODUCERS, this::closeTracer);
+      shutdown.register(RESOURCES, this::closeResources);
+    } else {
+      shutdownCallback = new ShutdownHook(this);
+      try {
+        Runtime.getRuntime().addShutdownHook(shutdownCallback);
+      } catch (final IllegalStateException ex) {
+        // The JVM is already shutting down.
+      }
     }
   }
 
@@ -1622,6 +1631,11 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
 
   @Override
   public void close() {
+    closeTracer();
+    closeResources();
+  }
+
+  private void closeTracer() {
     for (Runnable shutdownListener : shutdownListeners) {
       try {
         shutdownListener.run();
@@ -1635,7 +1649,6 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
     tracingConfigPoller.stop();
     pendingTraceBuffer.close();
     writer.close();
-    RumInjector.shutdownTelemetry();
     AgentMeter.statsDClient().close();
     metricsAggregator.close();
     if (initialConfig.isMetricsOtlpExporterEnabled()) {
@@ -1647,6 +1660,9 @@ public class CoreTracer implements AgentTracer.TracerAPI, TracerFlare.Reporter {
       OtlpLogsService.INSTANCE.shutdown();
     }
     dataStreamsMonitoring.close();
+  }
+
+  private void closeResources() {
     externalAgentLauncher.close();
     healthMetrics.close();
   }

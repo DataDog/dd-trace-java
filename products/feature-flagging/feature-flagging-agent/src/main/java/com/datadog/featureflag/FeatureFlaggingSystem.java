@@ -1,8 +1,10 @@
 package com.datadog.featureflag;
 
+import static datadog.communication.ddagent.AgentShutdown.Phase.PRODUCERS;
 import static datadog.trace.util.AgentThreadFactory.AgentThread.FEATURE_FLAG_SHUTDOWN;
 import static datadog.trace.util.AgentThreadFactory.newAgentThread;
 
+import datadog.communication.ddagent.AgentShutdown;
 import datadog.communication.ddagent.SharedCommunicationObjects;
 import datadog.trace.api.Config;
 import datadog.trace.api.featureflag.FeatureFlaggingGateway;
@@ -38,11 +40,10 @@ public class FeatureFlaggingSystem {
       return;
     }
     LOGGER.debug("Feature Flagging enabled; env={}", config.getEnv());
-    // The tracing shutdown path stops the system before the JVM shutdown hooks, but it is missing
-    // when tracing or its shutdown instrumentation is disabled. Stop from a shutdown hook as well
-    // once the SDK subscribes to the shutdown, so it always flushes its pending events.
+    final AgentShutdown shutdown = sco.agentShutdown();
     final FeatureFlagsBackend backend =
-        new FeatureFlagsBackend(sco, config, FeatureFlaggingSystem::addShutdownHook);
+        new FeatureFlagsBackend(
+            sco, config, shutdown == null ? FeatureFlaggingSystem::addShutdownHook : null);
     try {
       backend.start();
     } catch (final RuntimeException | Error e) {
@@ -53,6 +54,10 @@ public class FeatureFlaggingSystem {
     }
     BACKEND = backend;
     FeatureFlaggingGateway.register(backend);
+    if (shutdown != null) {
+      // The final writer flush can still report dropped events.
+      shutdown.register(PRODUCERS, FeatureFlaggingSystem::stop);
+    }
     LOGGER.debug("Feature Flagging system started");
   }
 
